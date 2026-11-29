@@ -5,7 +5,8 @@
  * Fhara is single-user and local. The API routes have no session, so the
  * only thing standing between them and the rest of the world is:
  *
- *  1. The server binds to 127.0.0.1 by default (see scripts/next.mjs).
+ *  1. The server binds to 127.0.0.1 by default (vite.config.mts, and
+ *     packages/runtime/src/server.ts for the backend).
  *  2. Every `/api/*` request must carry a `Host` header we expect. This
  *     defeats DNS rebinding (an attacker domain resolving to 127.0.0.1).
  *  3. Every mutating request (anything but GET/HEAD/OPTIONS) must be
@@ -17,8 +18,9 @@
  * FHARA_ALLOWED_HOSTS lists (comma-separated `host` or `host:port`). Set it
  * when you deliberately serve the UI on a LAN address or a domain.
  *
- * The module is pure (no Next imports) so the same checks run in
- * `proxy.ts`, inside the route handlers, and in the unit tests.
+ * The module is pure (no framework imports) so the same checks run inside the
+ * route handlers (`lib/apiGuard.ts#rejectUnsafeRequest`) and in the unit tests.
+ * There is no middleware layer any more: each handler is its own guard.
  */
 
 export type GuardInput = {

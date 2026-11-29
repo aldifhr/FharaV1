@@ -4,9 +4,6 @@
 Vite + React 19 SPA, React Router, Tailwind 4, local runtime React client. Read the root
 [`AGENTS.md`](../../AGENTS.md) first.
 
-> The block above is written by `next dev`. Keep it. Add your own rules below it,
-> never inside it.
-
 ## Layout
 
 ```
@@ -60,11 +57,14 @@ cancel, edit agent). Anything that needs a file, a shell, or a provider call
 belongs to `packages/worker`.
 
 `app/api/*` routes have no session; the app is single-user local by design.
-Their guard is `proxy.ts` + `lib/requestGuard.ts` (allowed Host, same-origin
-writes) and the 127.0.0.1 bind in `scripts/next.mjs`. New mutating routes
-should also call `rejectUnsafeRequest` (`lib/apiGuard.ts`) and, if they use
-`FHARA_SERVICE_TOKEN`, forward a fixed list of fields (`lib/proxyArgs.ts`),
-never the raw body. `app/api/project-files` takes a `projectId` and resolves
+They are served by `packages/runtime/src/http/webApi.ts` on the backend, so
+there is no middleware layer: each handler guards itself with
+`rejectUnsafeRequest` (`lib/apiGuard.ts`, on top of `lib/requestGuard.ts` —
+allowed Host, same-origin writes). Both servers bind 127.0.0.1
+(`vite.config.mts`, `packages/runtime/src/server.ts`). Every mutating route
+must call `rejectUnsafeRequest` and, if it uses `FHARA_SERVICE_TOKEN`, forward
+a fixed list of fields (`lib/proxyArgs.ts`), never the raw body.
+`app/api/project-files` takes a `projectId` and resolves
 the workspace server-side (`lib/projectFilesPolicy.ts`). There is no
 terminal route; shell work belongs to the worker. Do not present any of
 this as an authorization boundary in UI copy.
@@ -83,7 +83,7 @@ A copy, style, or component-props change does not need a build locally.
 
 ## Known debt
 
-`ROADMAP.md` (repo root) lists the open UI work (focus trap, page restyles,
-lint items L3/L4/L5/L7/L9). Fix an item when you are already in that file; do
-not open a separate refactor for it.
+Open UI work is tracked here, not in a file: focus trap, page restyles, lint
+items L3/L4/L5/L7/L9. Fix an item when you are already in that file; do not
+open a separate refactor for it.
 

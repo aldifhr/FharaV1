@@ -1,7 +1,7 @@
 import { getFunctionName } from "../compat/server";
 
 function backendUrl(url?: string): string {
-  const base = url ?? process.env.FHARA_BACKEND_URL ?? process.env.FHARA_BACKEND_URL ?? "http://127.0.0.1:8787";
+  const base = url ?? process.env.FHARA_BACKEND_URL ?? "http://127.0.0.1:8787";
   return base.replace(/\/$/, "");
 }
 

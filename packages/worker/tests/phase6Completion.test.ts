@@ -88,7 +88,6 @@ const BASE_POLICY: ExecutionPolicy = testPolicy({
   maxPlanningIterations: 0,
   maxReviewIterations: 2,
   maxConcurrentLLMCalls: 2,
-  allowFallback: true,
   orchestratorAuthoritative: true,
 });
 

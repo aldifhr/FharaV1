@@ -31,7 +31,6 @@ import { recordAudit } from "./lib/recordAudit";
 import { FINISHED_TASK_STATUSES, worktreeCleanupBlocker } from "./lib/worktreeRetention";
 import { onTaskSettled } from "./prFeedback";
 import { onIssueTaskChanged } from "./issueIntake";
-import { isCtoRole } from "./lib/roles";
 import {
   autoApprovalDecision,
   normalizePermissionMode,
@@ -225,16 +224,7 @@ export const getRunContext = internalQuery({
     nativeDriver?: "opencode" | "codex";
     /** Enabled MCP server configs for this project (Plan 009). Config-only. */
     mcpServers: Doc<"mcpServers">[];
-    /**
-     * Planner fallback: when the run's agent list has no enabled CTO, the
-     * global enabled CTO is delivered here so the planner is never
-     * degraded to the heuristic plan just because the CTO is missing from
-     * the project team. Planner ONLY — it is not part of `agents`, so it
-     * is never routed a subtask as an executor.
-     */
-    plannerAgent: (Doc<"agents"> & { attachedSkills: PromptSkill[] }) | null;
-    /** Why `plannerAgent` was needed ("CTO not in project team", ...). */
-    plannerFallbackReason: string | null;
+
   } | null> => {
     const task = await ctx.db.get(args.taskId);
     if (!task) return null;
@@ -252,7 +242,6 @@ export const getRunContext = internalQuery({
     const agents = assigned?.length
       ? allAgents.filter((agent) => assigned.includes(agent._id) && agent.isEnabled !== false)
       : [];
-    const fallback = resolvePlannerFallback(allAgents, agents, assigned ?? []);
     const plans = await ctx.db.query("plans").withIndex("by_task", (q) => q.eq("taskId", args.taskId)).order("desc").take(1);
     const subtasks = await ctx.db.query("subtasks").withIndex("by_task", (q) => q.eq("taskId", args.taskId)).order("asc").collect();
     const executions = await ctx.db
@@ -326,41 +315,9 @@ export const getRunContext = internalQuery({
             ...(opencode.driver ? { nativeDriver: opencode.driver } : {}),
           }
         : {}),
-      plannerAgent: fallback.agent
-        ? {
-            ...projectAgentForWorker(fallback.agent),
-            attachedSkills: await loadPromptSkills(ctx, fallback.agent),
-            ...(await libraryField(ctx, fallback.agent)),
-          }
-        : null,
-      plannerFallbackReason: fallback.reason,
     };
   },
 });
-
-/**
- * Pick the global CTO as planner when the run's own agents have no
- * enabled CTO. Exported for tests.
- */
-export function resolvePlannerFallback(
-  allAgents: Doc<"agents">[],
-  runAgents: Doc<"agents">[],
-  assigned: Id<"agents">[]
-): { agent: Doc<"agents"> | null; reason: string | null } {
-  if (runAgents.some((agent) => isCtoRole(agent.role))) return { agent: null, reason: null };
-  const assignedCto = allAgents.find(
-    (agent) => isCtoRole(agent.role) && assigned.includes(agent._id)
-  );
-  const reason = assignedCto
-    ? "CTO is disabled in the project team"
-    : "CTO not in project team";
-  const globalCto =
-    allAgents.find((agent) => isCtoRole(agent.role) && agent.isEnabled !== false) ?? null;
-  return {
-    agent: globalCto,
-    reason: globalCto ? reason : `${reason}; no enabled CTO agent exists`,
-  };
-}
 
 export const claimNextTask = internalMutation({
   args: {

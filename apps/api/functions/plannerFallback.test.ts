@@ -17,35 +17,26 @@ async function taskFor(t: ReturnType<typeof runtimeTest>, agentIds: string[]) {
   });
 }
 
-describe("getRunContext planner fallback", () => {
-  test("team without the CTO: the global CTO is delivered as planner only", async () => {
+describe("getRunContext has no planner fallback", () => {
+  test("a team without the CTO gets no planner agent and no fallback reason", async () => {
     const t = runtimeTest(schema, modules);
     const fe = await agent(t, "frontend");
-    const cto = await agent(t, "cto");
+    await agent(t, "cto");
     const taskId = await taskFor(t, [fe]);
     const result = await t.query(internal.orchestration.getRunContext, { taskId });
     expect(result!.agents.map((a) => a._id)).toEqual([fe]);
-    expect(result!.plannerAgent?._id).toBe(cto);
-    expect(result!.plannerFallbackReason).toBe("CTO not in project team");
+    expect(Object.keys(result!)).not.toContain("plannerAgent");
+    expect(Object.keys(result!)).not.toContain("plannerFallbackReason");
   });
 
-  test("team CTO disabled and no other enabled CTO: no planner, reason says why", async () => {
-    const t = runtimeTest(schema, modules);
-    const fe = await agent(t, "frontend");
-    const disabledCto = await agent(t, "cto", false);
-    const taskId = await taskFor(t, [fe, disabledCto]);
-    const result = await t.query(internal.orchestration.getRunContext, { taskId });
-    expect(result!.plannerAgent).toBeNull();
-    expect(result!.plannerFallbackReason).toBe("CTO is disabled in the project team; no enabled CTO agent exists");
-  });
-
-  test("team with an enabled CTO: no fallback", async () => {
+  test("a team with an enabled CTO gets no planner fallback fields either", async () => {
     const t = runtimeTest(schema, modules);
     const fe = await agent(t, "frontend");
     const cto = await agent(t, "cto");
     const taskId = await taskFor(t, [fe, cto]);
     const result = await t.query(internal.orchestration.getRunContext, { taskId });
-    expect(result!.plannerAgent).toBeNull();
-    expect(result!.plannerFallbackReason).toBeNull();
+    expect(result!.agents.map((a) => a._id)).toEqual([fe, cto]);
+    expect(Object.keys(result!)).not.toContain("plannerAgent");
+    expect(Object.keys(result!)).not.toContain("plannerFallbackReason");
   });
 });

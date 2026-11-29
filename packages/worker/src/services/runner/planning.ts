@@ -18,7 +18,6 @@ import {
   type AuthoritativePlanResult,
 } from "@/orchestrator/orchestrator";
 import type { SharedTaskContext } from "@/orchestrator/taskContext";
-import { pickOrchestrator } from "@/orchestrator/planner";
 import type { GlobalLLMConfig } from "@/llm";
 import type { LlmConcurrencyGate } from "@/effects/llmCall";
 import type { TaskLlmResolver } from "@/llm/resolver";
@@ -337,7 +336,6 @@ export async function createInitialPlan(
   feedback?: string
 ): Promise<InitialPlan | null> {
   const { deps, task, project, classification } = pctx;
-  if (!storedPlan) await logPlannerFallback(pctx);
   if (deps.policy.orchestratorAuthoritative === true) {
     let authoritative: AuthoritativePlanResult;
     try {
@@ -486,24 +484,3 @@ export async function createInitialPlan(
   return { plan, createdBy, planVersion };
 }
 
-/**
- * plan.planner_fallback: the run's agents have no enabled CTO, so the
- * global CTO plans this run (planner only, never an executor). Logged
- * once per fresh plan.
- */
-async function logPlannerFallback(pctx: PlanningContext): Promise<void> {
-  if (!pctx.plannerFallbackReason || pickOrchestrator(pctx.agents)) return;
-  const usable = Boolean(pctx.plannerAgent);
-  await pctx.deps.api.logEvent({
-    taskId: pctx.task._id,
-    projectId: pctx.project._id,
-    type: "plan.planner_fallback",
-    payload: {
-      reason: pctx.plannerFallbackReason,
-      planner: usable ? pctx.plannerAgent!.name : null,
-      plannerAgentId: usable ? pctx.plannerAgent!._id : null,
-      role: "planner-only",
-    },
-    level: usable ? "info" : "warn",
-  });
-}

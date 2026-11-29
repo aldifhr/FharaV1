@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentDefinition } from "@/types";
-import { defaultWriteCapability, offeredCapabilities } from "@/orchestrator/capabilities";
+import { offeredCapabilities } from "@/orchestrator/capabilities";
 import { routePrimaryAgent } from "@/orchestrator/delegation";
 import { classifyCommandSemantic } from "@/orchestrator/semanticClassifier";
 
@@ -166,15 +166,10 @@ describe("registry-driven role assignment (plan 019)", () => {
     expect(result.kind).toBe("code_change");
     expect(result.suggestedCapabilities).toEqual([]);
     expect(result.reasonCode).toBe("FLAG_OFF");
-    // A write with no decided capability is refused with a reason, even
-    // when allowFallback would otherwise pick the top agent.
-    const routing = routePrimaryAgent("perbaiki tombol login", result, TEAM, { allowFallback: true });
+    // A write with no decided capability is refused with a reason: there is
+    // no last-resort owner to pick for it.
+    const routing = routePrimaryAgent("perbaiki tombol login", result, TEAM);
     expect(routing.primaryAgent).toBeNull();
     expect(routing.unavailableReason).toContain("No capability was decided");
-  });
-
-  it("falls back to the registry's writable agent, and to nobody when there is none", () => {
-    expect(defaultWriteCapability(TEAM)).toBe("payments-integration");
-    expect(defaultWriteCapability([QA])).toBeNull();
   });
 });

@@ -80,7 +80,6 @@ const POLICY: ExecutionPolicy = {
   maxDelegationDepth: 2,
   maxConcurrentLLMCalls: 2,
   maxTokenBudgetPerTask: 50_000,
-  allowFallback: true,
   orchestratorAuthoritative: true,
 };
 

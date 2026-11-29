@@ -1,15 +1,16 @@
 /**
  * Who the planner's LLM call runs on, and who answers a conversation-only
  * task. O1 (Orchestrator/CTO split): the planner is system code with no
- * persona. The CTO (or the global fallback CTO) is only a MODEL SOURCE for
- * the planner call; with neither, any enabled agent's model chain plans, so
- * LLM planning works without a CTO in the team.
+ * persona. The run's CTO is the only MODEL SOURCE for the planner call; with
+ * no enabled CTO there is no source and planning fails explicitly.
  */
 import { CAPABILITY, type AgentDefinition } from "@/types";
 import { capabilitiesOf, isAgentEnabled } from "./capabilities";
 import { resolveRoleKey } from "@/utils/rolePolicy";
 
 const isCtoRole = (agent: AgentDefinition) => resolveRoleKey(agent.role ?? "") === "cto";
+
+export const UNROUTED_CONVERSATION_CAPABILITY = "unrouted:conversation-reply";
 
 /** The run's CTO (including registry aliases), the preferred planner model source. */
 export function pickOrchestrator(agents: AgentDefinition[]): AgentDefinition | null {
@@ -18,35 +19,27 @@ export function pickOrchestrator(agents: AgentDefinition[]): AgentDefinition | n
   return enabled.find(isCtoRole) ?? null;
 }
 
-/**
- * The run's own CTO/orchestrator, else the global fallback CTO (it stays
- * out of `agents`, so routing never assigns it an executor subtask).
- */
-export function pickPlanner(agents: AgentDefinition[], fallback?: AgentDefinition | null): AgentDefinition | null {
-  return pickOrchestrator(agents) ?? (fallback && isAgentEnabled(fallback) ? fallback : null);
+/** The run's own CTO/orchestrator, the only planner model source. */
+export function pickPlanner(agents: AgentDefinition[]): AgentDefinition | null {
+  return pickOrchestrator(agents);
 }
 
 /**
- * The agent whose model chain serves the (persona-free) planner call:
- * pickPlanner, else the highest-priority enabled agent of the run. Null
- * only when the run has no enabled agent at all.
+ * The agent whose model chain serves the (persona-free) planner call. A run
+ * with no enabled CTO has no planner source: there is no last-resort agent.
  */
-export function pickPlannerModelSource(
-  agents: AgentDefinition[],
-  fallback?: AgentDefinition | null
-): { agent: AgentDefinition; viaTeamMember: boolean } | null {
-  const planner = pickPlanner(agents, fallback);
-  if (planner) return { agent: planner, viaTeamMember: false };
-  const enabled = agents.filter(isAgentEnabled).sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
-  return enabled[0] ? { agent: enabled[0], viaTeamMember: true } : null;
+export function pickPlannerModelSource(agents: AgentDefinition[]): { agent: AgentDefinition; viaTeamMember: boolean } | null {
+  const planner = pickPlanner(agents);
+  return planner ? { agent: planner, viaTeamMember: false } : null;
 }
 
 /**
- * The capability of the reply node of a conversation-only task: the routing
- * hint's role (chat already routed it), else the documentation owner
- * (Backend: greetings and how-to), else any enabled non-CTO role, else the CTO.
+ * The capability of the reply node of a conversation-only task. Only an
+ * explicitly routed role or a registered documentation owner may answer; an
+ * unserved reply has no owner and is refused by the scheduler, never assigned
+ * to an arbitrary agent or to the CTO.
  */
-export function conversationReplyCapability(command: string, agents: AgentDefinition[], hintRole?: string): string {
+export function conversationReplyCapability(agents: AgentDefinition[], hintRole?: string): string | null {
   const enabled = agents.filter(isAgentEnabled);
   const firstCapability = (agent: AgentDefinition | undefined) => (agent ? capabilitiesOf(agent)[0] : undefined);
   const hintedKey = hintRole ? resolveRoleKey(hintRole) : null;
@@ -55,10 +48,5 @@ export function conversationReplyCapability(command: string, agents: AgentDefini
     : undefined;
   if (hinted) return hinted;
   const docsOwner = enabled.find((agent) => capabilitiesOf(agent).includes(CAPABILITY.DOCUMENTATION));
-  if (docsOwner) return CAPABILITY.DOCUMENTATION;
-  return (
-    firstCapability(enabled.find((agent) => !isCtoRole(agent) && capabilitiesOf(agent).length > 0)) ??
-    firstCapability(enabled.find((agent) => capabilitiesOf(agent).length > 0)) ??
-    CAPABILITY.DOCUMENTATION
-  );
+  return docsOwner ? CAPABILITY.DOCUMENTATION : null;
 }

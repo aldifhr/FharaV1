@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { classifyCommand } from "@/orchestrator/classifier";
-import { buildPlanningPrompt, createPlan, ensureRequiredSubtasks, heuristicPlan, parsePlanDue, wantsVisualQa } from "@/orchestrator/planner";
+import { applyPlanningHints, buildPlanningPrompt, createPlan, ensureRequiredSubtasks, heuristicPlan, parsePlanDue, wantsVisualQa } from "@/orchestrator/planner";
 import type { AgentDefinition, ExecutionPlan } from "@/orchestrator/types";
 import { loadPolicy } from "@/orchestrator/policy";
 import { listWorkspaceLayout } from "@/utils/workspaceLayout";
@@ -53,17 +53,16 @@ describe("planner", () => {
     expect(parsePlanDue(1, now)).toBeUndefined();
   });
 
-  it("falls back to a deterministic plan when no LLM planner is available", async () => {
+  it("fails when no LLM planner is available instead of planning deterministically", async () => {
     const command = "fix the login button";
-    const result = await createPlan({
-      command,
-      classification: classifyCommand(command),
-      agents: [frontend, reviewer],
-      policy,
-    });
-    expect(result.createdBy).toBe("fallback");
-    expect(result.plan.subtasks.map((subtask) => subtask.kind)).toContain("code_change");
-    expect(result.plan.requiresApproval).toBe(true);
+    await expect(
+      createPlan({
+        command,
+        classification: classifyCommand(command),
+        agents: [frontend, reviewer],
+        policy,
+      })
+    ).rejects.toThrow(/planner/i);
   });
 
   it("adds a QA subtask only when a QA signal fires and a capable agent exists", () => {
@@ -84,7 +83,7 @@ describe("planner", () => {
     const command = "update the dashboard page";
     const withQa = heuristicPlan({
       command,
-      classification: classifyCommand(command),
+      classification: { ...classifyCommand(command), suggestedCapabilities: ["frontend-development"] },
       agents: [frontend, reviewer, qa],
       policy: autoPolicy,
     });
@@ -130,7 +129,7 @@ describe("planner", () => {
     const command = "add oauth login";
     const plan = heuristicPlan({
       command,
-      classification: classifyCommand(command),
+      classification: { ...classifyCommand(command), suggestedCapabilities: ["frontend-development"] },
       agents: [frontend, reviewer, qa],
       policy: { ...policy, qaMode: "auto" as const },
     });
@@ -275,27 +274,27 @@ describe("planner", () => {
     // served by Backend via fuzzy routing. The node must carry Backend's
     // capability and must not trigger browser QA.
     const command = "Tambah helper countGraphemes di src/lib pakai Intl.Segmenter plus unit test.";
-    const result = await createPlan({
+    const classification = { ...classifyCommand(command), suggestedCapabilities: ["backend-development"] };
+    const plan = applyPlanningHints(heuristicPlan({ command, classification, agents: [backend, reviewer, qa], policy: { ...policy, qaMode: "auto" as const } }), [backend, reviewer, qa], {
       command,
-      classification: classifyCommand(command),
-      agents: [backend, reviewer, qa],
+      classification,
       policy: { ...policy, qaMode: "auto" as const },
     });
-    const code = result.plan.subtasks.filter((s) => s.kind === "code_change");
+    const code = plan.subtasks.filter((s) => s.kind === "code_change");
     expect(code.length).toBeGreaterThan(0);
     expect(code.every((s) => s.capability === "backend-development")).toBe(true);
-    expect(result.plan.subtasks.some((s) => s.kind === "qa")).toBe(false);
+    expect(plan.subtasks.some((s) => s.kind === "qa")).toBe(false);
   });
 
-  it("keeps UI QA when a Frontend owner serves the UI node", async () => {
+  it("keeps UI QA when a Frontend owner serves the UI node", () => {
     const command = "Ganti teks judul di halaman utama, update page component";
-    const result = await createPlan({
+    const classification = { ...classifyCommand(command), suggestedCapabilities: ["frontend-development"] };
+    const plan = applyPlanningHints(heuristicPlan({ command, classification, agents: [frontend, reviewer, qa], policy: { ...policy, qaMode: "auto" as const } }), [frontend, reviewer, qa], {
       command,
-      classification: classifyCommand(command),
-      agents: [frontend, reviewer, qa],
+      classification,
       policy: { ...policy, qaMode: "auto" as const },
     });
-    expect(result.plan.subtasks.some((s) => s.kind === "qa")).toBe(true);
+    expect(plan.subtasks.some((s) => s.kind === "qa")).toBe(true);
   });
 
   it("does not require approval for read-only work", () => {

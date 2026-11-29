@@ -2,7 +2,7 @@ import type { AgentDefinition } from "@/types";
 
 import { capabilitiesOf, normalizeCapability } from "@/utils/agentCapabilities";
 import { nameTokens } from "@/utils/textMatch";
-import { canWriteAny, permissionsForAgent, resolveRoleKey } from "@/utils/rolePolicy";
+import { canWriteAny, permissionsForAgent } from "@/utils/rolePolicy";
 
 // Pure capability resolution lives in `@/utils/agentCapabilities` (the
 // execution layer needs it too); re-exported for existing importers.
@@ -10,6 +10,11 @@ export { normalizeCapability, capabilityForRole, capabilitiesOf } from "@/utils/
 
 export function isAgentEnabled(agent: AgentDefinition): boolean {
   return agent.isEnabled !== false;
+}
+
+/** Sentinel capabilities ("unrouted:...") are blockers, never route targets. */
+export function isUnroutedCapability(capability: string): boolean {
+  return capability.startsWith("unrouted:");
 }
 
 /**
@@ -108,18 +113,14 @@ export function rankCapability(
 
 /**
  * Best agent for a capability, or null when no enabled agent serves it.
- *
- * Plan 040 (D8): no silent fallback. Unmatched work is BLOCKED with a reason
- * by the caller instead of landing on the highest-priority agent (the CTO).
- * `allowFallback: true` (only from ORCHESTRATOR_ALLOW_FALLBACK=true) keeps
- * the old last resort for one release, and even then never picks the CTO
- * or, for a code-writing capability, an agent whose role may not write.
+ * Unmatched work is BLOCKED with a reason by the caller; there is no last
+ * resort and no guessed owner.
  */
 export function routeCapability(
   capability: string,
-  agents: AgentDefinition[],
-  options: { allowFallback?: boolean } = {}
+  agents: AgentDefinition[]
 ): AgentDefinition | null {
+  if (isUnroutedCapability(capability)) return null;
   const normalized = normalizeCapability(capability);
   const enabled = agents.filter(isAgentAvailable);
   if (enabled.length === 0) return null;
@@ -128,21 +129,7 @@ export function routeCapability(
   // A capability goes only to an agent whose enforced permissions allow it:
   // code-writing needs a writable role, shell work needs a shell-capable one.
   const eligible = scored.filter((entry) => meetsCapability(entry.agent, normalized).ok);
-  if (eligible.length > 0) return eligible[0].agent;
-  if (options.allowFallback !== true) return null;
-  const pool = enabled.filter((agent) => resolveRoleKey(agent.role ?? "") !== "cto");
-  const allowed = pool.filter((agent) => meetsCapability(agent, normalized).ok);
-  if ((CODE_WRITING_CAPABILITIES.has(normalized) || SHELL_CAPABILITIES.has(normalized)) && allowed.length === 0) {
-    return null;
-  }
-  return (
-    allowed
-      .slice()
-      .sort(
-        (a, b) =>
-          (b.priority ?? 0) - (a.priority ?? 0) || a.name.localeCompare(b.name)
-      )[0] ?? null
-  );
+  return eligible[0]?.agent ?? null;
 }
 
 /** Why `routeCapability` found nobody, for BLOCKED reasons / events. */
@@ -174,29 +161,6 @@ export function offeredCapabilities(agents: AgentDefinition[]): string[] {
     }
   }
   return offered;
-}
-
-/**
- * The capability of the highest-priority agent whose role may write files —
- * the degraded-plan default when no LLM decided the owner (heuristicPlan,
- * used only after a failed planner call). It reads the registry (role
- * permissions, capabilities, priority); it never reads the request text.
- * Null means the registry offers no writer at all, and the caller must not
- * invent one.
- */
-export function defaultWriteCapability(agents: AgentDefinition[]): string | null {
-  const writers = agents
-    .filter(isAgentAvailable)
-    .filter((agent) => canWriteAny(permissionsForAgent(agent)))
-    .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || a.name.localeCompare(b.name));
-  for (const agent of writers) {
-    // The role permission above is the write gate; the capability the agent
-    // declares first is the one it does that work under, whatever it is
-    // named. No capability list decides this.
-    const capability = capabilitiesOf(agent)[0];
-    if (capability) return capability;
-  }
-  return null;
 }
 
 export function describeCapabilities(agents: AgentDefinition[]): string {

@@ -54,11 +54,9 @@ describe("pickLoadAware", () => {
     expect(pick.agent?._id).toBe("fe2");
   });
 
-  it("leaves fallback (no exact match) picks alone", () => {
-    const fallback = routeCapability("data-science", team, { allowFallback: true });
-    expect(fallback).not.toBeNull();
-    const pick = pickLoadAware(fallback, "data-science", team, () => 99);
-    expect(pick.agent?._id).toBe(fallback!._id);
+  it("leaves an exact capability pick alone", () => {
+    const pick = pickLoadAware(fe1, "frontend-development", team, () => 99);
+    expect(pick.agent?._id).toBe(fe1._id);
     expect(pick.loadAware).toBeUndefined();
   });
 

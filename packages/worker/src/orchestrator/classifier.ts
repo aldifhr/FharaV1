@@ -27,8 +27,8 @@ const QUESTION =
 // only two safety questions: what KIND of task is this (a read-only answer, a
 // change, an allowlisted command), and which concerns does a change carry.
 // Plain text/data files (notes, configs, fixtures) and source files are kind
-// signals too: a change with no capability named goes to the registry's
-// writable agent (capabilities.defaultWriteCapability), never to a keyword.
+// signals too: a change with no capability named stays unrouted instead of
+// being guessed by a keyword or a last-resort owner.
 // Plain text/data files (notes, configs, fixtures) are not frontend work:
 // when a change command touches only these — no frontend/backend/design
 // keywords and no code file extensions — defaulting to frontend makes the
@@ -406,10 +406,9 @@ function classifyCommandBase(command: string): Classification {
       reasons: plainFileOnly
         ? ["plain text/data file change", "the owning role is decided from the agent registry"]
         : ["change request detected", "the owning role is decided from the agent registry"],
-      // Plan 019: no capability here on purpose. Which agent does the work
-      // is the LLM classifier's decision over the registry; the degraded
-      // heuristic plan uses the registry's writable agent
-      // (capabilities.defaultWriteCapability). A keyword never decides it.
+      // No capability here on purpose. Which agent does the work is the LLM
+      // classifier's decision over the registry; an undecided node stays
+      // unrouted. A keyword never decides it.
       suggestedCapabilities: [],
     };
   }

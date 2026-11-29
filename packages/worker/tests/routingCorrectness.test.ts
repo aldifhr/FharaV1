@@ -51,19 +51,14 @@ function resolverAnswering(content: string): TaskLlmResolver {
 }
 
 describe("capability routing: no fallback owner", () => {
-  it("default policy has the fallback off", () => {
-    expect(policy.allowFallback).toBe(false);
-  });
-
   it("an unmatched capability routes to nobody (not the CTO)", () => {
     expect(routeCapability("quantum-gardening", team)).toBeNull();
     expect(unroutedReason("quantum-gardening", team)).toMatch(/No agent available for capability "quantum-gardening": no enabled agent declares it/);
   });
 
-  it("even the opt-in fallback never picks the CTO", () => {
-    const pick = routeCapability("quantum-gardening", [byRole("cto"), byRole("backend")], { allowFallback: true });
-    expect(pick?.role).toBe("backend");
-    expect(routeCapability("quantum-gardening", [byRole("cto")], { allowFallback: true })).toBeNull();
+  it("a CTO-only team cannot serve an undeclared capability", () => {
+    expect(routeCapability("quantum-gardening", [byRole("cto"), byRole("backend")])).toBeNull();
+    expect(routeCapability("quantum-gardening", [byRole("cto")])).toBeNull();
   });
 
   it("a code-writing capability goes only to a role that may write", () => {

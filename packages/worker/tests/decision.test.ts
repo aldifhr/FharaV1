@@ -142,7 +142,7 @@ describe("decision: validateDecision", () => {
     if (!result.ok) expect(result.violated).toBe("policy");
   });
 
-  it("rejects an unknown capability (routing, allowFallback disabled)", () => {
+  it("rejects an unknown capability (no fallback owner exists)", () => {
     const result = validateDecision(
       {
         ...validDelegate,

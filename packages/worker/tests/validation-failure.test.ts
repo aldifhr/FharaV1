@@ -9,29 +9,34 @@ const AGENTS: AgentDefinition[] = [
 ];
 
 describe("failure injection", () => {
-  it("LLM timeout → planner falls back to heuristic, createdBy fallback (never throws)", async () => {
-    const plan = await createPlan({
-      command: "add feature",
-      classification: classifyCommand("add feature"),
-      agents: AGENTS,
-      policy: loadPolicy(),
-      // llmConfig with unreachable provider simulates timeout; createPlan must fallback
-      llmConfig: { provider: "openai", model: "x", apiKey: "k", baseUrl: "http://127.0.0.1:9" } as any,
-    });
-    expect(plan.createdBy).toBe("fallback");
-    expect(plan.plan.subtasks.length).toBeGreaterThan(0);
+  it("LLM timeout → planning fails instead of degrading to a heuristic plan", async () => {
+    await expect(
+      createPlan({
+        command: "add feature",
+        classification: classifyCommand("add feature"),
+        agents: AGENTS,
+        policy: loadPolicy(),
+        // An unreachable provider simulates the timeout; no plan may be produced.
+        llmConfig: { provider: "openai", model: "x", apiKey: "k", baseUrl: "http://127.0.0.1:9" } as any,
+      })
+    ).rejects.toThrow(/planner/i);
   });
 
-  it("invalid credentials → createPlan still falls back, no plaintext key in plan", async () => {
-    const plan = await createPlan({
-      command: "add feature",
-      classification: classifyCommand("add feature"),
-      agents: AGENTS,
-      policy: loadPolicy(),
-      llmConfig: { provider: "openai", model: "x", apiKey: "sk-invalid-key-123456", baseUrl: "http://127.0.0.1:9" } as any,
-    });
-    expect(plan.createdBy).toBe("fallback");
-    expect(JSON.stringify(plan.plan)).not.toContain("sk-invalid");
+  it("invalid credentials → planning fails, no plaintext key in the error", async () => {
+    let error: unknown;
+    try {
+      await createPlan({
+        command: "add feature",
+        classification: classifyCommand("add feature"),
+        agents: AGENTS,
+        policy: loadPolicy(),
+        llmConfig: { provider: "openai", model: "x", apiKey: "sk-invalid-key-123456", baseUrl: "http://127.0.0.1:9" } as any,
+      });
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(Error);
+    expect(String(error)).not.toContain("sk-invalid");
   });
 
   it("provider rate limit treated as transient (health circuit) — resolver falls to next", async () => {
@@ -44,12 +49,12 @@ describe("failure injection", () => {
     expect(Array.isArray(handles)).toBe(true);
   });
 
-  it("agent unavailable → routeCapability returns null with allowFallback:false", async () => {
+  it("agent unavailable → routeCapability returns null", async () => {
     const { routeCapability } = await import("@/orchestrator/capabilities");
     const unavailable: AgentDefinition[] = [
       { _id: "a1", name: "X", role: "x", capabilities: ["frontend-development"], isEnabled: false } as any,
     ];
-    expect(routeCapability("frontend-development", unavailable, { allowFallback: false })).toBeNull();
+    expect(routeCapability("frontend-development", unavailable)).toBeNull();
   });
 
   it("partial execution failure does not mark task completed (decision evidence)", async () => {

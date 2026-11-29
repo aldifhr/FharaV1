@@ -399,7 +399,6 @@ function createDeps(plan: ExecutionPlan) {
         maxReplans: 0,
         maxPlanningIterations: 0,
         maxConcurrentLLMCalls: 1,
-        allowFallback: true,
         orchestratorAuthoritative: true,
         decisionLlmMode: "off",
         reviewMode: "never",

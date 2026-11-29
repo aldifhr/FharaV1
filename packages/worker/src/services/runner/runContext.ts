@@ -106,18 +106,9 @@ export function createRunContext(input: ExecutePlanInput, browser: WebClient): R
     if (existing) return existing;
     const subtask = plan.subtasks.find((candidate) => candidate.key === key);
     if (!subtask) return null;
-    // Plan 040 (D8): capability routing only. No fallback owner (the old
-    // last resort was the highest-priority agent, i.e. the CTO, and the CTO
-    // also covered a review with no Reviewer). An unrouted node is BLOCKED
-    // with its reason by runNodes. ORCHESTRATOR_ALLOW_FALLBACK=true keeps
-    // the old last resort (never the CTO) for implementation nodes.
-    let agent = routeCapability(subtask.capability, input.agents, {
-      allowFallback:
-        deps.policy.allowFallback === true &&
-        subtask.kind !== "qa" &&
-        subtask.kind !== "review" &&
-        subtask.capability !== CAPABILITY.BROWSER_TESTING,
-    });
+    // Capability routing only. No fallback owner: an unrouted node is BLOCKED
+    // with its reason by runNodes.
+    let agent = routeCapability(subtask.capability, input.agents);
     // Plan 027 (opt-in): performance routing ranks exact-capability
     // agents by availability → score → budget → order. It includes the
     // capacity rule, so it supersedes load-aware when on.

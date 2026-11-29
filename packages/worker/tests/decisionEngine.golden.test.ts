@@ -537,7 +537,7 @@ const SCENARIOS: Scenario[] = [
     command: "Implement the feature",
     plans: [plan("Implement the feature", [node("implement", "code_change", "database-administration")])],
     agents: [FRONTEND],
-    policy: { allowFallback: false },
+    policy: {},
     tracePayloads: ["subtask.routed", "subtask.blocked"],
   },
   {
@@ -726,7 +726,6 @@ async function run(s: Scenario) {
     maxPlanningIterations: 0,
     maxReviewIterations: 1,
     maxConcurrentLLMCalls: 1,
-    allowFallback: true,
     orchestratorAuthoritative: true,
     decisionLlmMode: "off",
     ...s.policy,

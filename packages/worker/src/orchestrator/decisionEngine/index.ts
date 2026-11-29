@@ -112,10 +112,9 @@ export function directNext(
 /** The agent a delegate / call_agent decision addresses (one routing rule for both). */
 export function targetAgent<A extends AgentDefinition>(
   decision: OrchestratorDecision,
-  agents: A[],
-  allowFallback: boolean | undefined
+  agents: A[]
 ): A | undefined {
-  return resolveTargetAgent(decision, agents, { allowFallback });
+  return resolveTargetAgent(decision, agents);
 }
 
 // ---------------------------------------------------------------------------

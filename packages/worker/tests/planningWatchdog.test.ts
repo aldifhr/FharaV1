@@ -145,10 +145,9 @@ describe("decision advisor agent", () => {
   const cto: AgentDefinition = { _id: "cto", name: "CTO", role: "cto", capabilities: [CAPABILITY.ARCHITECTURE] };
   const dev: AgentDefinition = { _id: "fe", name: "Frontend", role: "frontend", capabilities: [CAPABILITY.FRONTEND] };
 
-  it("uses the run's CTO, else the planner fallback CTO, else none", () => {
-    expect(pickDecisionAdvisor([dev, cto], null)?._id).toBe("cto");
-    expect(pickDecisionAdvisor([dev], cto)?._id).toBe("cto");
-    expect(pickDecisionAdvisor([dev], null)).toBeNull();
+  it("uses the run's CTO only, never a fallback agent", () => {
+    expect(pickDecisionAdvisor([dev, cto])?._id).toBe("cto");
+    expect(pickDecisionAdvisor([dev])).toBeNull();
   });
 
   it("no advisor agent at all: decide() falls back to the deterministic decision (no throw, no limbo)", async () => {
@@ -171,7 +170,7 @@ describe("decision advisor agent", () => {
       { outcome: "failed", retryable: false, reason: "Agent stalled: no output or heartbeat progress for 360000ms" } as never,
       {
         llmMode: "always",
-        advise: (c, o) => decideWithLlm({ ctx: c, observation: o, plannerAgent: null }),
+        advise: (c, o) => decideWithLlm({ ctx: c, observation: o }),
       }
     );
     expect(result.decision.decidedBy).toBe("deterministic");

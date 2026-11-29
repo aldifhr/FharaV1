@@ -312,7 +312,7 @@ export function validateDecision(
     // call_agent: LLM-only invocation. No subtask, no DAG change.
     if (decision.action === "call_agent") {
       const capability = decision.target?.capability ?? decision.task?.capability;
-      if (!capability || !routeCapability(capability, ctx.agents, { allowFallback: false })) {
+      if (!capability || !routeCapability(capability, ctx.agents)) {
         return { ok: false, reason: "call_agent: no enabled agent serves the capability", violated: "routing" };
       }
       return {
@@ -349,14 +349,14 @@ export function validateDecision(
         return { ok: false, reason: `duplicate subtask key: ${task.key}`, violated: "contract" };
       }
       batchKeys.add(task.key);
-      if (!capabilityMissing && !routeCapability(capability, ctx.agents, { allowFallback: false })) {
+      if (!capabilityMissing && !routeCapability(capability, ctx.agents)) {
         capabilityMissing = true;
       }
     }
     if (capabilityMissing) {
       return {
         ok: false,
-        reason: "no enabled agent serves the requested capability (allowFallback is disabled)",
+        reason: "no enabled agent serves the requested capability",
         violated: "routing",
       };
     }
@@ -437,7 +437,7 @@ export function validateDecision(
           violated: "policy",
         };
       }
-      const target = routeCapability(capability, ctx.agents, { allowFallback: false });
+      const target = routeCapability(capability, ctx.agents);
       if (target && ctx.activeByAgent) {
         const limit = target.maxConcurrency ?? 1;
         const active = ctx.activeByAgent.get(target._id) ?? 0;

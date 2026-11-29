@@ -114,7 +114,6 @@ const BASE_POLICY: ExecutionPolicy = {
   maxDelegationDepth: 2,
   maxConcurrentLLMCalls: 1,
   maxTokenBudgetPerTask: 50_000,
-  allowFallback: true,
   orchestratorAuthoritative: true,
 };
 

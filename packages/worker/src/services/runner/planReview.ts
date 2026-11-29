@@ -29,7 +29,6 @@ export function buildPlanEstimate(input: {
   agents: AgentDefinition[];
   samples: EstimateSample[];
   expectedModel: (agent: AgentDefinition) => EstimateModel | null;
-  allowFallback?: boolean;
   now: number;
   /** Decision Outcome Calibration: the project's estimator multipliers and the task complexity. */
   multipliers?: EstimateMultiplier[];
@@ -37,7 +36,7 @@ export function buildPlanEstimate(input: {
 }): PlanEstimate {
   const models: Record<string, EstimateModel | undefined> = {};
   const subtasks = input.plan.subtasks.map((subtask) => {
-    const agent = routeCapability(subtask.capability, input.agents, { allowFallback: input.allowFallback });
+    const agent = routeCapability(subtask.capability, input.agents);
     const role = agent ? agent.role.trim().toLowerCase() : null;
     if (agent && role && !(role in models)) models[role] = input.expectedModel(agent) ?? undefined;
     return { key: subtask.key, kind: subtask.kind, role, dependencies: subtask.dependencies };
@@ -81,7 +80,6 @@ export async function computePlanEstimate(input: {
       agents: input.agents,
       samples,
       expectedModel: (agent) => input.llmResolver.expectedModelFor?.(agent) ?? null,
-      allowFallback: deps.policy.allowFallback,
       now: Date.now(),
       multipliers: input.multipliers,
       complexity: input.complexity ?? null,

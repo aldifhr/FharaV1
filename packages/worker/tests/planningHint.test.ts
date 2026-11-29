@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { applyRoutingHint, capabilityOfRole, hintOverride, hintedKind, routingHintPromptLines, taskRoutingHint } from "@/orchestrator/planningHint";
 import { classifyCommand } from "@/orchestrator/classifier";
-import { buildPlanningPrompt, createPlan } from "@/orchestrator/planner";
-import { conversationReplyCapability } from "@/orchestrator/plannerAgent";
+import { buildPlanningPrompt, createPlan, heuristicPlan } from "@/orchestrator/planner";
+import { conversationReplyCapability, UNROUTED_CONVERSATION_CAPABILITY } from "@/orchestrator/plannerAgent";
 import { loadPolicy } from "@/orchestrator/policy";
 import type { AgentDefinition, Classification } from "@/types";
 
@@ -151,16 +151,23 @@ describe("routingHintPromptLines", () => {
 });
 
 describe("conversation reply owner", () => {
-  it("the hint's role answers before the domain matcher; an absent role falls back", () => {
-    expect(conversationReplyCapability("hello", team)).toBe("documentation-support");
-    expect(conversationReplyCapability("hello", team, "backend")).toBe("backend-development");
-    expect(conversationReplyCapability("hello", team, "designer")).toBe("documentation-support");
+  it("the hint's role answers, else the docs owner, else nobody", () => {
+    expect(conversationReplyCapability(team)).toBe("documentation-support");
+    expect(conversationReplyCapability(team, "backend")).toBe("backend-development");
+    expect(conversationReplyCapability(team, "designer")).toBe("documentation-support");
+    expect(conversationReplyCapability([cto])).toBeNull();
   });
 
-  it("createPlan routes a conversation-only task's reply node to the hint's role", async () => {
+  it("a conversation plan routes the reply node to the hint's role", () => {
     const command = "hello";
-    const { plan } = await createPlan({ command, classification: classifyCommand(command), agents: team, policy, routingHint: { source: "route", role: "frontend" } });
+    const plan = heuristicPlan({ command, classification: classifyCommand(command), agents: team, policy, routingHint: { source: "route", role: "frontend" } });
     expect(plan.subtasks.map((s) => s.capability)).toEqual(["frontend-development"]);
+  });
+
+  it("a conversation plan never hands an unserved reply to the CTO", () => {
+    const command = "hello";
+    const plan = heuristicPlan({ command, classification: classifyCommand(command), agents: [cto], policy });
+    expect(plan.subtasks.map((s) => s.capability)).toEqual([UNROUTED_CONVERSATION_CAPABILITY]);
   });
 });
 

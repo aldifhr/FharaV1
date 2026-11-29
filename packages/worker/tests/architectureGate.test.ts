@@ -165,37 +165,34 @@ describe("O1: a flagged plan inserts the CTO decision node before the gated work
     expect(applyArchitectureGate(readOnly, { command: "S3 or local storage?", agents: team, flag: { needed: true, reasons: ["infra_deploy"] } })).toBe(readOnly);
   });
 
-  it("no CTO in the team → plan note, flag kept, no decision node, the work still runs", async () => {
-    const { result } = await plan(
-      "Tambah login Google dan GitHub",
-      llmPlan([node("implement", { capability: "backend-development", allowedPaths: ["apps/api/functions/auth.ts"] })]),
-      [frontend, backend]
-    );
-    expect(result.notes).toContain(NO_CTO_NOTE);
-    expect(result.plan.subtasks.map((s) => s.key)).toEqual(["implement"]);
-    expect(result.plan.architecture?.reasons).toEqual(["auth_boundary"]);
+  it("no CTO in the team → planning fails (no last-resort model source)", async () => {
+    await expect(
+      plan(
+        "Tambah login Google dan GitHub",
+        llmPlan([node("implement", { capability: "backend-development", allowedPaths: ["apps/api/functions/auth.ts"] })]),
+        [frontend, backend]
+      )
+    ).rejects.toThrow(/planner/i);
   });
 });
 
-describe("O1: planning works without a CTO agent", () => {
-  it("an enabled team member's model chain plans (not degraded)", async () => {
-    const { result, log } = await plan("Implement Tiga Kolom", llmPlan([node("implement", { allowedPaths: ["apps/web/components"] })]), [frontend, backend]);
-    expect(log.agents).toEqual(["Backend"]);
-    expect(result.createdBy).toBe("orchestrator");
-    expect(result.plan.subtasks.map((s) => s.key)).toEqual(["implement"]);
-    expect(pickPlannerModelSource([frontend], null)).toEqual({ agent: frontend, viaTeamMember: true });
-    expect(pickPlannerModelSource([frontend, cto], null)).toEqual({ agent: cto, viaTeamMember: false });
-    expect(pickPlannerModelSource([], null)).toBeNull();
+describe("O1: the CTO is the only planner model source", () => {
+  it("a team without a CTO has no planner source and fails explicitly", async () => {
+    await expect(
+      plan("Implement Tiga Kolom", llmPlan([node("implement", { allowedPaths: ["apps/web/components"] })]), [frontend, backend])
+    ).rejects.toThrow(/planner/i);
+    expect(pickPlannerModelSource([frontend])).toBeNull();
+    expect(pickPlannerModelSource([frontend, cto])).toEqual({ agent: cto, viaTeamMember: false });
+    expect(pickPlannerModelSource([])).toBeNull();
   });
 
   it("a conversation reply follows the hint, then the docs owner, never a guessed topic", () => {
-    expect(conversationReplyCapability("hello", team)).toBe("documentation-support");
-    expect(conversationReplyCapability("kenapa query database lambat", team)).toBe("documentation-support");
-    expect(conversationReplyCapability("hello", [cto, frontend])).toBe("frontend-development");
-    expect(conversationReplyCapability("anything", team, "frontend")).toBe("frontend-development");
+    expect(conversationReplyCapability(team)).toBe("documentation-support");
+    expect(conversationReplyCapability([cto, frontend])).toBeNull();
+    expect(conversationReplyCapability(team, "frontend")).toBe("frontend-development");
     const custom = { _id: "cx", name: "Custom", role: "custom-role", capabilities: ["general"], isEnabled: true, priority: 10 } as AgentDefinition;
     const docs = { _id: "dx", name: "Docs", role: "backend", capabilities: ["documentation-support"], isEnabled: true, priority: 1 } as AgentDefinition;
-    expect(conversationReplyCapability("anything", [custom, docs], "other-unknown")).toBe("documentation-support");
+    expect(conversationReplyCapability([custom, docs], "other-unknown")).toBe("documentation-support");
   });
 });
 

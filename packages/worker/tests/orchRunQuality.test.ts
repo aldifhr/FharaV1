@@ -37,14 +37,12 @@ function resolverAnswering(content: string, calls: string[]): TaskLlmResolver {
 }
 
 describe("1. planner fallback: global CTO plans when the team lacks one", () => {
-  it("pickPlanner prefers the run's own CTO, else the (enabled) fallback", () => {
-    expect(pickPlanner([frontend, cto], { ...cto, _id: "global" })?._id).toBe("cto");
-    expect(pickPlanner([frontend], cto)?._id).toBe("cto");
-    expect(pickPlanner([frontend], { ...cto, isEnabled: false })).toBeNull();
-    expect(pickPlanner([frontend], null)).toBeNull();
+  it("pickPlanner uses the run's CTO only, never a fallback", () => {
+    expect(pickPlanner([frontend, cto])?._id).toBe("cto");
+    expect(pickPlanner([frontend])).toBeNull();
   });
 
-  it("createPlan uses the fallback CTO as planner (not degraded) and never routes it a subtask", async () => {
+  it("createPlan uses the run's CTO as planner and never routes it a subtask", async () => {
     const calls: string[] = [];
     const plan = JSON.stringify({
       goal: "Implement Tiga Kolom",
@@ -59,9 +57,7 @@ describe("1. planner fallback: global CTO plans when the team lacks one", () => 
     const result = await createPlan({
       command,
       classification: classifyCommand(command),
-      agents: [frontend],
-      plannerAgent: cto,
-      plannerFallbackReason: "CTO not in project team",
+      agents: [frontend, cto],
       policy: { ...policy, reviewMode: "never", qaMode: "never" },
       llmResolver: resolverAnswering(plan, calls),
     });
@@ -71,17 +67,17 @@ describe("1. planner fallback: global CTO plans when the team lacks one", () => 
     expect(result.plan.subtasks.every((s) => s.capability !== "architecture")).toBe(true);
   });
 
-  it("without a CTO the planner runs on a team member's chain (O1); the note says why", async () => {
+  it("without a planner model source, planning fails instead of degrading", async () => {
     const command = "Implement Tiga Kolom";
-    const result = await createPlan({
-      command,
-      classification: classifyCommand(command),
-      agents: [frontend],
-      plannerFallbackReason: "CTO not in project team; no enabled CTO agent exists",
-      policy,
-    });
-    expect(result.createdBy).toBe("fallback");
-    expect(result.degradedReason).toContain("CTO not in project team");
+    await expect(
+      createPlan({
+        command,
+        classification: classifyCommand(command),
+        agents: [frontend],
+        plannerFallbackReason: "CTO not in project team; no enabled CTO agent exists",
+        policy,
+      })
+    ).rejects.toThrow(/planner/i);
   });
 });
 

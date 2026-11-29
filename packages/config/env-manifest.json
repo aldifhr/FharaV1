@@ -871,16 +871,6 @@
       "max": 100000000
     },
     {
-      "name": "ORCHESTRATOR_ALLOW_FALLBACK",
-      "type": "bool",
-      "group": "policy",
-      "runtimes": [
-        "worker"
-      ],
-      "doc": "Let routing fall back to the top agent when no agent serves a capability.",
-      "default": "false"
-    },
-    {
       "name": "ORCHESTRATOR_AUTHORITATIVE",
       "type": "bool",
       "group": "policy",

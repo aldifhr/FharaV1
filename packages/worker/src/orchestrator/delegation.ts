@@ -69,8 +69,7 @@ function canonicalCapability(value: string): string {
 export function routePrimaryAgent(
   command: string,
   classification: Classification,
-  agents: AgentDefinition[],
-  options: { allowFallback?: boolean } = {}
+  agents: AgentDefinition[]
 ): RoutingResult {
   const enabled = agents.filter(isAgentAvailable);
   if (enabled.length === 0) {
@@ -90,8 +89,8 @@ export function routePrimaryAgent(
   // Plan 019: a write task without a decided capability is not routed at
   // all. The LLM classifier names the capability out of the agent registry,
   // and keywords never pick it; when nothing was decided, the caller blocks
-  // with this reason instead of guessing an agent (allowFallback included —
-  // falling back to the top agent would hand a change to a read-only role).
+  // with this reason instead of guessing an agent (a last-resort owner would
+  // hand a change to a read-only role).
   if (
     (classification.kind === "code_change" || classification.kind === "multi") &&
     (!capabilities[0] || canonicalCapability(capabilities[0]) === CAPABILITY.GENERAL)
@@ -107,9 +106,7 @@ export function routePrimaryAgent(
     };
   }
 
-  const agent = routeCapability(primaryCapability, enabled, {
-    allowFallback: options.allowFallback,
-  });
+  const agent = routeCapability(primaryCapability, enabled);
   if (!agent) {
     return {
       primaryAgent: null,
@@ -192,7 +189,6 @@ export function evaluateDelegation(input: {
   const { result, agents, budget } = input;
   const enabled = agents.filter(isAgentEnabled);
   const policy = budget.getPolicy();
-  const allowFallback = policy.allowFallback === true;
 
   // The one living chain mechanism: per-branch chain when the caller
   // supplies it, legacy task-global list otherwise.
@@ -372,7 +368,7 @@ export function evaluateDelegation(input: {
       };
     }
 
-    const targetAgent = routeCapability(targetCap, enabled, { allowFallback });
+    const targetAgent = routeCapability(targetCap, enabled);
     if (!targetAgent) {
       return {
         decision: "BLOCKED",
@@ -455,7 +451,7 @@ export function evaluateDelegation(input: {
     budget.canAddAgent() &&
     !preventCircularDelegation(chain, "browser-testing")
   ) {
-    const qaAgent = routeCapability("browser-testing", enabled, { allowFallback });
+    const qaAgent = routeCapability("browser-testing", enabled);
     if (qaAgent) {
       return {
         decision: "APPROVE",

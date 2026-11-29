@@ -6,6 +6,7 @@ import {
   unroutedReason,
 } from "@/orchestrator/capabilities";
 import type { AgentDefinition } from "@/orchestrator/types";
+import { UNROUTED_CONVERSATION_CAPABILITY } from "@/orchestrator/plannerAgent";
 
 const agents: AgentDefinition[] = [
   {
@@ -64,18 +65,19 @@ describe("capability routing", () => {
     ]);
   });
 
-  it("plan 040: no fallback by default; the opt-in fallback skips the CTO", () => {
+  it("an undeclared capability routes to nobody, never the CTO", () => {
     expect(routeCapability("database-tuning", agents)).toBeNull();
-    // a3 is the CTO (highest priority): the opt-in fallback never picks it.
-    expect(routeCapability("database-tuning", agents, { allowFallback: true })?._id).not.toBe("a3");
-  });
-
-  it("returns null when fallback is disabled", () => {
-    expect(routeCapability("database-tuning", agents, { allowFallback: false })).toBeNull();
   });
 
   it("does not route browser QA to an unrelated backend agent", () => {
-    expect(routeCapability("browser-testing", agents, { allowFallback: false })).toBeNull();
+    expect(routeCapability("browser-testing", agents)).toBeNull();
+  });
+
+  it("never fuzzy-routes the unrouted sentinel to a real agent", () => {
+    const lookalike: AgentDefinition[] = [
+      { _id: "x", name: "X", role: "custom", capabilities: ["conversation-reply"], isEnabled: true },
+    ];
+    expect(routeCapability(UNROUTED_CONVERSATION_CAPABILITY, lookalike)).toBeNull();
   });
 
   it("returns null with no enabled agents", () => {

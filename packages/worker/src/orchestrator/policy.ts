@@ -86,13 +86,6 @@ export interface ExecutionPolicy {
   maxConcurrentLLMCalls: number;
   maxTokenBudgetPerTask: number;
   /**
-   * Whether capability routing may fall back to the highest-priority
-   * enabled agent when no agent actually serves a capability (Phase 3).
-   * When false, routing returns no agent and delegation reports a real
-   * BLOCKED instead of silently running the wrong agent.
-   */
-  allowFallback?: boolean;
-  /**
    * Phase 3: when true, the orchestrator owns execution decisions — its
    * plan is the one executed and its APPROVE/REVISE/BLOCKED decisions add
    * real subtasks / halt scheduling. When false, the legacy path runs:
@@ -356,8 +349,6 @@ export function loadPolicy(): ExecutionPolicy {
       fallback: defaultParallelism(isolationSetting !== false),
     }),
     maxTokenBudgetPerTask: setting("ORCHESTRATOR_MAX_TOKEN_BUDGET_PER_TASK"),
-    // Plan 040 (D8): off by default; unmatched work is BLOCKED, never the CTO.
-    allowFallback: setting("ORCHESTRATOR_ALLOW_FALLBACK"),
     orchestratorAuthoritative: setting("ORCHESTRATOR_AUTHORITATIVE"),
     // Plan 006 Phase 1: the router is deterministic by default; the advisor
     // turns on only when the flag is set (Phase 4 wires the real call).

@@ -11,7 +11,7 @@ import type { TokenUsageFn } from "@/types/llm";
 import { providerHealth } from "@/llm/health";
 import type { TaskLlmResolver } from "@/llm/resolver";
 import { CAPABILITY, type AgentDefinition, type Classification, type ExecutionPlan } from "@/types";
-import { capabilitiesOf, defaultWriteCapability, describeCapabilities, isAgentEnabled } from "./capabilities";
+import { capabilitiesOf, describeCapabilities, isAgentEnabled } from "./capabilities";
 import { qaWarranted } from "./qaWarrant";
 import { verificationPlan } from "./verificationPlan";
 export { BROWSER_QA_REQUESTED, qaWarranted } from "./qaWarrant";
@@ -21,7 +21,7 @@ import { parseCtoDecision, type CtoDecision } from "./ctoDecision";
 import { planningPrompt, PLAN_NODE_INSTRUCTIONS } from "@/prompts/planner";
 import { ensureRoutable, gateArchitecture } from "./planRouting";
 import type { RoutingHint } from "./planningHint";
-import { conversationReplyCapability, pickPlannerModelSource } from "./plannerAgent";
+import { conversationReplyCapability, pickPlannerModelSource, UNROUTED_CONVERSATION_CAPABILITY } from "./plannerAgent";
 import { researchFanoutPlan, researchFanoutRequest } from "@/prompts/research";
 import { wantsVisualQa } from "@/utils/qaIntent";
 import { defaultGatesForKind } from "@/api/functions/lib/subtaskContract";
@@ -179,22 +179,20 @@ export async function createPlan(input: PlannerInput): Promise<PlannerResult> {
   if (input.routingHint?.kind === "testing" && input.policy.qaMode !== "never") {
     const forced = verificationPlan(heuristicPlan(input), input.command, "testing", input.policy.qaMode, input.requirements?.map((r) => r.id) ?? []);
     if (forced) {
-      return {
-        plan: withRequirements(withDefaultContracts(forced), input, null),
-        createdBy: "fallback",
-        notes: [...notes, "QA verification plan from chat routing hint"],
-      };
+          return {
+            plan: withRequirements(withDefaultContracts(forced), input, null),
+            createdBy: "orchestrator",
+            notes: [...notes, "QA verification plan from chat routing hint"],
+          };
     }
   }
-  // O1: the planner has no persona; the CTO/fallback (else any enabled
-  // agent) is only the model source of the call.
-  const source = pickPlannerModelSource(input.agents, input.plannerAgent);
+  // O1: the planner has no persona. The run's CTO is the only model source;
+  // a run without one fails instead of borrowing another agent's chain.
+  const source = pickPlannerModelSource(input.agents);
   const orchestrator = source?.agent ?? null;
-  if (source?.viaTeamMember) notes.push(`${input.plannerFallbackReason ?? "CTO not in project team"}: planning on ${source.agent.name}'s model chain`);
   if (orchestrator) {
     // Pre-call budget gate (Phase 5) — OUTSIDE the try below on purpose:
-    // the catch treats call errors as planner unavailability and degrades
-    // to the heuristic plan, which would hide a budget stop.
+    // a budget stop must never be reframed as planner unavailability.
     input.assertBudgetForCall?.();
     try {
       // The planner is an agent like any other: its LLM comes from its own
@@ -274,53 +272,26 @@ export async function createPlan(input: PlannerInput): Promise<PlannerResult> {
             ctoDecision,
           };
         }
-        notes.push("planner output references capabilities that no enabled agent can serve");
-      } else {
-        notes.push(...validation.errors);
+        throw new Error("Planner output references capabilities that no enabled agent can serve");
       }
+      throw new Error(`Planner output failed validation: ${validation.errors.join("; ")}`);
     } catch (error) {
-      // An abort is NOT planner unavailability: rethrow so the caller
-      // ends the cancelled task instead of executing the fallback plan
-      // the catch would otherwise degrade to (Phase 4 hardening).
+      // An abort is NOT planner unavailability: rethrow so the caller ends
+      // the cancelled task instead of executing a plan built after it.
       if (input.signal?.aborted) {
         throw error instanceof Error
           ? error
           : new Error("Planning aborted: the task was cancelled or timed out");
       }
-      notes.push(
+      throw new Error(
         `LLM planner unavailable: ${error instanceof Error ? error.message : String(error)}`
       );
     }
   } else {
-    notes.push(
-      `no planner-capable agent found (${
-        input.plannerFallbackReason ?? "CTO not in project team"
-      }); using deterministic plan`
+    throw new Error(
+      `No planner model source (${input.plannerFallbackReason ?? "CTO not in project team"}); an enabled CTO or a configured LLM connection is required`
     );
   }
-  // The abort may have landed while a successful response was being
-  // processed: the plan it produced must not be used either.
-  if (input.signal?.aborted) {
-    throw new Error("Planning aborted: the task was cancelled or timed out");
-  }
-
-  // Apply the same CTO review/QA policy to fallback plans. Previously the
-  // deterministic fallback bypassed applyPlanningHints, so a provider response
-  // with empty/non-JSON content silently removed requested review and QA nodes.
-  const fallback = applyPlanningHints(splitForComplexity(heuristicPlan(input), input, notes), input.agents, {
-    command: input.command,
-    classification: input.classification,
-    policy: input.policy,
-    hasQaUrl: input.hasQaUrl,
-  });
-  const routedFallback = ensureRoutable(fallback, input.agents);
-  return {
-    plan: withRequirements(withDefaultContracts(routedFallback ? gateArchitecture(regateQa(routedFallback.plan, input), input, notes) : fallback), input, null),
-    createdBy: "fallback",
-    notes,
-    degradedReason: notes.join("; "),
-    ...(routedFallback ? { droppedHintKeys: routedFallback.dropped, routingAdjustments: routedFallback.adjustments } : {}),
-  };
 }
 
 /**
@@ -659,8 +630,7 @@ export function heuristicPlan(input: PlannerInput): ExecutionPlan {
           description:
             PLAN_NODE_INSTRUCTIONS.reply,
           kind: "analysis",
-          // O1: the chat-routed owner answers conversation, not the CTO.
-          capability: conversationReplyCapability(command, agents, input.routingHint?.role),
+          capability: conversationReplyCapability(agents, input.routingHint?.role) ?? UNROUTED_CONVERSATION_CAPABILITY,
           dependencies: [],
           order: 0,
         },
@@ -832,14 +802,10 @@ export function heuristicPlan(input: PlannerInput): ExecutionPlan {
         title: "Implement the change",
         description: command,
         kind: "code_change",
-        // Plan 019: the classifier's capability (an LLM decision over the
-        // registry), else the registry's writable agent. `general` keeps the
-        // node unroutable — the scheduler blocks it with a recorded reason
-        // instead of a keyword or a hardcoded default doing the routing.
-        capability:
-          classification.suggestedCapabilities[0] ??
-          defaultWriteCapability(agents) ??
-          CAPABILITY.GENERAL,
+        // The classifier's capability (an LLM decision over the registry), else
+        // `general`. No writer default: an undecided node is unroutable and the
+        // scheduler blocks it with a recorded reason.
+        capability: classification.suggestedCapabilities[0] ?? CAPABILITY.GENERAL,
         dependencies: [],
         order: 0,
       },

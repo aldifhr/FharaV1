@@ -153,7 +153,6 @@ export const POLICY_VARS = [
     "Per-task LLM gate (1–8); defaults to the parallel default."
   ),
   pint("ORCHESTRATOR_MAX_TOKEN_BUDGET_PER_TASK", 2_000_000, 1_000, 100_000_000, "Token budget per task."),
-  pbool("ORCHESTRATOR_ALLOW_FALLBACK", false, "Let routing fall back to the top agent when no agent serves a capability."),
   pbool("ORCHESTRATOR_AUTHORITATIVE", true, "The orchestrator's plan and decisions are the ones executed."),
   penum("ORCHESTRATOR_ROUTER_LLM", ["off", "ambiguous", "always"] as const, "off", "When the intent router consults the LLM advisor.", {
     knob: { reader: "worker" },

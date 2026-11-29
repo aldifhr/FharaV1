@@ -44,13 +44,7 @@ export interface DecisionAdvisorInput {
   signal?: AbortSignal;
   llmTaskGate?: LlmConcurrencyGate;
   onTokenUsage?: TokenUsageFn;
-  /**
-   * Planner-only fallback CTO (getRunContext.plannerAgent): the advisor
-   * runs on it when the run's own agents have no CTO/orchestrator, the
-   * same rule the planner follows (pickPlanner). Without either, the
-   * advisor throws and `decide()` records the deterministic fallback.
-   */
-  plannerAgent?: AgentDefinition | null;
+
   /**
    * Injected provider call for tests (live calls are opt-in and never in
    * the default suite). When set, it replaces the real call.
@@ -58,12 +52,9 @@ export interface DecisionAdvisorInput {
   ask?: (prompt: string) => Promise<string>;
 }
 
-/** The decision advisor's model source: the run's CTO, else the planner fallback CTO (no persona). */
-export function pickDecisionAdvisor(
-  agents: AgentDefinition[],
-  plannerAgent?: AgentDefinition | null
-): AgentDefinition | null {
-  return pickPlanner(agents, plannerAgent);
+/** The decision advisor's model source: the run's CTO only (no persona). */
+export function pickDecisionAdvisor(agents: AgentDefinition[]): AgentDefinition | null {
+  return pickPlanner(agents);
 }
 
 export function buildDecisionPrompt(ctx: DecisionContext, observation: DecisionObservation): string {
@@ -75,10 +66,10 @@ export async function decideWithLlm(input: DecisionAdvisorInput): Promise<unknow
   if (input.signal?.aborted) {
     throw new Error("Decision aborted: the task was cancelled or timed out");
   }
-  // No CTO in the run and no planner fallback CTO: there is nobody to
-  // advise. Fail fast (before the budget gate and prompt) so `decide()`
-  // records the deterministic fallback with this reason.
-  const advisor = input.ask ? null : pickDecisionAdvisor(ctx.agents, input.plannerAgent);
+  // No CTO in the run: there is nobody to advise. Fail fast (before the
+  // budget gate and prompt) so `decide()` records the deterministic fallback
+  // with this reason.
+  const advisor = input.ask ? null : pickDecisionAdvisor(ctx.agents);
   if (!input.ask && !advisor) {
     throw new Error("no orchestrator-capable agent available for the decision advisor");
   }

@@ -206,7 +206,6 @@ describe("(c) loadPolicy with invalid env or Settings values fails safe", () => 
     ORCHESTRATOR_BUDGET_MODE: "budgetMode",
     ORCHESTRATOR_MAX_LLM_CALLS_PER_TASK: "maxLLMCallsPerTask",
     ORCHESTRATOR_MAX_TOKEN_BUDGET_PER_TASK: "maxTokenBudgetPerTask",
-    ORCHESTRATOR_ALLOW_FALLBACK: "allowFallback",
     ORCHESTRATOR_MCP_WRITE_TOOLS: "mcpWriteTools",
     ORCHESTRATOR_MAX_SUBTASKS: "maxSubtasks",
     ORCHESTRATOR_MAX_DELEGATION_DEPTH: "maxDelegationDepth",
@@ -245,7 +244,6 @@ describe("(c) loadPolicy with invalid env or Settings values fails safe", () => 
       expect(Number.isFinite(policy[field]), field).toBe(true);
       expect(policy[field], field).toBeLessThanOrEqual(defaults[field]);
     }
-    expect(policy.allowFallback).toBe(false);
     expect(policy.mcpWriteTools).toBe(false);
     expect(policy.budgetMode).toBe(defaults.budgetMode);
   });
@@ -262,9 +260,8 @@ describe("(c) loadPolicy with invalid env or Settings values fails safe", () => 
   });
 
   it("garbage Settings overrides cannot turn on fallback or MCP write tools", () => {
-    setSettingOverrides({ ORCHESTRATOR_ALLOW_FALLBACK: "definitely", ORCHESTRATOR_MCP_WRITE_TOOLS: "allow-all", ORCHESTRATOR_BUDGET_MODE: "off" });
+    setSettingOverrides({ ORCHESTRATOR_MCP_WRITE_TOOLS: "allow-all", ORCHESTRATOR_BUDGET_MODE: "off" });
     const policy = loadPolicy();
-    expect(policy.allowFallback).toBe(false);
     expect(policy.mcpWriteTools).toBe(false);
     expect(["warn", "enforce"]).toContain(policy.budgetMode);
   });

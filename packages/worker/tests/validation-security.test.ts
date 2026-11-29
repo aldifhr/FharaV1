@@ -49,11 +49,11 @@ describe("security validation (worker)", () => {
     expect(res.ok).toBe(false);
   });
 
-  it("routeCapability respects allowFallback:false (policy cannot be bypassed)", () => {
+  it("routeCapability never guesses an owner (policy cannot be bypassed)", () => {
     const agents: AgentDefinition[] = [
       { _id: "a-fe", name: "FE", role: "frontend", capabilities: ["frontend-development"] },
     ];
-    expect(routeCapability("security-audit", agents, { allowFallback: false })).toBeNull();
+    expect(routeCapability("security-audit", agents)).toBeNull();
   });
 
   it("prompt payload never contains ciphertext-shaped secrets", async () => {

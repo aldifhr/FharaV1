@@ -302,7 +302,6 @@ export async function handleNodeOutcome(
                 llmConfig: input.llmConfig,
                 llmTaskGate: input.llmTaskGate,
                 onTokenUsage: input.onTokenUsage,
-                plannerAgent: input.plannerAgent,
                 signal: input.taskAbort?.signal,
                 assertBudgetForCall: () => input.budget!.assertLlmCallAllowed(),
               }),
@@ -559,7 +558,7 @@ export async function handleNodeOutcome(
             // answer already exists in the agent output. O2: a neutral
             // System line (the reasoning stays in the decision events).
             input.budget.incrementDelegation();
-            const invoked = targetAgent(decision, input.agents, deps.policy.allowFallback);
+            const invoked = targetAgent(decision, input.agents);
             await postSystemLine(deps, { taskId, projectId: project._id, content: `Consulted ${invoked ? agentRoleLabel(invoked) : directive.capability}` });
             break;
           }
@@ -572,7 +571,7 @@ export async function handleNodeOutcome(
         // validateDecision.
         if (decision.action === "delegate") {
           input.budget.incrementDelegation();
-          const nextAgent = targetAgent(decision, input.agents, deps.policy.allowFallback);
+          const nextAgent = targetAgent(decision, input.agents);
           const logDelegationFailure = (kind: string, err: unknown) => {
             void deps.api.logEvent({
               taskId,

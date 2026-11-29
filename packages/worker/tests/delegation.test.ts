@@ -115,38 +115,9 @@ describe("evaluateDelegation branch chains (Phase 3)", () => {
     expect(evalRes.decision).toBe("APPROVE");
   });
 
-  it("blocks (not loose-fallback) an unservable capability when allowFallback is off", () => {
-    const noFallbackBudget = new BudgetTracker({
-      ...loadPolicy(),
-      allowFallback: false,
-    });
+  it("blocks an unservable capability: there is no loose-fallback path", () => {
     const blocked = evaluate({
       result: recommending("frontend-development", "github"),
-      budget: noFallbackBudget,
-      chainCapabilities: ["frontend-development"],
-    });
-    expect(blocked.decision).toBe("BLOCKED");
-
-    // Plan 040 (D8): the default policy has the fallback off too.
-    const byDefault = evaluate({
-      result: recommending("frontend-development", "github"),
-      chainCapabilities: ["frontend-development"],
-    });
-    expect(byDefault.decision).toBe("BLOCKED");
-
-    const withFallback = evaluate({
-      result: recommending("frontend-development", "github"),
-      budget: new BudgetTracker({ ...loadPolicy(), allowFallback: true }),
-      chainCapabilities: ["frontend-development"],
-    });
-    expect(withFallback.decision).toBe("APPROVE");
-  });
-
-  it("treats an unset allowFallback as false in the delegation path", () => {
-    const unset = new BudgetTracker({ ...loadPolicy(), allowFallback: undefined });
-    const blocked = evaluate({
-      result: recommending("frontend-development", "github"),
-      budget: unset,
       chainCapabilities: ["frontend-development"],
     });
     expect(blocked.decision).toBe("BLOCKED");

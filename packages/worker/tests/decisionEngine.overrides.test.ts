@@ -154,9 +154,9 @@ describe("decisionEngine.directiveFor", () => {
 
 describe("decisionEngine.resolveTargetAgent", () => {
   it("delegate prefers the agent id, call_agent routes the capability", () => {
-    expect(resolveTargetAgent({ action: "delegate", target: { agentId: "be", capability: "frontend-development" } }, agents, {})?._id).toBe("be");
-    expect(resolveTargetAgent({ action: "call_agent", target: { agentId: "be", capability: "frontend-development" } }, agents, {})?._id).toBe("fe");
-    expect(resolveTargetAgent({ action: "delegate", target: undefined }, agents, {})).toBeUndefined();
+    expect(resolveTargetAgent({ action: "delegate", target: { agentId: "be", capability: "frontend-development" } }, agents)?._id).toBe("be");
+    expect(resolveTargetAgent({ action: "call_agent", target: { agentId: "be", capability: "frontend-development" } }, agents)?._id).toBe("fe");
+    expect(resolveTargetAgent({ action: "delegate", target: undefined }, agents)).toBeUndefined();
   });
 });
 

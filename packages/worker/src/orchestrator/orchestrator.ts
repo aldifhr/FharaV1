@@ -2,7 +2,7 @@ import type { AgentDefinition, BlockedKind, Classification, ExecutionPlan, Requi
 import { classifyCommand } from "./classifier";
 import { routeCapability } from "./capabilities";
 import { BudgetTracker } from "./budget";
-import { loadPolicy, type ExecutionPolicy } from "./policy";
+import type { ExecutionPolicy } from "./policy";
 import { createPlan, type PlannerInput } from "./planner";
 import type { GlobalLLMConfig } from "../llm";
 import type { TaskLlmResolver } from "../llm/resolver";
@@ -63,11 +63,8 @@ export interface OrchestratorPlan {
  */
 export function createOrchestratorPlan(input: OrchestratorInput): OrchestratorPlan {
   const classification = input.classification ?? classifyCommand(input.command);
-  const policy = loadPolicy();
 
-  const routing = routePrimaryAgent(input.command, classification, input.agents, {
-    allowFallback: policy.allowFallback,
-  });
+  const routing = routePrimaryAgent(input.command, classification, input.agents);
   const sharedContext = input.sharedContext ?? createSharedTaskContext({
     taskId: input.taskId,
     projectId: input.projectId,
@@ -376,9 +373,7 @@ export async function createAuthoritativePlan(
 
   const firstSubtask = plan.subtasks[0];
   let primaryAgent = firstSubtask
-    ? routeCapability(firstSubtask.capability, input.agents, {
-        allowFallback: input.policy.allowFallback,
-      })
+    ? routeCapability(firstSubtask.capability, input.agents)
     : null;
   let primaryCapability = firstSubtask?.capability ?? orchestratorPlan.primaryCapability;
   const decision: CtoDecision | null = ctoDecisionFromPlanner;

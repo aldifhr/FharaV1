@@ -146,14 +146,13 @@ export function canPauseForInput(state: Pick<OverrideState, "waitingForInput">):
  */
 export function resolveTargetAgent<A extends AgentDefinition>(
   decision: Pick<OrchestratorDecision, "action" | "target">,
-  agents: A[],
-  options: { allowFallback?: boolean }
+  agents: A[]
 ): A | undefined {
   const target = decision.target;
   if (decision.action === "delegate" && target?.agentId) {
     return agents.find((candidate) => candidate._id === target.agentId);
   }
-  return target?.capability ? (routeCapability(target.capability, agents, { allowFallback: options.allowFallback }) as A | undefined) : undefined;
+  return target?.capability ? (routeCapability(target.capability, agents) as A | undefined) : undefined;
 }
 
 /** The engine's deterministic step bound fired (plan 005 step 5.4): terminal, never a silent done. */

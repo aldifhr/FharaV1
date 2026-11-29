@@ -64,6 +64,7 @@
      bg-brand = filled primary buttons; bg-brand-soft = tinted chip fills;
      text-brand = accent text; text-brand-ink = text on a filled accent. */
   --color-brand: var(--shell-brand);
+  --color-brand-2: var(--shell-brand-2);
   --color-brand-hover: var(--shell-brand-hover);
   --color-brand-soft: var(--shell-brand-soft);
   --color-brand-ink: var(--shell-brand-ink);
@@ -78,12 +79,12 @@
   --shadow-pop: var(--shell-shadow-pop);
   --font-mono: var(--font-jetbrains), ui-monospace, "SFMono-Regular", Menlo, monospace;
   /* Radius scale: field (inputs, buttons), card, panel (inspector, dialogs). */
-  --radius-field: 0.5rem;
-  --radius-card: 0.75rem;
-  --radius-panel: 1rem;
+  --radius-field: 0.5625rem;
+  --radius-card: 0.875rem;
+  --radius-panel: 1.125rem;
   /* Layout widths: w-sidebar, w-sidebar-rail, w-inspector. */
-  --spacing-sidebar: clamp(260px, 16.6vw, 318px);
-  --spacing-sidebar-rail: 76px;
+  --spacing-sidebar: clamp(268px, 17vw, 300px);
+  --spacing-sidebar-rail: 72px;
   --spacing-inspector: 460px;
   --animate-shimmer-slide: shimmer-slide var(--speed) ease-in-out infinite alternate;
   --animate-spin-around: spin-around calc(var(--speed) * 2) infinite linear;
@@ -95,8 +96,8 @@
   --font-geist: Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-jetbrains: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
   color-scheme: light;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --background: #f6f7fb;
+  --foreground: #151a26;
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
@@ -111,15 +112,15 @@
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --border: rgb(22 28 45 / .09);
+  --input: rgb(22 28 45 / .14);
+  --ring: #6d5efc;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
+  --radius: 0.75rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -135,30 +136,31 @@
   --color-5: oklch(90.7% 0.231 133);
   --font-heading: var(--font-sans);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  /* Dashboard design skill tokens (light): calm off-white canvas, crisp white cards,
-     one entity accent blue (#3e63dd), semantic ok/warn/danger. */
-  --shell-canvas: #f8f8f6;
+  /* Console tokens (light): cool off-white canvas, crisp white cards, one
+     violet accent, semantic ok/warn/danger. */
+  --shell-canvas: #f6f7fb;
   --shell-panel: #ffffff;
-  --shell-panel-2: #f3f3f1;
-  --shell-hover: #f1f1ef;
-  --shell-line: rgb(0 0 0 / .075);
-  --shell-line-strong: rgb(0 0 0 / .14);
-  --shell-bubble: #f1f1ef;
-  --shell-ink: #17171a;
-  --shell-ink-2: #48484d;
-  --shell-ink-3: #66666d;
-  --shell-inset: #f1f1ef;
-  --shell-dot: #d9d6cf;
-  --shell-ok: #0f7f57;
-  --shell-danger: #d23f45;
-  --shell-warn: #c98a00;
-  --shell-warn-soft: rgb(201 138 0 / .12);
-  --shell-brand: #3e63dd;
-  --shell-brand-hover: #3354c4;
-  --shell-brand-soft: rgb(62 99 221 / .08);
+  --shell-panel-2: #f2f4f9;
+  --shell-hover: #edf0f7;
+  --shell-line: rgb(22 28 45 / .09);
+  --shell-line-strong: rgb(22 28 45 / .16);
+  --shell-bubble: #f1f3f8;
+  --shell-ink: #151a26;
+  --shell-ink-2: #454d60;
+  --shell-ink-3: #737c90;
+  --shell-inset: #f2f4f8;
+  --shell-dot: #d8dce7;
+  --shell-ok: #0d8a63;
+  --shell-danger: #d64550;
+  --shell-warn: #be8307;
+  --shell-warn-soft: rgb(190 131 7 / .12);
+  --shell-brand: #6d5efc;
+  --shell-brand-2: #8b5cf6;
+  --shell-brand-hover: #5c4de8;
+  --shell-brand-soft: rgb(109 94 252 / .09);
   --shell-brand-ink: #ffffff;
-  --shell-shadow-card: 0 1px 2px rgb(0 0 0 / .04), 0 1px 1px rgb(0 0 0 / .02);
-  --shell-shadow-pop: 0 12px 32px -8px rgb(0 0 0 / .18), 0 0 0 1px rgb(0 0 0 / .06);
+  --shell-shadow-card: 0 1px 2px rgb(16 24 40 / .04), 0 6px 16px -10px rgb(16 24 40 / .18);
+  --shell-shadow-pop: 0 16px 40px -12px rgb(16 24 40 / .28), 0 0 0 1px rgb(22 28 45 / .08);
   /* Diff viewer (plan 067): react-diff-viewer takes concrete colours through
      inline styles, so its palette is tokens here instead of hexes in
      components/DiffCard.tsx. Values are the light theme's original ones. */
@@ -182,8 +184,8 @@
 
 .dark {
   color-scheme: dark;
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
+  --background: #0b0d13;
+  --foreground: #f2f4fa;
   --card: oklch(0.205 0 0);
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
@@ -198,9 +200,9 @@
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --border: rgb(255 255 255 / .09);
+  --input: rgb(255 255 255 / .14);
+  --ring: #a495ff;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -219,28 +221,29 @@
   --color-3: oklch(69.6% 0.165 251);
   --color-4: oklch(80.2% 0.134 225);
   --color-5: oklch(90.7% 0.231 133);
-  --shell-canvas: #0b0b0d;
-  --shell-panel: #141417;
-  --shell-panel-2: #101013;
-  --shell-hover: #1c1c20;
-  --shell-bubble: #1c1c20;
-  --shell-line: rgb(255 255 255 / .08);
-  --shell-line-strong: rgb(255 255 255 / .16);
-  --shell-ink: #f3f3f5;
-  --shell-ink-2: #c4c4ca;
-  --shell-ink-3: #8c8c95;
-  --shell-inset: #1c1c20;
-  --shell-dot: #2a2a31;
+  --shell-canvas: #0b0d13;
+  --shell-panel: #141721;
+  --shell-panel-2: #10131b;
+  --shell-hover: #1d2130;
+  --shell-bubble: #1d2130;
+  --shell-line: rgb(255 255 255 / .09);
+  --shell-line-strong: rgb(255 255 255 / .17);
+  --shell-ink: #f2f4fa;
+  --shell-ink-2: #c2c8d8;
+  --shell-ink-3: #8d95a9;
+  --shell-inset: #1d2130;
+  --shell-dot: #272c3b;
   --shell-ok: #34c48b;
-  --shell-danger: #ff6b70;
+  --shell-danger: #ff6b74;
   --shell-warn: #f6b100;
   --shell-warn-soft: rgb(246 177 0 / .14);
-  --shell-brand: #7b96ff;
-  --shell-brand-hover: #91a8ff;
-  --shell-brand-soft: rgb(123 150 255 / .12);
-  --shell-brand-ink: #0b0b0d;
-  --shell-shadow-card: 0 1px 2px rgb(0 0 0 / .24);
-  --shell-shadow-pop: 0 12px 32px -8px rgb(0 0 0 / .5), 0 0 0 1px rgb(255 255 255 / .08);
+  --shell-brand: #a495ff;
+  --shell-brand-2: #8b5cf6;
+  --shell-brand-hover: #b6a9ff;
+  --shell-brand-soft: rgb(164 149 255 / .13);
+  --shell-brand-ink: #0b0d13;
+  --shell-shadow-card: 0 1px 2px rgb(0 0 0 / .3);
+  --shell-shadow-pop: 0 16px 40px -12px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .09);
   /* Diff viewer (plan 067): the dark values of the same tokens. */
   --shell-diff-bg: #111827;
   --shell-diff-fg: #e5e7eb;

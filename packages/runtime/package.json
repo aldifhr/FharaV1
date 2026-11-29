@@ -18,6 +18,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "generate:types": "tsx scripts/generate-datamodel.mts",
+    "dev": "node scripts/dev.mjs",
     "build:functions": "tsx scripts/generate-datamodel.mts && node scripts/build-functions.mjs",
     "start": "tsx src/server.ts"
   },

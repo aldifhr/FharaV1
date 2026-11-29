@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "@/lib/spaRouter";
 import { useQuery } from "@fhara/runtime/react";
 import { Check, Clock3, History, Sparkles, X } from "lucide-react";
 import { api } from "@fhara/runtime/api";
-import Sidebar from "@/components/Sidebar";
+import AppShell from "@/components/shell/AppShell";
 import { PageHeader } from "@/components/ui/page-header";
 import { SuggestFixButton, SuggestionItem } from "@/components/review/Improve";
 import { relativeTime } from "@/lib/runFormat";
@@ -62,10 +62,7 @@ function ImprovePage() {
   ];
 
   return (
-    <div className="flex h-screen overflow-hidden bg-transparent text-ink max-[979px]:h-auto max-[979px]:min-h-screen max-[979px]:flex-col">
-      <Sidebar projectId={projectId} />
-      <main className="min-w-0 flex-1 overflow-y-auto px-6 py-8 max-[979px]:px-4 max-[979px]:py-6">
-        <div className="mx-auto max-w-[1280px]">
+    <AppShell projectId={projectId}>
           <PageHeader
             eyebrow={projectName ?? "All projects"}
             title="Improve"
@@ -224,9 +221,7 @@ function ImprovePage() {
               </ul>
             </section>
           )}
-        </div>
-      </main>
-    </div>
+    </AppShell>
   );
 }
 

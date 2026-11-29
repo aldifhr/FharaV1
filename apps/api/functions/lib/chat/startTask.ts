@@ -10,8 +10,10 @@ import type { ActionCtx } from "@fhara/runtime/functions";
 import type { Id } from "@fhara/runtime/data";
 import type { PermissionMode } from "../permissionModes";
 import type { RoutingHint } from "../routingHint";
-import { targetsOutsideRepo } from "./intent";
-import { isCtoRole } from "../roles";
+import { classifyChatIntent, targetsOutsideRepo } from "./intent";
+import { isPoliteWriteRequest } from "./offerBrief";
+import { isCtoRole, roleLabel } from "../roles";
+import { writerForMentioned } from "./mentionedWriter";
 import { type ChatAgent } from "./team";
 import { hintForCommand, resolveTaskAssignees, routedOwners } from "./taskAssignees";
 import type { RoutingClassification } from "./routingClassification";
@@ -141,10 +143,24 @@ export async function dispatchTaskFromChat(
     });
     return;
   }
-  const mentioned = (args.preferredAgentIds ?? [])
+  const picked = (args.preferredAgentIds ?? [])
     .map((id) => team.find((a) => a._id === String(id)))
     .filter((a): a is ChatAgent => Boolean(a) && a!._id !== orchestrator?._id);
-  const routed = opts.offer || mentioned.length ? undefined : routedOwners(opts.routing, team);
+  const workShaped = opts.offer?.hint?.kind === "implementation" || classifyChatIntent(text).kind === "task" || isPoliteWriteRequest(text);
+  const routedOwnersFromClassifier = routedOwners(opts.routing, team);
+  const writerTeam = [...routedOwnersFromClassifier.owners, ...team].filter(
+    (agent, index, all) => all.findIndex((row) => row._id === agent._id) === index
+  );
+  const { mentioned, redirected } = writerForMentioned(picked, writerTeam, workShaped);
+  if (redirected) {
+    await ctx.runMutation(internal.chatContext.insertSystemLine, {
+      projectId: args.projectId,
+      conversationId: args.conversationId,
+      replyToMessageId: args.userMessageId,
+      content: `${roleLabel(redirected.role)} will handle this request: the selected recipient cannot write files.`,
+    });
+  }
+  const routed = opts.offer || mentioned.length ? undefined : routedOwnersFromClassifier;
   const hint = opts.offer?.hint ?? hintForCommand(text, team, { mentioned, ...(routed ? { routed } : {}) });
   const assignees = resolveTaskAssignees({
     team,

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@fhara/runtime/react";
 import { api } from "@fhara/runtime/api";
 import { Link } from "@/lib/spaRouter";
-import Sidebar from "@/components/Sidebar";
+import AppShell from "@/components/shell/AppShell";
 import AgentAvatar from "@/components/AgentAvatar";
 import { agentName, agentRoleText } from "@/lib/agentRoles";
 
@@ -12,10 +12,7 @@ export default function SearchPage() {
   const results = useQuery(api.search.global, { q });
 
   return (
-    <div className="flex h-screen overflow-hidden bg-transparent text-gray-900 dark:text-gray-100 max-[979px]:h-auto max-[979px]:min-h-screen max-[979px]:flex-col">
-      <Sidebar />
-      <main className="min-w-0 flex-1 overflow-y-auto p-6 max-[979px]:p-4">
-        <div className="mx-auto max-w-2xl">
+    <AppShell maxWidth="max-w-2xl" mainClassName="p-6 max-[979px]:p-4">
           <h1 className="text-xl font-semibold">Search</h1>
           <p className="mt-1 text-sm text-gray-500">Search projects, tasks, and agents across projects.</p>
           <input
@@ -78,8 +75,6 @@ export default function SearchPage() {
               </div>
             </section>
           )}
-        </div>
-      </main>
-    </div>
+    </AppShell>
   );
 }

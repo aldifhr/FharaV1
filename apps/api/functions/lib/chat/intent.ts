@@ -157,7 +157,7 @@ export type IntentSubtype =
 /** Suggested teammate for an ASK message. Advisory: validated against the live team before use. */
 export interface IntentRoutingContext {
   roles: readonly string[];
-  team: Array<{ _id: string; name: string; role: string }>;
+  team: Array<{ _id: string; name: string; role: string; capabilities?: string[] }>;
 }
 
 export interface IntentResult {
@@ -172,6 +172,8 @@ export interface IntentResult {
   owner?: RoutingClassification;
 }
 
+const INTENTS = ["ask", "task", "continue", "pause", "cancel", "status", "approve", "reject"] as const;
+
 const INTENT_SUBTYPES: IntentSubtype[] = [
   "explanation", "recommendation", "research", "audit",
   "implementation", "debugging", "testing", "other",
@@ -184,7 +186,7 @@ export function parseIntentResult(raw: string, routing?: IntentRoutingContext): 
   try {
     const o = JSON.parse(json[0]) as Partial<IntentResult>;
     const owner = parseRoutingClassification((o as Record<string, unknown>).owner);
-    if (o.intent !== "ask" && o.intent !== "task") return null;
+    if (!o.intent || !INTENTS.includes(o.intent)) return null;
     const subtype: IntentSubtype = INTENT_SUBTYPES.includes(o.subtype as IntentSubtype)
       ? (o.subtype as IntentSubtype)
       : "other";
@@ -225,6 +227,19 @@ export function hasAskShape(text: string): boolean {
 /** The chat "I choose A: …" reply to an options block. */
 export function isOptionPick(text: string): boolean {
   return /^i choose ([a-z0-9]+)\s*:\s*(.+)$/i.test(text.trim());
+}
+
+/**
+ * The semantic option pick: the intent classifier's own vocabulary, so a
+ * choice in any language is recognised without a word list. Used after the
+ * classifier has spoken; the text helper above is only the pre-intent fast path.
+ */
+export function isOptionPickIntent(
+  intent: IntentResult | null | undefined,
+  optionsOffered?: boolean
+): boolean {
+  if (intent?.intent !== "ask" || intent.subtype !== "recommendation") return false;
+  return optionsOffered ?? true;
 }
 
 // ---------------------------------------------------------------------------

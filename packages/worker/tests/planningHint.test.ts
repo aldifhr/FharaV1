@@ -33,6 +33,7 @@ describe("taskRoutingHint / hintedKind / capabilityOfRole", () => {
     expect(hintedKind({ source: "offer", kind: "implementation" })).toBe("code_change");
     expect(hintedKind({ source: "offer", kind: "testing" })).toBe("code_change");
     expect(hintedKind({ source: "offer", kind: "explanation" })).toBe("research");
+    expect(hintedKind({ source: "offer", kind: "recommendation" })).toBe("conversation");
     expect(hintedKind({ source: "offer", kind: "audit" })).toBe("audit");
     expect(hintedKind({ source: "offer", kind: "small_talk" })).toBeNull();
     expect(hintedKind({ source: "offer" })).toBeNull();
@@ -65,6 +66,27 @@ describe("applyRoutingHint", () => {
     expect(out.strategy).toBe("single");
     expect(out.suggestedCapabilities[0]).toBe("code-review");
     expect(out.reasons.at(-1)).toBe("routing hint: audit from chat (offer)");
+  });
+
+  it("a semantic recommendation turns research text into a direct conversation reply", () => {
+    const out = applyRoutingHint(
+      base({ kind: "research", suggestedCapabilities: ["research"] }),
+      "Saya pilih A: Pesan status terpusat",
+      { source: "offer", role: "lead", kind: "recommendation" }
+    );
+    expect(out.kind).toBe("conversation");
+    expect(out.strategy).toBe("direct");
+    expect(out.reasons.at(-1)).toBe("routing hint: conversation from chat (offer)");
+  });
+
+  it("chat's structured domain carries a conversation across a task without a subtype", () => {
+    const out = applyRoutingHint(
+      base({ kind: "research", suggestedCapabilities: ["research"] }),
+      "choose A",
+      { source: "command", role: "lead", domain: "conversation" }
+    );
+    expect(out.kind).toBe("conversation");
+    expect(out.strategy).toBe("direct");
   });
 
   it("a read-only kind from research text becomes a change when chat offered implementation; complexity is not invented", () => {

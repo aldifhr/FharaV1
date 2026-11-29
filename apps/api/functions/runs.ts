@@ -688,6 +688,7 @@ export const get = query({
         mode: task.mode ?? "orchestrated",
         pendingQuestion: task.pendingQuestion ?? null,
         completionWarning: task.completionWarning ?? null,
+        requirementCoverage: task.requirementCoverage ?? null,
         createdAt: task._creationTime,
         startedAt,
         endedAt,

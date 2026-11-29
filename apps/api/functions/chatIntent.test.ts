@@ -2,7 +2,7 @@
 import { runtimeTest } from "@fhara/runtime/test";
 import { describe, expect, test, it } from "vitest";
 import { classifyChatIntent, explicitTaskCommand, parseIntentResult } from "./lib/chat/intent";
-import { resolveAssignees, pickConversationalAgent, pickGreetingResponders } from "./lib/chat/team";
+import { resolveAssignees, pickConversationalAgent, pickGreetingResponders, verificationResponder } from "./lib/chat/team";
 import { stripToolCallMarkup } from "./lib/chat/strip";
 import { buildHandoffGuidance } from "./lib/prompts/chat";
 import schema from "./schema";
@@ -60,6 +60,29 @@ describe("chat intent (mirrors worker router)", () => {
     expect(pickConversationalAgent(pool.filter((a) => a.role !== "general"))[0]._id).toBe("r1");
     expect(pickConversationalAgent(pool.filter((a) => a.role !== "general" && a.role !== "researcher"))[0]._id).toBe("s1");
   });
+  test("a bare greeting goes to Lead, not a coding role", () => {
+    const team = [
+      { _id: "cto", name: "Carmen", role: "cto" },
+      { _id: "lead", name: "Alberto", role: "lead" },
+      { _id: "be", name: "Johanne", role: "backend" },
+      { _id: "qa", name: "Tom", role: "qa" },
+    ];
+    expect(pickGreetingResponders([], team).map((a) => a._id)).toEqual(["lead"]);
+    expect(pickGreetingResponders([team[2]!], team).map((a) => a._id)).toEqual(["be"]);
+  });
+
+  test("a verification question goes to the browser-testing teammate, not the CTO", () => {
+    const team = [
+      { _id: "cto", name: "Carmen", role: "cto", capabilities: ["architecture"] },
+      { _id: "qa", name: "Tom", role: "qa", capabilities: ["browser-testing"] },
+      { _id: "be", name: "Johanne", role: "backend", capabilities: ["backend-development"] },
+    ];
+    const ctoRouting = { role: "cto" as const, kind: "verification" as const, files: [], confidence: 0.9 };
+    expect(verificationResponder(team, ctoRouting)?._id).toBe("qa");
+    expect(verificationResponder(team, { ...ctoRouting, role: "backend" })).toBeNull();
+    expect(verificationResponder(team, { ...ctoRouting, kind: "research" })).toBeNull();
+  });
+
   test("greeting fast-path matches bare greetings only", async () => {
     const { GREETING } = await import("./lib/chat/intent");
     expect(GREETING.test("hi")).toBe(true);

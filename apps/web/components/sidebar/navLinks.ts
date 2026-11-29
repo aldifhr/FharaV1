@@ -1,4 +1,4 @@
-import { Activity, BookOpen, Brain, GitBranch, GitPullRequest, ScrollText, Sparkles } from "lucide-react";
+import { Activity, BookOpen, Brain, FlaskConical, GitBranch, GitPullRequest, ScrollText, Sparkles } from "lucide-react";
 import type { NavIcon } from "./SidebarNav";
 
 export type NavLink = { icon: NavIcon; label: string; href?: string; onClick?: () => void; active: boolean };
@@ -23,6 +23,7 @@ export function sidebarNavLinks({
   const development: NavLink[] = [
     { icon: GitPullRequest, label: "Pull requests", href: "/pull-requests", active: pathname.startsWith("/pull-requests") },
     { icon: GitBranch, label: "Runs", href: withProject("/runs"), active: pathname.startsWith("/runs") },
+    { icon: FlaskConical, label: "Orchestrator test", href: withProject("/orchestest"), active: pathname.startsWith("/orchestest") },
   ];
   const observe: NavLink[] = [
     { icon: Activity, label: "Activity", href: withProject("/activity"), active: pathname === "/activity" },

@@ -7,7 +7,7 @@ import { cjk } from "@streamdown/cjk";
 import "katex/dist/katex.min.css";
 import "streamdown/styles.css";
 import { useToast } from "../Toasts";
-import { NEUTRAL_MENTION_COLOR, ROLE_COLORS, roleKeyForMention } from "@/lib/agentRoles";
+import { NEUTRAL_MENTION_COLOR, ROLE_COLORS, roleKeyForMention, roleLabel } from "@/lib/agentRoles";
 import { maskSecrets as maskSecretsIn, unmaskText } from "@/lib/secretMask";
 
 /**
@@ -53,6 +53,18 @@ function Strong({ children, className }: { children?: ReactNode; className?: str
 }
 
 const COMPONENTS = { strong: Strong };
+
+/** The same `@Role` chip as the chat renderer, for non-markdown surfaces. */
+export function RoleMention({ role }: { role: string | null | undefined }) {
+  const label = roleLabel(role);
+  const roleKey = roleKeyForMention(label);
+  if (!roleKey || !role) return <span>{label}</span>;
+  return (
+    <span data-mention={roleKey} className={`rounded px-1 font-medium ${ROLE_COLORS[roleKey]}`}>
+      @{label}
+    </span>
+  );
+}
 
 export default function MessageText({
   content,

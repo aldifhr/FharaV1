@@ -91,6 +91,52 @@ describe("plan validator", () => {
     expect(result.errors.join(" ")).toContain("limit is 1");
   });
 
+  it("drops source gates for a conversation task but keeps them for research", () => {
+    const raw = {
+      goal: "Record the selected option",
+      strategy: "single",
+      subtasks: [
+        {
+          key: "record-selection",
+          title: "Record selected option",
+          description: "Confirm the user's choice",
+          kind: "analysis",
+          capability: "project-context",
+          dependencies: [],
+          order: 0,
+          acceptance: [
+            { id: "selection-source", criterion: "Confirm and cite its source", check: "review", target: "output:sources" },
+            { id: "deliverable", criterion: "The answer is non-empty", check: "review", target: "output" },
+          ],
+        },
+      ],
+    };
+    const conversation = validatePlan(raw, 8, { taskKind: "conversation" });
+    expect(conversation.ok).toBe(true);
+    expect(conversation.plan?.subtasks[0].acceptance?.map((gate) => gate.id)).toEqual(["deliverable"]);
+
+    const research = validatePlan(raw, 8, { taskKind: "research" });
+    expect(research.plan?.subtasks[0].acceptance?.map((gate) => gate.id)).toEqual([
+      "selection-source",
+      "deliverable",
+    ]);
+  });
+
+  it("converts a write node to an ungated analysis node for a conversation task", () => {
+    const result = validatePlan(
+      {
+        ...validPlan,
+        subtasks: [{ ...validPlan.subtasks[0], allowedPaths: ["src/status.tsx"] }],
+      },
+      8,
+      { taskKind: "conversation" }
+    );
+    expect(result.ok).toBe(true);
+    expect(result.plan?.subtasks[0].kind).toBe("analysis");
+    expect(result.plan?.subtasks[0].allowedPaths).toBeUndefined();
+    expect(result.plan?.requiresApproval).toBe(false);
+  });
+
   it("rejects invalid keys", () => {
     const result = validatePlan(
       { ...validPlan, subtasks: [{ ...validPlan.subtasks[0], key: "Bad Key!" }] },

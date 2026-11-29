@@ -27,6 +27,8 @@ export interface ObjectiveEvidence {
   qaVerdicts?: Record<string, QaVerdict>;
   /** Static verification result; undefined when it did not run. */
   verification?: { status: "passed" | "failed" | "skipped" | "skipped_env"; details?: string };
+  /** QA nodes whose checks only covered generic reachability / structure. */
+  qaStructuralOnly?: Record<string, boolean>;
   /** The decision whose expectedOutcome is being checked for satisfaction. */
   lastDecision?: { action: DecisionAction; expectedOutcome?: string };
 }
@@ -64,11 +66,12 @@ export function evaluateObjective(ctx: DecisionContext): ObjectiveEvaluation {
 
   // Every executed code_change has an applied file change. Research/audit
   // tasks have no code_change nodes and are exempt.
-  const codeChanges = ctx.plan.subtasks.filter(
-    (subtask) => subtask.kind === "code_change" && ctx.completedKeys.has(subtask.key)
-  );
-  if (codeChanges.length === 0) {
+  const plannedCode = ctx.plan.subtasks.filter((subtask) => subtask.kind === "code_change");
+  const codeChanges = plannedCode.filter((subtask) => ctx.completedKeys.has(subtask.key));
+  if (plannedCode.length === 0) {
     evidence.push("no code_change nodes in the executed graph (research/audit task)");
+  } else if (codeChanges.length === 0) {
+    missing.push("planned code_change node(s) did not complete");
   } else {
     for (const subtask of codeChanges) {
       const files = ev.appliedFiles?.[subtask.key] ?? [];
@@ -123,7 +126,11 @@ export function evaluateObjective(ctx: DecisionContext): ObjectiveEvaluation {
     if (isRecoveryNode(subtask, ctx.dynamicKeys)) continue;
     const verdict = ev.qaVerdicts?.[subtask.key];
     if (verdict === "passed") {
-      evidence.push(`${subtask.key}: QA passed`);
+      if (ev.qaStructuralOnly?.[subtask.key] && ev.verification?.status !== "passed") {
+        missing.push(`${subtask.key}: QA passed only structural checks; no task-specific evidence`);
+      } else {
+        evidence.push(`${subtask.key}: QA passed`);
+      }
     } else if (verdict === "blocked") {
       // Environment-blocked QA (no browser, no deps, no dev script) is a
       // reported skip, not missing work: replanning cannot fix the worker.
@@ -214,6 +221,7 @@ export interface ObjectiveJudgeInput {
   appliedFilesBySubtask: ReadonlyMap<string, string[]>;
   qaVerdicts: Record<string, QaVerdict>;
   verification?: ObjectiveEvidence["verification"];
+  qaStructuralOnly?: Record<string, boolean>;
 }
 
 /** A planned (not dynamic) review or QA node has not settled yet: the loop owns its findings. */
@@ -269,6 +277,7 @@ export function judgeObjective(input: ObjectiveJudgeInput): ObjectiveJudgment {
       appliedFiles: Object.fromEntries(input.appliedFilesBySubtask),
       qaVerdicts: input.qaVerdicts,
       verification: input.verification,
+      qaStructuralOnly: input.qaStructuralOnly,
     },
   });
   return {

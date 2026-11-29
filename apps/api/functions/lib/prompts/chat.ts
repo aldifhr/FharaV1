@@ -32,7 +32,7 @@ export function buildIntentClassifierPrompt(
   activeTask?: { title: string; status: string } | null,
   routing?: {
     roles: readonly string[];
-    team: Array<{ id: string; name: string; role: string }>;
+    team: Array<{ id: string; name: string; role: string; capabilities?: string[] }>;
     historyLines?: string[];
     contextSummary?: string | null;
   }
@@ -40,12 +40,15 @@ export function buildIntentClassifierPrompt(
   return [
     "You are an intent classifier and topic router for a software engineering workspace.",
     "Return ONLY JSON with this exact schema:",
-    `{"intent":"ask"|"task","subtype":"explanation"|"recommendation"|"research"|"audit"|"implementation"|"debugging"|"testing"|"other","requiresWorkspace":bool,"requiresExecution":bool,"target":"?","confidence":0..1,"reasoning":"...","owner":{"role":"<one of ${ROLE_KEYS.join("|")} or null>","kind":"<implementation|verification|research|audit|design|devops|conversation>","files":["<path>"],"confidence":0..1}}`,
+    `{"intent":"ask"|"task"|"continue"|"pause"|"cancel"|"status"|"approve"|"reject","subtype":"explanation"|"recommendation"|"research"|"audit"|"implementation"|"debugging"|"testing"|"other","requiresWorkspace":bool,"requiresExecution":bool,"target":"?","confidence":0..1,"reasoning":"...","owner":{"role":"<one of ${ROLE_KEYS.join("|")} or null>","kind":"<implementation|verification|research|audit|design|devops|conversation>","files":["<path>"],"confidence":0..1}}`,
     "",
     "Choose `task` when the user wants the AI team to DO work (build, fix, test, refactor, migrate). Choose `ask` for pure questions/discussion. Subtypes: explanation/recommendation/research/audit ask; implementation/debugging/testing task.",
+    "Use continue/pause/cancel/status/approve/reject only when the user is acting on the current task or an approval card, not when asking about it; those intents go to the lifecycle handler, not to a teammate.",
     "",
     "The text may be Indonesian, English, mixed, or informal. Judge by meaning, not by word list.",
+    "Picking one of the alternatives the team just offered is an `ask` with subtype `recommendation` and owner.kind `conversation`: the user is recording a choice, not ordering work — even when the option names something to build.",
     "Explicit 'do not change code' / 'research only' stays a question, never a work request.",
+    "When the user asks to check, open, or verify a running app, page, or URL, choose the teammate whose capabilities include browser testing and set owner.kind to `verification`; the chat model's own guess cannot substitute for that check.",
     "A short follow-up ('lebih detail', 'kenapa?', 'continue') usually stays with the teammate who just answered.",
     "Pick owner.role only from the role enum; use null and a confidence below 0.7 when no role owns the request. Never default to Backend.",
     "Questions about project status, team roster, or orchestrator state are `ask` with owner.role: null (never route them to Backend just because of words like 'orchestrator' or 'status').",
@@ -53,7 +56,9 @@ export function buildIntentClassifierPrompt(
     ...(routing
       ? [
           "Teammates:",
-          ...routing.team.map((a) => `- id=${a.id} name=${a.name} role=${a.role}`),
+          ...routing.team.map(
+            (a) => `- id=${a.id} name=${a.name} role=${a.role}${a.capabilities?.length ? ` capabilities=${a.capabilities.join(",")}` : ""}`
+          ),
           routing.historyLines?.length ? ["Recent messages:", ...routing.historyLines].join("\n") : "",
           routing.contextSummary ? `Earlier context: ${clip500(routing.contextSummary)}` : "",
         ]
@@ -563,7 +568,7 @@ export function buildHandoffGuidance(
   if (others.length === 0) return [];
   return [
     `Teammates on this project: ${others.map((a) => roleLabel(a.role)).join(", ")}.`,
-    "Answer the user first, then delegate. The system reads your delegation from the separate handoff list below, never from your prose: every teammate you actually need must appear there with a role and a concrete instruction (at most three). Your role prompt asks for an inline @Role mention as well; write it where you are addressing that teammate, but the mention alone assigns nothing — without the handoff entry nobody does the work, so never stop at the mention.",
+    "Answer the user first, then delegate. The system reads your delegation from the separate handoff list below, never from your prose: every teammate you actually need must appear there with a role and a concrete instruction (at most three). Do not write @Role mentions in the message — mentions are rendered from the handoff list; without the handoff entry nobody does the work, so never stop at a mention.",
     "Write each handoff instruction as a compact order to that teammate: one action, its deliverable, and what to report back — never a copy of the user's message.",
     "When the user names a role that cannot do the work (a read-only role for code changes, for example), state the refusal and the reason in your answer, then name the role that will do it in prose. Never silently substitute another role.",
     "If the question belongs to a teammate's specialty, hand it off even when you can read the repository yourself. Answer directly only for your own domain or when no teammate can answer.",

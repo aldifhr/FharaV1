@@ -15,6 +15,10 @@ describe("stripDelegationJson", () => {
   it("leaves prose without JSON untouched", () => {
     expect(stripDelegationJson(SAMPLE)).toBe(SAMPLE);
   });
+  it("removes a stray review verdict JSON and keeps the prose", () => {
+    const answer = 'Hello! What specific change would you like? {"verdict":"approved","findings":[]}';
+    expect(stripDelegationJson(answer)).toBe("Hello! What specific change would you like?");
+  });
 });
 
 describe("sanitizeForChat", () => {

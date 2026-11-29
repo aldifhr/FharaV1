@@ -90,6 +90,22 @@ export function formatSiblingsSection(
 /** Most recent user inputs kept in a prompt. */
 const MAX_USER_INSTRUCTIONS = 10;
 
+const TEST_REPORT_OUTPUT = "Test report with verdict (passed/failed/inconclusive) and concrete failures";
+const REVIEW_OUTPUT = 'Review verdict JSON: {"verdict":"approved"|"changes_requested","findings":[...]}';
+const FILES_OR_SUMMARY_OUTPUT = '{"files":[{"filePath":"relative/path","newContent":"FULL file content"}]} or plain summary if no files';
+
+export function expectedOutputFor(
+  subtaskKind: string | undefined,
+  capabilities: string[] | undefined
+): string {
+  if (subtaskKind === "review") return REVIEW_OUTPUT;
+  if (subtaskKind === "qa") return TEST_REPORT_OUTPUT;
+  if (subtaskKind) return FILES_OR_SUMMARY_OUTPUT;
+  if (capabilities?.includes("browser-testing")) return TEST_REPORT_OUTPUT;
+  if (capabilities?.includes("code-review")) return REVIEW_OUTPUT;
+  return FILES_OR_SUMMARY_OUTPUT;
+}
+
 export function buildAgentExecutionContext(input: {
   taskContext: SharedTaskContext;
   agent: AgentDefinition;
@@ -97,6 +113,7 @@ export function buildAgentExecutionContext(input: {
   relevantFilePaths?: string[];
   maxPreviousResults?: number;
   siblings?: SiblingSubtask[];
+  subtaskKind?: string;
 }): AgentExecutionContext {
   const { taskContext, agent, assignment } = input;
   const maxPrevious = input.maxPreviousResults ?? 5;
@@ -129,11 +146,7 @@ export function buildAgentExecutionContext(input: {
     "Keep changes minimal and focused",
   ];
 
-  const expectedOutput = agent.capabilities?.includes("browser-testing")
-    ? "Test report with verdict (passed/failed/inconclusive) and concrete failures"
-    : agent.capabilities?.includes("code-review")
-      ? 'Review verdict JSON: {"verdict":"approved"|"changes_requested","findings":[...]}'
-      : '{"files":[{"filePath":"relative/path","newContent":"FULL file content"}]} or plain summary if no files';
+  const expectedOutput = expectedOutputFor(input.subtaskKind, agent.capabilities);
 
   // User input is rendered on its own, so orchestrator decisions can never
   // push a steer or an answer out of the window (M9: "text lost").

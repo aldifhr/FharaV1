@@ -2,6 +2,19 @@
 import { useEffect, useMemo, useState } from "react";
 import { AGENT_ROLES, roleLabel } from "@/lib/agentRoles";
 
+/** Keep only menu-picked agents whose mention is still in the draft. */
+export function mentionedIdsInText(
+  value: string,
+  agents: Array<{ _id: string; name: string; role: string }>,
+  previous: string[]
+): string[] {
+  return previous.filter((id) => {
+    const agent = agents.find((row) => row._id === id);
+    if (!agent) return false;
+    return value.includes(`@${roleLabel(agent.role)}`) || value.includes(`@${agent.name}`);
+  });
+}
+
 /**
  * `@mention` state for the composer. One token drives both:
  *  - agent mentions (`@CTO who are you`) → routing
@@ -116,6 +129,7 @@ export function useDraftMentions(
 
   const handleInput = (value: string) => {
     setDraft(value);
+    setMentionedIds((ids) => mentionedIdsInText(value, agents, ids));
     const at = value.lastIndexOf("@");
     const afterSpace = at >= 0 && (at === 0 || /\s/.test(value[at - 1]));
     const token = afterSpace ? value.slice(at + 1) : null;

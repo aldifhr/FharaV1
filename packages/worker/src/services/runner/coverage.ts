@@ -57,14 +57,29 @@ export async function runCoverageCheck(ctx: RunContext): Promise<CoverageOutcome
     if (!list.includes(path)) list.push(path);
   };
   for (const [key, paths] of state.appliedFilesBySubtask) for (const path of paths) addFile(key, path);
-  const changes = await deps.api.getFileChanges({ taskId }).catch(() => [] as Array<{ subtaskKey?: string; filePath: string }>);
-  for (const change of changes as Array<{ subtaskKey?: string; filePath: string }>) addFile(change.subtaskKey, change.filePath);
+  const changes = await deps.api.getFileChanges({ taskId }).catch(() => [] as Array<{ subtaskKey?: string; filePath: string; newContent?: string }>);
+  const contentsBySubtask: Record<string, string[]> = {};
+  for (const change of changes) {
+    addFile(change.subtaskKey, change.filePath);
+    if (change.subtaskKey && change.newContent) {
+      (contentsBySubtask[change.subtaskKey] ??= []).push(change.newContent);
+    }
+  }
 
+  const qaStructuralOnly: Record<string, boolean> = {};
+  for (const [key, checks] of Object.entries(state.qaChecks ?? {})) {
+    qaStructuralOnly[key] =
+      checks.length > 0 &&
+      checks.every((check) => check.label === "structural check" || check.label === "application reachable");
+  }
   const report = computeRequirementCoverage({
     requirements,
     subtasks,
     qaVerdicts: state.qaVerdicts as Record<string, string>,
     filesBySubtask,
+    contentsBySubtask,
+    qaStructuralOnly,
+    verificationPassed: state.verification?.status === "passed",
   });
   const blocks = coverageBlocksDone(report);
   await deps.api

@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "@/lib/spaRouter";
 import { useFharaRuntime, useMutation, useQuery } from "@fhara/runtime/react";
 import { Activity, AlertTriangle, Cpu, Download, FileJson, FileText, GitBranch, Layers, Trash2 } from "lucide-react";
 import { api } from "@fhara/runtime/api";
-import Sidebar from "@/components/Sidebar";
+import AppShell from "@/components/shell/AppShell";
 import ConfirmDialog, { type ConfirmRequest } from "@/components/ConfirmDialog";
 import { useToast } from "@/components/Toasts";
 import { buildRunBundleJson, buildRunBundleMarkdown, type RunExportData } from "@/lib/runExport";
@@ -205,10 +205,7 @@ function RunsPage() {
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-transparent text-ink max-[979px]:h-auto max-[979px]:min-h-screen max-[979px]:flex-col">
-      <Sidebar projectId={projectId} />
-      <main className="min-w-0 flex-1 overflow-y-auto px-6 py-8 max-[979px]:px-4 max-[979px]:py-6">
-        <div className="mx-auto max-w-[1440px] min-[112.5rem]:max-w-[1640px]">
+    <AppShell projectId={projectId} maxWidth="max-w-[1440px] min-[112.5rem]:max-w-[1640px]">
           <header className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-baseline gap-3">
               <h1 className="text-[24px] font-semibold tracking-tight text-ink">Runs</h1>
@@ -439,15 +436,13 @@ function RunsPage() {
               </section>
             </>
           )}
-        </div>
-      </main>
       <ConfirmDialog
         request={confirm}
         pending={deleting !== null || bulkDeleting}
         onCancel={() => setConfirm(null)}
         onConfirm={() => void confirm?.run()}
       />
-    </div>
+    </AppShell>
   );
 }
 

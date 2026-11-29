@@ -16,7 +16,7 @@ import {
   MessageSquare,
   Upload,
 } from "lucide-react";
-import Sidebar from "@/components/Sidebar";
+import AppShell from "@/components/shell/AppShell";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusTag } from "@/components/ui/status-tag";
 import { roleLabel } from "@/lib/agentRoles";
@@ -246,10 +246,7 @@ export default function InboxPage() {
   ];
 
   return (
-    <div className="flex h-screen overflow-hidden bg-transparent text-ink max-[979px]:h-auto max-[979px]:min-h-screen max-[979px]:flex-col">
-      <Sidebar />
-      <main className="min-w-0 flex-1 overflow-y-auto px-6 py-8 max-[979px]:px-4 max-[979px]:py-6">
-        <div className="mx-auto max-w-[1100px]">
+    <AppShell maxWidth="max-w-[1100px]">
           <PageHeader
             eyebrow="Across all projects"
             title="Inbox"
@@ -525,8 +522,6 @@ export default function InboxPage() {
               )}
             </>
           )}
-        </div>
-      </main>
-    </div>
+    </AppShell>
   );
 }

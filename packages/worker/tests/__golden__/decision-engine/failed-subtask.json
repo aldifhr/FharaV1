@@ -5,6 +5,19 @@
     "task.stage",
     "subtask.routed",
     {
+      "type": "orchestrator.objective_unmet",
+      "subtaskKey": "impl",
+      "level": "warn",
+      "payload": {
+        "missing": [
+          "planned code_change node(s) did not complete"
+        ],
+        "evidence": [
+          "no open critical/high issues"
+        ]
+      }
+    },
+    {
       "type": "orchestrator.decision",
       "subtaskKey": "impl",
       "level": "info",

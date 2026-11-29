@@ -262,6 +262,9 @@ export async function runQaLoop(ctx: RunContext): Promise<boolean> {
       }
 
       // Synthesize findings from the QA checks/failures on the outcomes.
+      // A check that names no file gets its owner from the plan's scopes or
+      // the run's changed files (`claimPaths`), so the loop spawns a fix
+      // instead of stopping as "unowned".
       const findings = qaFindings(qaRun, failedNodes);
       await postQaCard("failed", {
         issues: findings.map((finding) => finding.description.replace(/^QA /, "")),
@@ -291,7 +294,7 @@ export async function runQaLoop(ctx: RunContext): Promise<boolean> {
       const next = decideFixOwner(
         {
           kind: "fix_needed",
-          facts: { stage: "qa", round: iteration, maxRounds: maxIterations, findings, nodes: plan.subtasks, writerByKey: ctx.agentByKey, agents },
+          facts: { stage: "qa", round: iteration, maxRounds: maxIterations, findings, nodes: plan.subtasks, writerByKey: ctx.agentByKey, agents, isFixNode: (key) => (fixDepthByKey.get(key) ?? 0) > 0, claimPaths: Array.from(state.fileChanges.keys()) },
         },
         ctx.uniqueSubtaskKey
       );

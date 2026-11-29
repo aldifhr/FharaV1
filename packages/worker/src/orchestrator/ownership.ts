@@ -114,6 +114,34 @@ export function pickFixOwner(
   return genericOwners.size === 1 ? genericOwner : undefined;
 }
 
+/**
+ * The owner for a loop that prefers some implementers (QA prefers the UI
+ * ones). A finding whose file a scope claims picks that node. A finding that
+ * names no file — a structural QA failure ("Page body is empty") — goes to the
+ * one preferred implementer, or, when there are several, to the one whose
+ * scope claims a file the run changed. A finding that NAMES a file nothing
+ * claims stays unowned: naming a path is a statement, not a hint to ignore.
+ */
+export function pickPreferredFixOwner(
+  candidates: FixCandidate[],
+  findings: Array<{ filePath?: string }>,
+  prefer: (candidate: FixCandidate) => boolean,
+  claimPaths: readonly string[] = []
+): FixCandidate | undefined {
+  const preferred = candidates.filter((candidate) => candidate.kind === "code_change" && prefer(candidate));
+  const pool = preferred.length > 0 ? preferred : candidates;
+  const byPath = pickFixOwner(pool, findings);
+  if (byPath) return byPath;
+  // A finding that named a file nothing claims stays unowned: naming a path
+  // is a statement, and pointing it at another node is a guess.
+  if (!findings.every((finding) => !(finding.filePath ?? "").trim())) return undefined;
+  if (preferred.length === 1) return preferred[0];
+  // Several implementers and a failure that names nothing: fall back to the
+  // files the run changed, the same rule the verification loop applies.
+  const changed = claimPaths.find((file) => file.trim());
+  return changed ? pickFixOwner(pool, [{ filePath: changed }]) : undefined;
+}
+
 export interface FixOwner {
   /** The code_change subtask that owns the findings' files. */
   subtask: FixCandidate;
@@ -128,8 +156,13 @@ export interface FixOwner {
  * list), and the agent that actually wrote it (`writerByKey`, the run's
  * assignment) — else the agent its capability routes to. Never the first
  * Frontend/Backend in the roster, never a catch-all ("general"),
- * never a role that may not write. Null = nobody owns it: the caller
- * stops with a reason instead of guessing.
+ * never a role that may not write. Null = nobody owns it: the caller stops
+ * with a reason instead of guessing.
+ *
+ * With `prefer` (QA), a finding no scope claims goes to the one preferred
+ * implementer: a plan with a single UI implementer has exactly one possible
+ * owner, and leaving it unowned is what failed a whole task on a structural
+ * QA check that named no file.
  */
 export function ownerForFix(input: {
   subtasks: FixCandidate[];
@@ -138,12 +171,12 @@ export function ownerForFix(input: {
   writerByKey?: ReadonlyMap<string, AgentDefinition>;
   /** Restrict owners first (e.g. QA prefers UI implementers); falls back to all. */
   prefer?: (candidate: FixCandidate) => boolean;
+  /** Files the run changed, used when a finding names no file at all. */
+  claimPaths?: readonly string[];
 }): FixOwner | null {
-  const preferred = input.prefer ? input.subtasks.filter((candidate) => candidate.kind === "code_change" && input.prefer!(candidate)) : [];
-  const subtask = pickFixOwner(
-    preferred.length > 0 ? preferred : input.subtasks,
-    input.findings
-  );
+  const subtask = input.prefer
+    ? pickPreferredFixOwner(input.subtasks, input.findings, input.prefer, input.claimPaths)
+    : pickFixOwner(input.subtasks, input.findings);
   if (!subtask) return null;
   const writer = input.writerByKey?.get(subtask.key);
   const enabled = input.agents.filter(isAgentAvailable);

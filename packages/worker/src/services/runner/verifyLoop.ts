@@ -147,7 +147,7 @@ async function verificationLoopBody(ctx: RunContext): Promise<"failed" | "cancel
     const next = decideFixOwner(
       {
         kind: "fix_needed",
-        facts: { stage: "verify", round: verifyIteration, maxRounds: maxVerifyIters, findings, nodes: plan.subtasks, writerByKey: ctx.agentByKey, agents, verifyPhase: phase },
+        facts: { stage: "verify", round: verifyIteration, maxRounds: maxVerifyIters, findings, nodes: plan.subtasks, writerByKey: ctx.agentByKey, agents, verifyPhase: phase, isFixNode: (key) => (fixDepthByKey.get(key) ?? 0) > 0 },
       },
       ctx.uniqueSubtaskKey
     );

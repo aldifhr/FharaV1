@@ -387,6 +387,12 @@ function isSecretMention(rel: string): boolean {
  * Plan 005 Step 5.2: turn QA outcomes into review findings for the fix
  * subtask. Prefers the QA checks carried on the node outcome; falls back
  * to the failure text when the executor did not include them.
+ *
+ * A check that names no file keeps `filePath: ""`. Who fixes it is the owner
+ * rule's question, not this one: `pickPreferredFixOwner` answers it from the
+ * plan's scopes, the single UI implementer, or the files the run changed —
+ * a structural QA failure used to have no owner at all, and the task failed
+ * with "no implementer owns the tested code" instead of spawning its fix.
  */
 export function qaFindings(run: SchedulerResult, nodes: PlanSubtask[]): ReviewFinding[] {
   const findings: ReviewFinding[] = [];

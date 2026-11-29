@@ -156,7 +156,7 @@ export async function runReviewLoop(ctx: RunContext, options: ReviewLoopOptions 
       const next = decideFixOwner(
         {
           kind: "fix_needed",
-          facts: { stage: "review", round: iteration, maxRounds: maxIterations, findings, nodes: plan.subtasks, writerByKey: ctx.agentByKey, agents },
+          facts: { stage: "review", round: iteration, maxRounds: maxIterations, findings, nodes: plan.subtasks, writerByKey: ctx.agentByKey, agents, isFixNode: (key) => (fixDepthByKey.get(key) ?? 0) > 0 },
         },
         ctx.uniqueSubtaskKey
       );

@@ -3,7 +3,7 @@ import { CAPABILITY } from "@/types";
 import type { ReviewFinding } from "@/utils/json";
 import { QA_FIX_INTRO, VERIFY_FIX_INTRO } from "@/prompts/fix";
 import { normalizeCapability } from "../capabilities";
-import { ownerForFix, pickFixOwner, type FixCandidate } from "../ownership";
+import { ownerForFix, pickFixOwner, pickPreferredFixOwner, type FixCandidate } from "../ownership";
 import { buildFixSubtask, buildReviewFixSubtask } from "../reviewLoop";
 
 /**
@@ -39,6 +39,15 @@ export interface FixNeededFacts {
   findings: ReviewFinding[];
   /** The plan's subtasks: its code_change nodes are the owner candidates; also orders the fix. */
   nodes: ReadonlyArray<PlanSubtask>;
+  /**
+   * True for a node the loop spawned itself (its earlier fix nodes). A fix is
+   * pinned to an implementer, never to a fix node: once a second round can
+   * run, its own nodes would otherwise look like implementers of the code
+   * under test.
+   */
+  isFixNode?: (key: string) => boolean;
+  /** Files the run changed: where a finding that names no file is looked up. */
+  claimPaths?: string[];
   /** Who wrote each node this run (the run's assignment). */
   writerByKey: ReadonlyMap<string, AgentDefinition>;
   /** The task's roster. */
@@ -82,19 +91,24 @@ export function decideFixOwner(
 ): FixOwnerDecision {
   const facts = observation.facts;
   if (fixRoundsExhausted(facts.round, facts.maxRounds)) return { kind: "block", reason: "exhausted" };
+  const implementers = facts.isFixNode
+    ? facts.nodes.filter((node) => !facts.isFixNode!(node.key))
+    : facts.nodes;
   const owner = ownerForFix({
-    subtasks: facts.nodes as PlanSubtask[],
+    subtasks: implementers as PlanSubtask[],
     findings: facts.findings,
     agents: facts.agents,
     writerByKey: facts.writerByKey,
+    ...(facts.claimPaths ? { claimPaths: facts.claimPaths } : {}),
     ...(facts.stage === "qa" ? { prefer: prefersUi } : {}),
   });
   if (!owner) return { kind: "block", reason: "unowned" };
   const n = facts.round + 1;
   const order = facts.nodes.reduce((max, candidate) => Math.max(max, candidate.order), 0) + 1;
   const capability = owner.subtask.capability;
-  // Scope the fix to the owner's files (QA findings carry no path; an
-  // unscoped verify fix once edited tsconfig.json and README).
+  // Scope the fix to the owner's files: a QA check that named no file was
+  // attributed to one of them, and an unscoped verify fix once edited
+  // tsconfig.json and README.
   const scope = owner.subtask.allowedPaths && owner.subtask.allowedPaths.length > 0
     ? { allowedPaths: [...owner.subtask.allowedPaths] }
     : {};
@@ -134,18 +148,16 @@ export function decideFixOwner(
 }
 
 /**
- * Fix owner candidate for QA findings: the UI owner (a frontend/design
- * code_change) is preferred; otherwise the shared pickFixOwner (longest
- * allowedPaths prefix). No path match means no owner, never a guess. Same rule `decideFixOwner`
- * applies for stage "qa" through `ownerForFix({ prefer })`.
+ * The fix owner candidate for QA findings: the UI implementer when it is the
+ * only one, else by scope (`pickPreferredFixOwner` — the same rule
+ * `decideFixOwner` applies for stage "qa"). A finding that names no file is
+ * owned by the single UI implementer, not left unowned.
  */
 export function pickQaFixOwner(
   subtasks: FixCandidate[],
   findings: Array<{ filePath?: string }>
 ): FixCandidate | undefined {
-  const uiOwners = subtasks.filter((s) => s.kind === "code_change" && prefersUi(s));
-  if (uiOwners.length > 0) return pickFixOwner(uiOwners, findings);
-  return pickFixOwner(subtasks, findings);
+  return pickPreferredFixOwner(subtasks, findings, prefersUi);
 }
 
 /** Fix key for the n-th verification fix of a phase (phase 0 keeps the legacy `fix_verify_<n>`). */

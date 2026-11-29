@@ -24,7 +24,10 @@
     "test:scripts": "node --test scripts/*.test.mjs",
     "check:budget": "node scripts/code-budget.mjs",
     "check:cycles": "node scripts/check-import-cycles.mjs",
-    "check:guards": "pnpm run check:budget && pnpm run check:cycles",
+    "check:naming": "node scripts/check-module-naming.mjs",
+    "check:test-hygiene": "node scripts/check-test-hygiene.mjs",
+    "check:changed": "node scripts/check-changed.mjs",
+    "check:guards": "pnpm run check:budget && pnpm run check:cycles && pnpm run check:naming && pnpm run check:test-hygiene",
     "smoke:push": "node scripts/push-smoke.mjs",
     "fixtures:make": "node scripts/fixtures/make-synthetic.mjs",
     "fixtures:seed": "pnpm exec tsx scripts/fixtures/seed.ts",
@@ -44,12 +47,6 @@
   },
   "dependencies": {
     "@browserbasehq/stagehand": "^4.4.0",
-    "next-themes": "^0.3.0",
-    "prettier": "^3.9.10",
-    "remark-gfm": "^4.0.1",
-    "skullet": "^0.0.3",
-    "strip-final-newline": "^4.0.0",
-    "textlint": "^15.8.0",
-    "torph": "^0.1.3"
+    "skullet": "^0.0.3"
   }
 }

@@ -1,0 +1,73 @@
+{
+  "rules": {
+    "apps/api/functions/auditChain.test.ts": {
+      "timeout": 3
+    },
+    "apps/api/functions/historyPaging.test.ts": {
+      "timeout": 3
+    },
+    "packages/worker/tests/acpProvider.test.ts": {
+      "timeout": 7
+    },
+    "packages/worker/tests/childEnv.test.ts": {
+      "timeout": 4
+    },
+    "packages/worker/tests/config/defaultsParity.test.ts": {
+      "timeout": 2
+    },
+    "packages/worker/tests/eval/classifier.model.live.test.ts": {
+      "timeout": 1
+    },
+    "packages/worker/tests/eval/verifyExecutionNegativeControl.test.ts": {
+      "timeout": 1
+    },
+    "packages/worker/tests/liveTest4Fixes.test.ts": {
+      "timeout": 1
+    },
+    "packages/worker/tests/opencodeLayering.test.ts": {
+      "timeout": 1
+    },
+    "packages/worker/tests/opencodeProvider.test.ts": {
+      "timeout": 2
+    },
+    "packages/worker/tests/opencodeSkillLockdown.test.ts": {
+      "timeout": 1
+    },
+    "packages/worker/tests/osSandbox.bwrap.test.ts": {
+      "timeout": 1
+    },
+    "packages/worker/tests/phase4Hardening.test.ts": {
+      "timeout": 7
+    },
+    "packages/worker/tests/phase4HardeningQa.test.ts": {
+      "timeout": 1
+    },
+    "packages/worker/tests/phase4HardeningRecovery.test.ts": {
+      "timeout": 1
+    },
+    "packages/worker/tests/projectScripts.test.ts": {
+      "timeout": 3
+    },
+    "packages/worker/tests/proxyFetch.test.ts": {
+      "timeout": 1
+    },
+    "packages/worker/tests/qaPolicy.test.ts": {
+      "timeout": 4
+    },
+    "packages/worker/tests/repoMap.test.ts": {
+      "timeout": 1
+    },
+    "packages/worker/tests/restartContinuation.test.ts": {
+      "timeout": 2
+    },
+    "packages/worker/tests/runPty.test.ts": {
+      "timeout": 3
+    },
+    "packages/worker/tests/runPtyHistory.test.ts": {
+      "timeout": 6
+    },
+    "packages/worker/tests/verifyBaseline.test.ts": {
+      "timeout": 5
+    }
+  }
+}

@@ -59,7 +59,9 @@ is published to an app store.
 | Worker tests | `pnpm test` |
 | Backend tests (in-memory) | `pnpm --filter @fhara/api test` |
 | Script tests | `pnpm test:scripts` |
-| Code budget + import cycles | `pnpm check:guards` |
+| Checks for the paths you changed | `pnpm check:changed` |
+| Code budget, import cycles, module naming, test hygiene | `pnpm check:guards` |
+| Test hygiene (skips, timeouts, `.only`) | `pnpm check:test-hygiene` |
 | Unused files / deps | `pnpm knip` |
 | Mock LLM + fixtures | `pnpm mock:llm`, `pnpm fixtures:seed` |
 

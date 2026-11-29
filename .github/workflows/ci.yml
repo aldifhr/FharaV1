@@ -49,8 +49,11 @@ jobs:
       - name: Generate Fhara runtime _generated (offline, no deploy key)
         run: pnpm run codegen:offline
 
-      - name: Guards (code budget, UI rules, import cycles)
+      - name: Guards (code budget, UI rules, import cycles, module naming, test hygiene)
         run: pnpm run check:guards
+
+      - name: Script tests (node:test)
+        run: pnpm run test:scripts
 
       - name: Typecheck (all workspaces)
         run: pnpm -r run typecheck

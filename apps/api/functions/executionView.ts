@@ -54,6 +54,91 @@ export const getForTask = query({
   },
 });
 
+/**
+ * Event types the thread's live block reads: the tool calls, checks and edits
+ * a running node produces, plus the decision reasoning behind it. Tool events
+ * are not part of the canonical `agentEvents` vocabulary, so `taskEvents` is
+ * the only stream that carries them.
+ */
+const LIVE_EVENT_TYPES = new Set<string>([
+  "native.tool",
+  "shell.command",
+  "command.waiting_approval",
+  "options.waiting",
+  "task.check",
+  "fileChanges.updated",
+  "fileChanges.applied",
+  "agent.context",
+  "orchestrator.decision",
+]);
+
+/** Events scanned per read, and the older ones the block keeps. */
+const LIVE_EVENT_SCAN = 120;
+const LIVE_EVENT_KEEP = 24;
+
+/**
+ * What the task is doing right now: the nodes that are running or waiting, the
+ * plan's progress, and their newest tool and decision events (`TaskLiveActivity`
+ * in the task thread). The panel skips it once the task is terminal, so the
+ * read only exists while a task runs.
+ */
+export const liveSteps = query({
+  args: { taskId: v.id("tasks") },
+  handler: async (ctx, args) => {
+    const task = await getVisibleTask(ctx, args.taskId);
+    if (!task) return null;
+
+    const subtasks = await ctx.db
+      .query("subtasks")
+      .withIndex("by_task", (q) => q.eq("taskId", args.taskId))
+      .order("asc")
+      .collect();
+    const done = subtasks.filter((s) => s.status === "completed" || s.status === "skipped").length;
+    const active = subtasks
+      .filter((s) => s.status === "running" || s.status === "waiting_approval")
+      .map((s) => ({
+        key: s.key,
+        title: s.title,
+        agentId: s.assignedAgentId ?? null,
+        status: s.status,
+        activity: s.activity ?? null,
+        activityAt: s.activityAt ?? null,
+        startedAt: s.startedAt ?? null,
+      }));
+
+    // Newest window of the task's events, filtered to the ones the block
+    // shows; reading the index range keeps this to one indexed read.
+    const scanned = await ctx.db
+      .query("taskEvents")
+      .withIndex("by_task_and_sequence", (q) => q.eq("taskId", args.taskId))
+      .order("desc")
+      .take(LIVE_EVENT_SCAN);
+    const events: Array<{
+      id: string;
+      type: string;
+      level: string;
+      subtaskKey: string | null;
+      at: number;
+      payload: unknown;
+    }> = [];
+    for (const row of scanned) {
+      if (events.length >= LIVE_EVENT_KEEP) break;
+      if (!LIVE_EVENT_TYPES.has(row.type)) continue;
+      events.push({
+        id: row._id,
+        type: row.type,
+        level: row.level ?? "info",
+        subtaskKey: row.subtaskKey ?? null,
+        at: row.createdAt ?? row._creationTime,
+        payload: row.payload ?? null,
+      });
+    }
+    events.reverse();
+
+    return { progress: { done, total: subtasks.length }, active, events };
+  },
+});
+
 export const activeByAgent = query({
   args: {},
   handler: async (ctx) => {

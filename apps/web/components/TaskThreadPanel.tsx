@@ -20,7 +20,7 @@ import TaskQuestionCard from "./TaskQuestionCard";
 import SystemLineRow from "./chat/SystemLineRow";
 import CtoTurnLine from "./chat/CtoTurnLine";
 import { canReplyTo, roleLabelForName, systemLineText, threadBlockOf } from "@/lib/systemLine";
-import { canRetryTask } from "@/lib/taskStatus";
+import { canRetryTask, isClosedStatus } from "@/lib/taskStatus";
 import { useToast } from "./Toasts";
 import { useSequencedEvents } from "@/lib/useSequencedEvents";
 import { Skeleton } from "@/app/WorkspaceContext";
@@ -32,6 +32,7 @@ import ActivityGroupRow from "./chat/ActivityGroupRow";
 import { refusalCopy } from "@/lib/taskInput";
 import { useMessageHistory } from "@/lib/useMessageHistory";
 import HistoryBar from "./chat/HistoryBar";
+import TaskLiveActivity from "./chat/TaskLiveActivity";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : "Please try again.");
 const timeOf = (ms?: number) => (ms ? clockTime(ms) : "");
@@ -610,6 +611,10 @@ export default function TaskThreadPanel({
               {checksList}
             </section>
           )}
+          {/* What the task is doing now: the running node, its tool steps,
+              the streamed output and the last decision reasoning. Hidden once
+              the task reaches a terminal status. */}
+          <TaskLiveActivity taskId={task._id} live={!isClosedStatus(taskStatus)} />
         </div>
 
         <form

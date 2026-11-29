@@ -39,9 +39,17 @@ export function legacyHandoffText(row: Row, label: (name: string) => string = (n
  */
 export function systemLineText(row: Row, label?: (name: string) => string): string | null {
   if (isSystemLine(row)) {
-    const text = (row.content ?? "").trim();
+    let text = (row.content ?? "").trim();
     const routed = /^Sent to ([^.]+)$/.exec(text);
-    return routed && label ? `Sent to ${label(routed[1]!.trim())}` : text || null;
+    if (routed && label) return `Sent to ${label(routed[1]!.trim())}`;
+    const prefix = "CTO decision: ";
+    if (text.startsWith(prefix)) {
+      text = text.slice(prefix.length);
+      const dash = text.indexOf(" — ");
+      const head = (dash > 0 ? text.slice(0, dash) : text).trim();
+      return head === "answer directly" ? "CTO answered directly" : `CTO → ${head}`;
+    }
+    return text || null;
   }
   return legacyHandoffText(row, label);
 }

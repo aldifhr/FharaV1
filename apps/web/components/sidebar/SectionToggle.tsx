@@ -20,16 +20,16 @@ export function SectionToggle({
   chevron?: boolean;
 }) {
   return (
-    <div className="group/section flex h-7 items-center justify-between px-1">
+    <div className="group/section flex h-7 items-center justify-between px-2.5">
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex items-center gap-1.5 rounded-md px-1 text-[13px] text-ink-2 outline-none transition hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/30"
+        className="flex items-center gap-1.5 rounded-md text-caption outline-none transition-colors hover:text-ink-2 focus-visible:ring-2 focus-visible:ring-brand/40"
       >
-        {chevron && <ChevronRight size={13} className={`text-ink-3 transition-transform ${open ? "rotate-90" : ""}`} aria-hidden="true" />}
+        {chevron && <ChevronRight size={12} className={`text-ink-3 transition-transform ${open ? "rotate-90" : ""}`} aria-hidden="true" />}
         <span>{title}</span>
-        {count !== undefined && <span className="tabular-nums text-ink-3">{count}</span>}
+        {count !== undefined && <span className="rounded-md bg-hover px-1.5 py-px text-[10.5px] font-semibold tabular-nums text-ink-3">{count}</span>}
       </button>
       {onAdd && (
         <button

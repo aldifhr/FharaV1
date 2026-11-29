@@ -36,6 +36,14 @@ test("routing names resolve to role labels, never agent names", () => {
   );
 });
 
+test("long CTO decision lines become short status text", () => {
+  const directly = { authorType: "agent", voice: "system", content: "CTO decision: answer directly — no teammate needed for this turn." };
+  assert.equal(systemLineText(directly), "CTO answered directly");
+  const delegated = { authorType: "agent", voice: "system", content: "CTO decision: Lead — Rumuskan tujuan produk DemoApp dan daftar kebutuhan prioritas." };
+  assert.equal(systemLineText(delegated), "CTO → Lead");
+  assert.equal(canReplyTo(directly), false);
+});
+
 test("ordinary replies stay ordinary and replyable", () => {
   const row = { authorType: "agent", content: "HTML is markup." };
   assert.equal(systemLineText(row), null);

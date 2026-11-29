@@ -25,15 +25,6 @@ import { DESKTOP_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 
 type Sections = { needsYou: boolean; projects: boolean; team: boolean };
 
-/**
- * The one app navigation (plan 067, mockup parity): a persistent icon rail —
- * logo, new project, inbox, activity, settings + account at the bottom — beside
- * the expandable sidebar with the search (⌘K), Inbox / Needs you, WORK
- * (projects, team), and DEVELOPMENT.
- * Build, development, and observe destinations live on the rail. The sidebar
- * folds on desktop (remembered in uiPrefs); below 980px it is a drawer and the
- * rail hides.
- */
 export default function Sidebar({
   projectId,
   onSelectProject,
@@ -43,10 +34,8 @@ export default function Sidebar({
 }: {
   projectId?: string;
   onSelectProject?: (id: string) => void;
-  /** With `onCloseDrawer`, the page owns the phone drawer (its header has the menu button). */
   drawerOpen?: boolean;
   onCloseDrawer?: () => void;
-  /** Below 980px: a drawer behind a top bar (default), or the lists inline as the page. */
   mobile?: "drawer" | "inline";
 }) {
   const pathname = usePathname();
@@ -79,10 +68,8 @@ export default function Sidebar({
   const openShellSettings = useCallback(() => openSettings(projectId), [openSettings, projectId]);
   const chord = useShellChords(openCommand, openShellSettings);
 
-  // A route change closes the phone drawer this sidebar owns.
   useEffect(() => setOwnDrawerOpen(false), [pathname]);
 
-  // Drawer: Escape closes it.
   useEffect(() => {
     if (!drawerOpen) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeDrawer();
@@ -132,45 +119,51 @@ export default function Sidebar({
 
   const { development } = sidebarNavLinks({ pathname, projectId });
   const inboxActive = pathname === "/inbox";
-  // The content pane folds on desktop; the rail's PanelLeft button expands it.
   const contentHidden = isDesktop && collapsedPref;
   const base = "flex h-full w-sidebar shrink-0 flex-col border-r border-line bg-panel text-ink";
   const asideClass =
     mobile === "inline"
       ? `${base} ${contentHidden ? "max-[979px]:flex hidden" : "flex"} max-[979px]:h-auto max-[979px]:w-full max-[979px]:border-r-0`
-      : `${base} ${contentHidden ? "max-[979px]:flex hidden" : "flex"} max-[979px]:fixed max-[979px]:inset-y-0 max-[979px]:left-0 max-[979px]:z-50 max-[979px]:w-[min(86vw,320px)] max-[979px]:shadow-2xl max-[979px]:pt-[env(safe-area-inset-top)] ${drawerOpen ? "" : "max-[979px]:hidden"}`;
+      : `${base} ${contentHidden ? "max-[979px]:flex hidden" : "flex"} max-[979px]:fixed max-[979px]:inset-y-0 max-[979px]:left-0 max-[979px]:z-50 max-[979px]:w-[min(86vw,320px)] max-[979px]:shadow-pop max-[979px]:pt-[env(safe-area-inset-top)] ${drawerOpen ? "" : "max-[979px]:hidden"}`;
 
   return (
     <>
       <CommandMenu open={commandOpen} onClose={() => setCommandOpen(false)} projectId={projectId} />
 
-      {/* Plan 067: the persistent app rail (logo, new project, inbox, DMs,
-          activity; settings + account at the bottom). It always shows on
-          desktop — the sidebar folds beside it instead of replacing it. */}
-      <aside aria-label="App rail" className="shell-scroll flex h-full w-sidebar-rail shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-line bg-panel py-4 max-[979px]:hidden">
+      <aside aria-label="App rail" className="shell-scroll flex h-full w-sidebar-rail shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-line bg-panel py-3 max-[979px]:hidden">
         <Logo onNavigate={closeDrawer} />
-        <RailItem icon={Plus} label="New project" onClick={() => { setCollapsedPref(false); openNewProject(); }} />
-        <span aria-hidden="true" className="my-1 h-px w-6 bg-line" />
-        <RailItem icon={Home} label="Home" href="/" active={pathname === "/"} />
-        <QueryBoundary fallback={<RailItem icon={Inbox} label="Inbox" href="/inbox" active={inboxActive} />}>
-          <InboxNav icon={Inbox} active={inboxActive} rail />
-        </QueryBoundary>
-        <SearchBox rail chord={chord} onOpen={openCommand} collapsed={collapsedPref} onToggleCollapsed={() => setCollapsedPref(false)} />
-        {development.map((item) => (
-          <RailItem key={item.label} {...item} />
-        ))}
-        <RailItem icon={BookOpen} label="Library" href={projectId ? `/library?project=${projectId}` : "/library"} active={pathname === "/library"} />
-        <RailItem icon={Brain} label="Memory" href={projectId ? `/memory?scope=project&project=${projectId}` : "/memory"} active={pathname.startsWith("/memory")} />
-        <RailItem icon={ScrollText} label="Audit log" href={projectId ? `/audit?project=${projectId}` : "/audit"} active={pathname === "/audit"} />
-        <RailItem icon={Activity} label="Activity" href={projectId ? `/activity?project=${projectId}` : "/activity"} active={pathname === "/activity"} />
-        <RailItem icon={Sparkles} label="Improve" href={projectId ? `/improve?project=${projectId}` : "/improve"} active={pathname.startsWith("/improve")} />
-        <div className="mt-auto flex flex-col items-center gap-1">
+        <div className="mt-2 flex flex-col items-center gap-1">
+          <RailItem icon={Plus} label="New project" onClick={() => { setCollapsedPref(false); openNewProject(); }} />
+          <RailItem icon={Home} label="Home" href="/" active={pathname === "/"} />
+          <QueryBoundary fallback={<RailItem icon={Inbox} label="Inbox" href="/inbox" active={inboxActive} />}>
+            <InboxNav icon={Inbox} active={inboxActive} rail />
+          </QueryBoundary>
+          <SearchBox rail chord={chord} onOpen={openCommand} collapsed={collapsedPref} onToggleCollapsed={() => setCollapsedPref(false)} />
+        </div>
+
+        <span aria-hidden="true" className="my-2 h-px w-7 bg-line" />
+        <div className="flex flex-col items-center gap-1">
+          {development.map((item) => (
+            <RailItem key={item.label} {...item} />
+          ))}
+          <RailItem icon={BookOpen} label="Library" href={projectId ? `/library?project=${projectId}` : "/library"} active={pathname === "/library"} />
+          <RailItem icon={Brain} label="Memory" href={projectId ? `/memory?scope=project&project=${projectId}` : "/memory"} active={pathname.startsWith("/memory")} />
+        </div>
+
+        <span aria-hidden="true" className="my-2 h-px w-7 bg-line" />
+        <div className="flex flex-col items-center gap-1">
+          <RailItem icon={Activity} label="Activity" href={projectId ? `/activity?project=${projectId}` : "/activity"} active={pathname === "/activity"} />
+          <RailItem icon={ScrollText} label="Audit log" href={projectId ? `/audit?project=${projectId}` : "/audit"} active={pathname === "/audit"} />
+          <RailItem icon={Sparkles} label="Improve" href={projectId ? `/improve?project=${projectId}` : "/improve"} active={pathname.startsWith("/improve")} />
+        </div>
+
+        <div className="mt-auto flex flex-col items-center gap-1 pt-3">
+          <span aria-hidden="true" className="mb-1 h-px w-7 bg-line" />
           <RailItem icon={SettingsIcon} label="Settings" onClick={openShellSettings} />
         </div>
       </aside>
 
       {isDrawer && ownsDrawer && (
-        // Phone: a slim top bar with the menu button; the sidebar opens as a drawer.
         <div className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-panel px-3 pt-[env(safe-area-inset-top)] min-[980px]:hidden">
           <button
             type="button"
@@ -178,8 +171,9 @@ export default function Sidebar({
             aria-label="Open menu"
             className="flex h-10 w-10 items-center justify-center rounded-field text-ink-2 hover:bg-hover hover:text-ink"
           >
-            <Menu size={18} strokeWidth={1.75} />
+            <Menu size={19} strokeWidth={1.7} />
           </button>
+          <span className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-gradient-to-br from-brand to-brand-2 text-[13px] font-bold text-white">F</span>
           <span className="text-[15px] font-semibold tracking-tight">Fhara</span>
           <div className="ml-auto w-40">
             <SearchBox chord={chord} onOpen={openCommand} />
@@ -190,7 +184,7 @@ export default function Sidebar({
       <aside className={asideClass} aria-label="Navigation" {...(isDrawer && drawerOpen ? { role: "dialog", "aria-modal": true } : {})}>
         <ConfirmDialog request={confirmReq} pending={confirmPending} onCancel={() => setConfirmReq(null)} onConfirm={() => confirmReq?.onOk()} />
 
-        <div className="flex flex-col gap-3 pb-2 pt-3 px-3">
+        <div className="flex flex-col gap-2 pb-2 pt-3 px-3">
           <div className="flex items-start gap-1">
             {!isDesktop && <div className="min-w-0 flex-1"><SidebarHeader collapsed={false} onNavigate={closeDrawer} /></div>}
             {isDrawer && drawerOpen && (
@@ -202,17 +196,11 @@ export default function Sidebar({
           <SearchBox chord={chord} onOpen={openCommand} {...(isDesktop ? { onToggleCollapsed: () => setCollapsedPref(true) } : {})} />
         </div>
 
-        <nav aria-label="Workspace" className="shell-scroll flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-4 pt-1">
+        <nav aria-label="Workspace" className="shell-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pb-4 pt-2">
+          <QueryBoundary fallback={<NavRow icon={Inbox} label="Needs you" href="/inbox" onClick={closeDrawer} />}>
+            <NeedsYou open={open.needsYou} onToggle={() => toggleSection("needsYou")} onNavigate={closeDrawer} />
+          </QueryBoundary>
           <div className="flex flex-col gap-3">
-            <QueryBoundary
-              fallback={
-                <NavRow icon={Inbox} label="Needs you" href="/inbox" onClick={closeDrawer} />
-              }
-            >
-              <NeedsYou open={open.needsYou} onToggle={() => toggleSection("needsYou")} onNavigate={closeDrawer} />
-            </QueryBoundary>
-          </div>
-          <div className="flex flex-col gap-4">
             <ProjectList
               filter=""
               currentId={projectId}
@@ -222,7 +210,6 @@ export default function Sidebar({
               onSelect={(id) => {
                 onSelectProject?.(id);
                 closeDrawer();
-                // Same project: the row is the project chat, so close the open thread.
                 if (workspace?.projectId === id) workspace.closeThread();
               }}
               onRemove={askRemoveProject}
@@ -242,7 +229,7 @@ export default function Sidebar({
         {detail && (
           <AgentDetailPanel
             agent={(agents ?? []).find((a) => a._id === detail._id) ?? detail}
-          projectId={projectId}
+            projectId={projectId}
             onClose={() => setDetail(null)}
             onRemove={askRemoveAgent}
           />
@@ -252,5 +239,4 @@ export default function Sidebar({
   );
 }
 
-/** Settings icon re-exported for the rail (kept local to avoid a broad import). */
 import { Settings as SettingsIcon } from "lucide-react";

@@ -367,6 +367,12 @@ export interface CoverageInput {
   qaVerdicts?: Record<string, string>;
   /** Changed (staged or applied) files by subtask key. */
   filesBySubtask?: Record<string, string[]>;
+  /** New file contents by subtask key, for quoted literals in a requirement. */
+  contentsBySubtask?: Record<string, string[]>;
+  /** QA nodes whose checks only covered generic reachability / structure. */
+  qaStructuralOnly?: Record<string, boolean>;
+  /** Static verification passed, so a structural QA verdict has backing evidence. */
+  verificationPassed?: boolean;
 }
 
 export type RequirementState = "covered" | "missing_evidence" | "uncovered";
@@ -409,7 +415,52 @@ function environmentSkipped(row: RequirementCoverageSubtask): boolean {
   );
 }
 
-function evidenceFor(subtask: CoverageSubtask, input: CoverageInput): TraceEvidence[] {
+function textTokens(text: string): string[] {
+  const tokens: string[] = [];
+  let current = "";
+  const keep = (character: string): boolean => {
+    const code = character.charCodeAt(0);
+    return (
+      (code >= 97 && code <= 122) ||
+      (code >= 65 && code <= 90) ||
+      (code >= 48 && code <= 57) ||
+      character === "/" ||
+      character === "\\" ||
+      character === "." ||
+      character === "_" ||
+      character === "-"
+    );
+  };
+  for (const character of text) {
+    if (keep(character)) current += character;
+    else if (current) {
+      tokens.push(current);
+      current = "";
+    }
+  }
+  if (current) tokens.push(current);
+  return tokens;
+}
+
+function trimToken(token: string): string {
+  let start = 0;
+  let end = token.length;
+  while (start < end && (token[start] === "." || token[start] === "/" || token[start] === "\\")) start += 1;
+  while (end > start && (token[end - 1] === "." || token[end - 1] === "/" || token[end - 1] === "," || token[end - 1] === ":")) end -= 1;
+  return token.slice(start, end);
+}
+
+function quotedLiteral(text: string): string | null {
+  for (const quote of ["'", '"', "`"]) {
+    const first = text.indexOf(quote);
+    if (first < 0) continue;
+    const second = text.indexOf(quote, first + 1);
+    if (second > first + 1) return text.slice(first + 1, second);
+  }
+  return null;
+}
+
+function evidenceFor(subtask: CoverageSubtask, input: CoverageInput, requirement: Requirement): TraceEvidence[] {
   const evidence: TraceEvidence[] = [];
   for (const result of subtask.gateResults ?? []) {
     evidence.push({
@@ -421,20 +472,34 @@ function evidenceFor(subtask: CoverageSubtask, input: CoverageInput): TraceEvide
   }
   const qa = input.qaVerdicts?.[subtask.key];
   if (qa) {
+    const structuralOnly =
+      input.qaStructuralOnly?.[subtask.key] === true &&
+      input.verificationPassed !== true &&
+      !(subtask.gateResults ?? []).some((result) => result.status === "pass");
     evidence.push({
       kind: "qa",
       ref: subtask.key,
-      status: qa === "passed" ? "pass" : qa === "failed" ? "fail" : "skipped",
-      summary: `QA ${qa}`,
+      status: qa === "passed" && structuralOnly ? "fail" : qa === "passed" ? "pass" : qa === "failed" ? "fail" : "skipped",
+      summary: structuralOnly ? "QA passed only structural checks; no task-specific evidence" : `QA ${qa}`,
     });
   }
   const files = input.filesBySubtask?.[subtask.key] ?? [];
-  if (files.length > 0) {
+  const tokens = textTokens(requirement.text).map(trimToken);
+  const namedFile = tokens.find((token) => token.includes(".") && token.length > 3) ?? null;
+  const matched = namedFile
+    ? files.filter((file) => {
+        const basename = file.split("/").pop()!.split("\\").pop()!;
+        return tokens.some((token) => token === file || token === basename || token.endsWith(`/${basename}`));
+      })
+    : files;
+  const literal = quotedLiteral(requirement.text);
+  const contents = input.contentsBySubtask?.[subtask.key] ?? [];
+  if (matched.length > 0 && (!literal || contents.some((content) => content.includes(literal)))) {
     evidence.push({
       kind: "files",
-      ref: files.slice(0, 20).join(", "),
+      ref: matched.slice(0, 20).join(", "),
       status: "pass",
-      summary: `${files.length} file${files.length === 1 ? "" : "s"} changed`,
+      summary: `${matched.length} file${matched.length === 1 ? "" : "s"} changed`,
     });
   }
   return evidence;
@@ -464,7 +529,7 @@ export function computeRequirementCoverage(input: CoverageInput): CoverageReport
       status: subtask.status,
       acceptanceStatus: subtask.acceptanceStatus ?? null,
       acceptance: (subtask.acceptance ?? []).map((gate) => gate.criterion),
-      evidence: evidenceFor(subtask, input),
+      evidence: evidenceFor(subtask, input, requirement),
     }));
     let state: RequirementState = "covered";
     let reason = "";
@@ -515,15 +580,12 @@ export function computeRequirementCoverage(input: CoverageInput): CoverageReport
 }
 
 /**
- * Whether the report keeps the task from being `done`. Every gap counts,
- * except one: a single-requirement request whose only shortfall is
- * missing evidence is left to the existing acceptance / evaluation gates
- * (the whole plan serves it, and those gates already judged the result).
+ * Whether the report keeps the task from being `done`. Every uncovered or
+ * unsubstantiated requirement counts, including a single-requirement request.
  */
 export function coverageBlocksDone(report: CoverageReport): boolean {
   if (report.uncovered.length > 0) return true;
-  if (report.missingEvidence.length === 0) return false;
-  return report.requirements.length > 1;
+  return report.missingEvidence.length > 0;
 }
 
 /** The replan / failure note listing what is not covered. */

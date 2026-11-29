@@ -1244,6 +1244,7 @@ export function priorContextFor(input: SubtaskExecutionInput): string {
       agent: input.agent,
       assignment: `${input.subtask.title} — ${input.subtask.description}`,
       siblings: input.siblings,
+      subtaskKind: input.subtask.kind,
     });
     const rendered = `Shared task context:\n${formatAgentContextForPrompt(curated)}`;
     // Delivery ack (single input guard): the user's steer/answer text is in

@@ -539,6 +539,44 @@ describe("decision: evaluateObjective (step 5.1)", () => {
     expect(result.evidence.some((entry) => entry.includes("impl: 1 file change(s) applied"))).toBe(true);
   });
 
+  it("a planned code_change that never completed is not read as a research task", () => {
+    const result = evaluateObjective(
+      context({
+        completedKeys: new Set(),
+        objectiveEvidence: {
+          appliedFiles: {},
+          lastDecision: { action: "complete", expectedOutcome: "objective:met" },
+        },
+      })
+    );
+    expect(result.satisfied).toBe(false);
+    expect(result.missing).toContain("planned code_change node(s) did not complete");
+  });
+
+  it("structural-only QA without verification does not satisfy the objective", () => {
+    const base = context();
+    const result = evaluateObjective(
+      context({
+        plan: {
+          ...base.plan,
+          subtasks: [
+            ...base.plan.subtasks,
+            { key: "qa", title: "QA", description: "", kind: "qa" as const, capability: CAPABILITY.BROWSER_TESTING, dependencies: [], order: 1 },
+          ],
+        },
+        completedKeys: new Set(["impl", "qa"]),
+        objectiveEvidence: {
+          appliedFiles: { impl: ["file-impl.txt"] },
+          qaVerdicts: { qa: "passed" },
+          qaStructuralOnly: { qa: true },
+          lastDecision: { action: "complete", expectedOutcome: "objective:met" },
+        },
+      })
+    );
+    expect(result.satisfied).toBe(false);
+    expect(result.missing.some((entry) => entry.includes("structural checks"))).toBe(true);
+  });
+
   it("budget-warning outcomes do not poison the objective", () => {
     const result = evaluateObjective(
       context({

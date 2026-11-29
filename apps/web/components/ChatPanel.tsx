@@ -298,7 +298,7 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
     (message) => setChatError(message),
   );
 
-  const clearDraft = () => { setDraft(""); mentions.clearMentions(); return true; };
+  const clearDraft = () => { setDraft(""); mentions.clearMentions(); setTargetId(null); return true; };
   const addToQueue = async (composed?: string) => {
     const text = (composed ?? draft).trim();
     if (!text) return false;
@@ -310,6 +310,7 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
     setChatSending(true);
     try {
       await sendMessage({ projectId: projectId as any, content: choice, preferredAgentIds: recipientsFor(choice) as any, permissionMode, ...(modelChoice ? { preferredModelRowId: modelChoice as never } : {}) });
+      setTargetId(null);
     } catch (err) {
       toast("error", "Failed to select option", err instanceof Error ? err.message : "Error");
     } finally {

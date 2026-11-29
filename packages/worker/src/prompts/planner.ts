@@ -165,7 +165,15 @@ export function planningPromptParts(input: PlanningPromptInput): PlanningPromptP
           "- A subtask TIMED OUT in the previous attempt: do not plan it again as-is. Split it into smaller subtasks (one per concern or per file group) so every step finishes well inside the time limit.",
         ]
       : []),
-    ...(isReadOnlyTaskKind(classification.kind)
+    ...(classification.kind === "conversation"
+      ? [
+          "",
+          "CONVERSATION REPLY (classification: conversation). The user made a choice or a social remark, not a work request.",
+          "- Reply directly with one short acknowledgement. Do not infer a follow-up task or implementation.",
+          "- No acceptance gates: the only source is the user's own message. NEVER add an output:sources gate.",
+          "- requiresApproval is false.",
+        ]
+      : isReadOnlyTaskKind(classification.kind)
       ? [
           "",
           `READ-ONLY TASK (classification: ${classification.kind}). The user asked for research / an answer, not a change.`,

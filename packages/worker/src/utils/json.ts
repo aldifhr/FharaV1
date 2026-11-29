@@ -195,7 +195,7 @@ export function extractFileHint(command: string): string | null {
  * posted to user-facing chat. The delegation recommendation is internal
  * routing metadata; leaking it ("{"delegationRecommendation":...}") into
  * the conversation was a recurring UI defect. Only a delegation-shaped
- * JSON object (same shape parseDelegation accepts) is removed — other
+ * JSON object (delegation or review verdict) is removed — other
  * JSON (e.g. draft file changes) is untouched.
  */
 export function stripDelegationJson(content: string): string {
@@ -222,11 +222,8 @@ export function stripDelegationJson(content: string): string {
           } catch {
             break;
           }
-          if (
-            parsed &&
-            typeof parsed === "object" &&
-            parseDelegation(content.slice(start, index + 1))
-          ) {
+          const block = content.slice(start, index + 1);
+          if (parsed && typeof parsed === "object" && (parseDelegation(block) || parseReview(block))) {
             const before = content.slice(0, start).trimEnd();
             const after = content.slice(index + 1).trimStart();
             const joined = [before, after].filter(Boolean).join("\n").trim();

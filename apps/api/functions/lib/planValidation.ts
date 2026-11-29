@@ -6,6 +6,7 @@
  * packages/worker/src/orchestrator/planValidator.ts with its own plan types.
  */
 import { normalizeAllowedPaths } from "./ownershipPaths";
+import { ROLES } from "./roles";
 import {
   contractGateErrors,
   defaultGatesForKind,
@@ -138,7 +139,7 @@ export function validatePlan(
     return locked.notes.length > 0 ? { ...result, notes: locked.notes } : result;
   }
   if (isReadOnlyTaskKind(options.taskKind)) {
-    const locked = lockReadOnly(raw);
+    const locked = lockReadOnly(raw, options.taskKind === "conversation");
     const result = validatePlanInner(locked.raw, maxSubtasks, true);
     return locked.notes.length > 0 ? { ...result, notes: locked.notes } : result;
   }
@@ -146,14 +147,17 @@ export function validatePlan(
 }
 
 /**
- * Read-only lock (research/question tasks): code_change and shell nodes
- * become research nodes (no allowedPaths, research gates); review and QA
- * nodes, which only check a diff or a running change, are dropped and their
- * dependents inherit their dependencies. Applied to the raw planner output
- * so every later validation step sees a read-only plan. Malformed input is
- * passed through for the normal validator to reject.
+ * Read-only lock (research/question/conversation tasks): code_change and
+ * shell nodes become research nodes (no allowedPaths, research gates); review
+ * and QA nodes, which only check a diff or a running change, are dropped and
+ * their dependents inherit their dependencies. A conversation task has no
+ * file/URL to cite — its only source is the user's own message — so source
+ * gates are removed and converted nodes become analysis, not research.
+ * Applied to the raw planner output so every later validation step sees a
+ * read-only plan. Malformed input is passed through for the normal validator
+ * to reject.
  */
-function lockReadOnly(raw: unknown): { raw: unknown; notes: string[] } {
+function lockReadOnly(raw: unknown, conversation = false): { raw: unknown; notes: string[] } {
   const notes: string[] = [];
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { raw, notes };
   const candidate = raw as Record<string, unknown>;
@@ -209,13 +213,20 @@ function lockReadOnly(raw: unknown): { raw: unknown; notes: string[] } {
     const kind = kindOf(entry);
     if (WRITE_KINDS.has(kind)) {
       const description = typeof entry.description === "string" ? entry.description.trim() : "";
-      next.kind = "research";
-      if (kind === "shell") next.capability = "research";
-      next.description = description ? `${READ_ONLY_PREFIX}\n${description}` : READ_ONLY_PREFIX;
-      next.acceptance = defaultGatesForKind("research");
+      next.kind = conversation ? "analysis" : "research";
+      if (kind === "shell") next.capability = conversation ? ROLES.lead.registryCapabilities[0] : "research";
+      next.description = conversation ? description || READ_ONLY_PREFIX : description ? `${READ_ONLY_PREFIX}\n${description}` : READ_ONLY_PREFIX;
+      next.acceptance = conversation ? [] : defaultGatesForKind("research");
       delete next.allowedPaths;
       delete next.scope;
-      notes.push(`read-only task: converted ${kind} subtask ${key || "(unnamed)"} to research`);
+      notes.push(`read-only task: converted ${kind} subtask ${key || "(unnamed)"} to ${next.kind}`);
+    }
+    if (conversation && Array.isArray(next.acceptance)) {
+      const gates = next.acceptance.filter(
+        (gate: AcceptanceGate) => gate?.target !== "output:sources"
+      );
+      if (gates.length === 0) delete next.acceptance;
+      else next.acceptance = gates;
     }
     subtasks.push(next);
   }

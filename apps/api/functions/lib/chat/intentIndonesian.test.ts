@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyChatIntent, explicitTaskCommand, hasAskShape } from "./intent";
+import { classifyChatIntent, explicitTaskCommand, hasAskShape, isOptionPick, isOptionPickIntent } from "./intent";
 
 describe("Indonesian question shapes stay chat", () => {
   const asks = [
@@ -42,4 +42,27 @@ describe("Indonesian question shapes stay chat", () => {
       expect(classifyChatIntent(text).kind).toBe("chat");
     });
   }
+});
+
+describe("option picks are decided semantically, not by an English shape", () => {
+  const pick = {
+    intent: "ask" as const,
+    subtype: "recommendation" as const,
+    requiresWorkspace: false,
+    requiresExecution: false,
+    confidence: 0.9,
+    reasoning: "the user picked one of the offered alternatives",
+  };
+
+  it("the text fast path does not recognise an Indonesian pick", () => {
+    expect(isOptionPick("Saya pilih A: Pesan status terpusat")).toBe(false);
+  });
+
+  it("the classifier result recognises the pick without text matching", () => {
+    expect(isOptionPickIntent(pick)).toBe(true);
+    expect(isOptionPickIntent({ ...pick, intent: "task", subtype: "implementation" })).toBe(false);
+    expect(isOptionPickIntent(null)).toBe(false);
+    expect(isOptionPickIntent(pick, false)).toBe(false);
+    expect(isOptionPickIntent(pick, true)).toBe(true);
+  });
 });

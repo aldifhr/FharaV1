@@ -4,7 +4,7 @@ import { useSearchParams } from "@/lib/spaRouter";
 import { useFharaRuntime, useMutation, useQuery } from "@fhara/runtime/react";
 import { Ban, ChevronRight, Download, Layers, ScrollText, ShieldAlert, ShieldCheck, Trash2, Wrench } from "lucide-react";
 import { api } from "@fhara/runtime/api";
-import Sidebar from "@/components/Sidebar";
+import AppShell from "@/components/shell/AppShell";
 import { HEADER_ACTION, PageHeader } from "@/components/ui/page-header";
 import Segmented from "@/components/ui/segmented";
 import { StatusTag, type StatusTone } from "@/components/ui/status-tag";
@@ -271,10 +271,7 @@ function AuditPage() {
     });
 
   return (
-    <div className="flex h-screen overflow-hidden bg-transparent text-ink max-[979px]:h-auto max-[979px]:min-h-screen max-[979px]:flex-col">
-      <Sidebar projectId={projectId} />
-      <main className="min-w-0 flex-1 overflow-y-auto px-6 py-8 max-[979px]:px-4 max-[979px]:py-6">
-        <div className="mx-auto max-w-[1440px] min-[112.5rem]:max-w-[1640px]">
+    <AppShell projectId={projectId} maxWidth="max-w-[1440px] min-[112.5rem]:max-w-[1640px]">
           <PageHeader
             eyebrow={projectName ?? "All projects"}
             title="Audit log"
@@ -479,15 +476,13 @@ function AuditPage() {
               )}
             </>
           )}
-        </div>
-      </main>
       <ConfirmDialog
         request={confirmReq}
         pending={busy}
         onCancel={() => setConfirmReq(null)}
         onConfirm={() => confirmReq?.onOk()}
       />
-    </div>
+    </AppShell>
   );
 }
 

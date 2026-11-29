@@ -11,16 +11,28 @@ const routing: IntentRoutingContext = {
   ],
 };
 
-const answer = (owner: unknown) =>
+const answer = (owner: unknown, intent = "task") =>
   JSON.stringify({
-    intent: "task",
-    subtype: "implementation",
+    intent,
+    subtype: intent === "task" ? "implementation" : "other",
     requiresWorkspace: false,
-    requiresExecution: true,
+    requiresExecution: intent === "task",
     confidence: 0.9,
     reasoning: "request",
     owner,
   });
+
+describe("lifecycle intents reach their handler", () => {
+  it("every lifecycle intent parses", () => {
+    for (const intent of ["continue", "pause", "cancel", "status", "approve", "reject"] as const) {
+      expect(parseIntentResult(answer(null, intent), routing)?.intent).toBe(intent);
+    }
+  });
+
+  it("unparseable intents still fall back to null", () => {
+    expect(parseIntentResult(answer(null, "explode"), routing)).toBeNull();
+  });
+});
 
 describe("intent owner: the LLM routing decision is validated before it can dispatch", () => {
   it("accepts a live RoleKey with kind, files and confidence", () => {
@@ -62,8 +74,19 @@ describe("intent classifier prompt: carries one-project context", () => {
 
   it("includes the meaning rule, the enum and the message", () => {
     expect(prompt).toContain("Judge by meaning, not by word list");
+    expect(prompt).toContain("Picking one of the alternatives the team just offered");
     expect(prompt).toContain("cto|lead|frontend|backend|devops|qa|designer");
     expect(prompt).toContain("jangan ubah kode");
+  });
+
+  it("routes browser verification by capability, not by the chat model's guess", () => {
+    expect(prompt).toContain("capabilities include browser testing");
+    expect(
+      buildIntentClassifierPrompt("cek halaman", null, {
+        roles: routing.roles,
+        team: [{ id: "qa", name: "QA", role: "qa", capabilities: ["browser-testing"] }],
+      })
+    ).toContain("capabilities=browser-testing");
   });
 
   it("includes project history, summary and active task", () => {

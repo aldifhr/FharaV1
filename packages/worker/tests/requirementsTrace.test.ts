@@ -197,11 +197,54 @@ describe("coverage check", () => {
     expect(gates.requirements[3].reason).toContain("refresh is failed");
   });
 
-  it("a single-requirement request with only missing evidence is left to the existing gates", () => {
+  it("a single-requirement request with missing evidence blocks done", () => {
     const single = extractRequirementsFallback("Fix the checkout bug");
     const report = computeRequirementCoverage({ requirements: single, subtasks: done(authPlan(false)) });
     expect(report.missingEvidence).toEqual(["r1"]);
-    expect(coverageBlocksDone(report)).toBe(false);
+    expect(coverageBlocksDone(report)).toBe(true);
+  });
+
+  it("a file named in the requirement must be among the changed files", () => {
+    const named: Requirement[] = [{ id: "r1", text: "Add a new About page in about.tsx", source: "fallback" }];
+    const subtasks = [{ key: "about", title: "About page", kind: "code_change", status: "completed", requirementIds: ["r1"] }];
+    const wrong = computeRequirementCoverage({
+      requirements: named,
+      subtasks,
+      filesBySubtask: { about: ["src/App.tsx"] },
+    });
+    expect(wrong.missingEvidence).toEqual(["r1"]);
+    const right = computeRequirementCoverage({
+      requirements: named,
+      subtasks,
+      filesBySubtask: { about: ["src/about.tsx"] },
+    });
+    expect(right.covered).toEqual(["r1"]);
+  });
+
+  it("a quoted literal must appear in the new file content", () => {
+    const quoted: Requirement[] = [
+      { id: "r1", text: "add a section to README.md saying 'Run npm install and npm run dev.'", source: "fallback" },
+    ];
+    const subtasks = [{ key: "readme", title: "README", kind: "code_change", status: "completed", requirementIds: ["r1"] }];
+    const base = { requirements: quoted, subtasks, filesBySubtask: { readme: ["README.md"] } };
+    expect(computeRequirementCoverage({ ...base, contentsBySubtask: { readme: ["# Demo"] } }).missingEvidence).toEqual(["r1"]);
+    expect(
+      computeRequirementCoverage({ ...base, contentsBySubtask: { readme: ["Run npm install and npm run dev."] } }).covered
+    ).toEqual(["r1"]);
+  });
+
+  it("structural-only QA is not evidence without a passing gate or verification", () => {
+    const single: Requirement[] = [{ id: "r1", text: "Fix the checkout bug", source: "fallback" }];
+    const subtasks = [{ key: "fix", title: "Fix checkout", kind: "code_change", status: "completed", requirementIds: ["r1"] }];
+    const base = {
+      requirements: single,
+      subtasks,
+      filesBySubtask: { fix: ["src/checkout.ts"] },
+      qaVerdicts: { fix: "passed" },
+      qaStructuralOnly: { fix: true },
+    };
+    expect(computeRequirementCoverage(base).missingEvidence).toEqual(["r1"]);
+    expect(computeRequirementCoverage({ ...base, verificationPassed: true }).covered).toEqual(["r1"]);
   });
 
   it("a read-only report node cannot cover a change requirement", () => {

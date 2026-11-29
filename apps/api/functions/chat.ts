@@ -30,6 +30,7 @@ import {
   isGoReply,
   isPastedContent,
   isOptionPick as isOptionPickText,
+  isOptionPickIntent,
   isSelfReviewRequest,
   previousReplyOf,
   targetsOutsideRepo,
@@ -47,6 +48,7 @@ import { detectChatRunCommands } from "./lib/chat/runRequest";
 import {
   pickConversationalAgent,
   pickGreetingResponders,
+  verificationResponder,
   type ChatAgent,
 } from "./lib/chat/team";
 import {
@@ -289,7 +291,7 @@ async function resolveIntent(
   if (fastIsAsk) {
     const ask: IntentResult = {
       intent: "ask",
-      subtype: "explanation",
+      subtype: classified?.subtype ?? "explanation",
       requiresWorkspace: false,
       requiresExecution: false,
       confidence: 1,
@@ -1120,7 +1122,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
     // Option picks are conversation, not orders: a bare design question followed by a choice must NOT auto-create
     // execution tasks (the user was just asking). The pick is answered in chat; the user asks for work explicitly when
     // they want it built.
-    const isOptionPick = isOptionPickText(lastContent);
+    let isOptionPick = isOptionPickText(lastContent);
 
     const lastUserContent = lastContent;
 
@@ -1158,6 +1160,12 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
       history,
       contextSummary: data.contextSummary,
     });
+    // The classifier decides picks semantically, so an Indonesian / mixed
+    // choice is handled like the English fast-path shape above.
+    const optionsOffered = history.some(
+      (row) => row.authorType === "agent" && OPTIONS_BLOCK.test(row.content ?? "")
+    );
+    if (isOptionPickIntent(intent, optionsOffered)) isOptionPick = true;
     const routing = actionableRouting(intent.owner);
     // `taskIntent.kind === "task"` makes the CTO propose a short plan and
     // end with the Create task sentence the web button keys on.
@@ -1317,7 +1325,8 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
 
     // An explicit @mention is binding and beats the topic router: "@Lead" is
     // a request to Lead even when the topic itself would route to CTO.
-    const responders: ChatAgent[] = mentionedAgents.length > 0 ? mentionedAgents : routed ? [routed] : pickConversationalAgent(team);
+    const verifier = verificationResponder(team, routing);
+    const responders: ChatAgent[] = mentionedAgents.length > 0 ? mentionedAgents : verifier ? [verifier] : routed ? [routed] : pickConversationalAgent(team);
     // Sequential multi-agent replies: each selected agent answers with its persona.
     // The queue grows when the CTO @mentions teammates in its reply (handoff).
     const queue = [...responders];

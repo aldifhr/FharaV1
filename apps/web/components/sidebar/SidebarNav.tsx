@@ -1,30 +1,23 @@
 
 import { Link } from "@/lib/spaRouter";
 import { createPortal } from "react-dom";
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import { useQuery } from "@fhara/runtime/react";
 import { api } from "@fhara/runtime/api";
 import { readUiPref } from "@/lib/uiPrefs";
 
 export type NavIcon = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
 
-/** Thin line icons, one size everywhere in the sidebar. */
-const ICON_SIZE = 16;
-export const ICON_STROKE = 1.6;
+const ICON_SIZE = 17;
+export const ICON_STROKE = 1.7;
 
 const rowBase =
-  "flex h-8 w-full min-w-0 items-center gap-2.5 rounded-field px-2 text-[14px] outline-none transition focus-visible:ring-2 focus-visible:ring-ink/30";
+  "relative flex h-9 w-full min-w-0 items-center gap-2.5 rounded-field px-2.5 text-[13.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand/40";
 const rowIdle = "text-ink-2 hover:bg-hover hover:text-ink";
-const rowActive = "bg-hover font-medium text-ink";
+const rowActive = "bg-brand-soft font-medium text-brand";
 
-/** Small uppercase group label: WORK, BUILD, OBSERVE. */
-export function NavGroup({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <section aria-label={label}>
-      <p className="text-caption px-2 pb-1">{label}</p>
-      <div className="space-y-px">{children}</div>
-    </section>
-  );
+function ActiveBar() {
+  return <span aria-hidden="true" className="absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-brand" />;
 }
 
 /** One nav row in the expanded sidebar: line icon, label, optional right-aligned count. */
@@ -49,9 +42,12 @@ export function NavRow({
 }) {
   const inner = (
     <>
-      <Icon size={ICON_SIZE} strokeWidth={ICON_STROKE} className={active ? "text-ink" : "text-ink-3"} />
+      {active && <ActiveBar />}
+      <Icon size={ICON_SIZE} strokeWidth={ICON_STROKE} className={active ? "text-brand" : "text-ink-3"} />
       <span className="min-w-0 flex-1 truncate text-left">{label}</span>
-      {count !== undefined && count > 0 && <span className="text-[12px] tabular-nums text-ink-3">{count}</span>}
+      {count !== undefined && count > 0 && (
+        <span className="rounded-md bg-warn-soft px-1.5 py-px text-[11px] font-semibold tabular-nums text-warn">{count}</span>
+      )}
     </>
   );
   const className = `${rowBase} ${active ? rowActive : rowIdle}`;
@@ -66,7 +62,7 @@ export function NavRow({
   );
 }
 
-/** Collapsed sidebar: an icon button with a hover/focus tooltip in a portal (the rail scrolls). */
+/** Collapsed rail item: a filled active tile with a hover/focus tooltip in a portal. */
 export function RailItem({
   icon: Icon,
   label,
@@ -89,7 +85,7 @@ export function RailItem({
   const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
   const show = (el: HTMLElement) => {
     const r = el.getBoundingClientRect();
-    setTip({ x: r.right + 10, y: r.top + r.height / 2 });
+    setTip({ x: r.right + 12, y: r.top + r.height / 2 });
   };
   const common = {
     "aria-label": label,
@@ -97,14 +93,16 @@ export function RailItem({
     onMouseLeave: () => setTip(null),
     onFocus: (e: React.FocusEvent<HTMLElement>) => show(e.currentTarget),
     onBlur: () => setTip(null),
-      className: `relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl outline-none transition focus-visible:ring-2 focus-visible:ring-brand/40 ${
-      active ? "bg-brand-soft text-brand" : "text-ink-2 hover:bg-hover hover:text-ink"
+    className: `group relative flex h-11 w-11 shrink-0 items-center justify-center rounded-[13px] outline-none transition-all focus-visible:ring-2 focus-visible:ring-brand/50 ${
+      active
+        ? "bg-brand text-brand-ink shadow-[0_6px_14px_-6px_rgb(109_94_252_/_0.7)]"
+        : "text-ink-2 hover:bg-hover hover:text-ink"
     }`,
   };
   const inner = (
     <>
-      <Icon size={17} strokeWidth={ICON_STROKE} />
-      {dot && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-warn" />}
+      <Icon size={19} strokeWidth={ICON_STROKE} />
+      {dot && <span aria-hidden="true" className="absolute right-2.5 top-2.5 h-1.5 w-1.5 rounded-full bg-warn ring-2 ring-panel" />}
     </>
   );
   return (
@@ -123,9 +121,10 @@ export function RailItem({
         createPortal(
           <span
             role="tooltip"
-            className="pointer-events-none fixed z-[80] -translate-y-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs font-medium text-canvas shadow-lg"
+            className="pointer-events-none fixed z-[80] -translate-y-1/2 whitespace-nowrap rounded-lg border border-line bg-panel px-2.5 py-1.5 text-[12px] font-medium text-ink shadow-pop"
             style={{ left: tip.x, top: tip.y }}
           >
+            <span aria-hidden="true" className="absolute -left-1 top-1/2 h-2 w-2 -translate-y-1/2 rotate-45 border-b border-l border-line bg-panel" />
             {label}
           </span>,
           document.body,

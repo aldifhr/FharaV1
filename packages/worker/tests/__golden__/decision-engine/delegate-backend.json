@@ -80,7 +80,7 @@
   "messages": [
     "system: Planned 1 subtask",
     "system: Sent to Frontend: ui",
-    "decision_delegate_0: @Backend The API endpoint is missing",
+    "decision_delegate_0: The API endpoint is missing",
     "system: Sent to Backend: Delegated work",
     "-: Done.\n\nChecks: passed (subtasks; QA not requested)."
   ],

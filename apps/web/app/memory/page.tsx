@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "@/lib/spaRouter";
 import { useMutation, useQuery } from "@fhara/runtime/react";
 import { Brain, Pin, Plus, Search, User, Users } from "lucide-react";
 import { api } from "@fhara/runtime/api";
-import Sidebar from "@/components/Sidebar";
+import AppShell from "@/components/shell/AppShell";
 import ConfirmDialog, { type ConfirmRequest } from "@/components/ConfirmDialog";
 import MemorySuggestions from "@/components/memory/MemorySuggestions";
 import { HEADER_ACTION, PageHeader } from "@/components/ui/page-header";
@@ -166,10 +166,7 @@ function MemoryInner() {
   const hint = scope === "agent" && roleProjectId ? ROLE_PROJECT_HINT : SCOPE_HINT[scope];
 
   return (
-    <div className="flex h-screen overflow-hidden bg-transparent text-ink max-[979px]:h-auto max-[979px]:min-h-screen max-[979px]:flex-col">
-      <Sidebar projectId={scope === "project" && projectId ? projectId : roleProjectId || undefined} />
-      <main className="min-w-0 flex-1 overflow-y-auto px-6 py-8 max-[979px]:px-4 max-[979px]:py-6">
-        <div className="mx-auto max-w-[1280px]">
+    <AppShell projectId={scope === "project" && projectId ? projectId : roleProjectId || undefined}>
           <PageHeader
             eyebrow="Context that carries between runs"
             title="Memory"
@@ -415,9 +412,7 @@ function MemoryInner() {
               <p className="mt-2 text-[12px] text-ink-3">Showing {visible?.length ?? 0} of {memories?.length ?? 0} memories.</p>
             </>
           )}
-        </div>
-      </main>
-    </div>
+    </AppShell>
   );
 }
 

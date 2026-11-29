@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "concurrently -k -n api,web,worker -c blue,magenta,green \"pnpm run dev:api\" \"pnpm run dev:web\" \"pnpm run worker:supervised\"",
     "dev:web": "pnpm --filter @fhara/web run dev",
-    "dev:api": "pnpm --filter @fhara/runtime run build:functions && pnpm --filter @fhara/runtime run start",
+    "dev:api": "pnpm --filter @fhara/runtime run dev",
     "env:sync": "node -e \"process.stdout.write('[env] local backend needs no env sync\\n')\"",
     "env:example": "pnpm exec tsx packages/config/scripts/gen-env.ts",
     "build": "pnpm --filter @fhara/web run build",

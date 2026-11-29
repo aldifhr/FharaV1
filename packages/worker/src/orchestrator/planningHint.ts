@@ -40,7 +40,9 @@ const KIND_OF_SUBTYPE: Record<string, Classification["kind"]> = {
   testing: "code_change",
   research: "research",
   explanation: "research",
-  recommendation: "research",
+  // The chat classifier uses `recommendation` for an ASK answered in prose
+  // (including an option pick): it is a conversation, not a research task.
+  recommendation: "conversation",
   audit: "audit",
 };
 
@@ -63,7 +65,9 @@ export function applyRoutingHint(base: Classification, command: string, hint: Ro
   if (!hint) return base;
   const hardRule =
     base.kind === "command" || base.kind === "conversation" || base.kind === "multi" || base.investigation === true || isExplicitNoCode(command);
-  const kind = hintedKind(hint);
+  // Chat also sends its structured routing kind as `domain`. When it says
+  // conversation, the reply is a conversation even across a task boundary.
+  const kind = hintedKind(hint) ?? (hint.domain === "conversation" ? "conversation" : null);
   const roleCapability = capabilityOfRole(hint.role);
   const capabilities = (lead: string[]) => Array.from(new Set([...lead, ...base.suggestedCapabilities]));
   if (hardRule || !kind || kind === base.kind || base.kind === "code_change") {
@@ -73,8 +77,8 @@ export function applyRoutingHint(base: Classification, command: string, hint: Ro
   const lead = kind === "audit" ? [CAPABILITY.CODE_REVIEW] : kind === "research" ? [CAPABILITY.RESEARCH] : [];
   return {
     kind,
-    strategy: "single",
-    reasons: [...base.reasons, `routing hint: ${hint.kind} from chat (${hint.source})`],
+    strategy: kind === "conversation" ? "direct" : "single",
+    reasons: [...base.reasons, `routing hint: ${kind} from chat (${hint.source})`],
     suggestedCapabilities: capabilities([...(roleCapability ? [roleCapability] : []), ...lead]),
     // Complexity and concerns describe a change; a read-only kind carries none.
     ...(kind === "code_change" && base.complexity ? { complexity: base.complexity } : {}),

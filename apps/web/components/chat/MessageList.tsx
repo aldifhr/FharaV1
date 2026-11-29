@@ -34,33 +34,31 @@ import type { MessageHistory } from "@/lib/useMessageHistory";
 
 const hasHandoff = (m: any) => Array.isArray(m?.handoff) && m.handoff.length > 0;
 
-/** @Role + its instruction, shown as the request given. Never parsed from `content`. */
+/** @Role + its instruction, shown as a delegation block, never as part of the answer. */
 function HandoffLine({ handoff }: { handoff: Array<{ role: string; instruction: string }> }) {
   if (!Array.isArray(handoff) || handoff.length === 0) return null;
   return (
-    <div className="mb-1.5 flex flex-col gap-1">
-      {handoff.map((entry, index) => {
-        const key = roleKeyForMention(entry.role);
-        return (
-          <p key={`${entry.role}-${index}`} className="text-[13px] leading-relaxed text-ink-2">
-            <span className={`rounded px-1 text-[12px] font-medium ${key ? ROLE_COLORS[key] : NEUTRAL_MENTION_COLOR}`}>
-              @{roleLabel(entry.role)}
-            </span>{" "}
-            {entry.instruction}
-          </p>
-        );
-      })}
+    <div className="mb-2 rounded-lg border border-line bg-inset px-3 py-2">
+      <p className="mb-1.5 text-[12px] font-medium text-ink-3">Delegated to:</p>
+      <ul className="space-y-1">
+        {handoff.map((entry, index) => {
+          const key = roleKeyForMention(entry.role);
+          return (
+            <li key={`${entry.role}-${index}`} className="flex min-w-0 items-start gap-2 text-[13px] leading-relaxed text-ink-2">
+              <span className={`shrink-0 rounded px-1 text-[12px] font-medium ${key ? ROLE_COLORS[key] : NEUTRAL_MENTION_COLOR}`}>
+                @{roleLabel(entry.role)}
+              </span>
+              <span className="min-w-0 break-words">{entry.instruction}</span>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
 
 /** References the reply cites that no repo check in it showed: one quiet line, never hidden. */
 const UNVERIFIED_SHOWN = 6;
-function ReplyModelLine({ message }: { message: any }) {
-  const model = String(message?.model ?? "").trim();
-  if (!model) return null;
-  return <div className="mt-1 text-[11px] text-ink-3">Model: {model}</div>;
-}
 
 function unverifiedRefsLabel(refs: string[]): string {
   const shown = refs.slice(0, UNVERIFIED_SHOWN).join(", ");
@@ -582,11 +580,6 @@ export default function MessageList(props: Props) {
                     <ReasoningLine text={m.reasoning} running={false} seconds={m.reasoningDurationMs} />
                   </div>
                 </div>
-              )}
-              {!showReasoning && hasText && m.authorType === "agent" && !isLive(m) && !m.card && !m.taskId && (
-                <>
-                  <ReplyModelLine message={m} />
-                </>
               )}
               <div className="mt-1 w-fit min-w-0 max-w-[min(100%,48rem)] rounded-2xl rounded-tl-md border border-line bg-panel px-4 py-2.5 text-ink">
                 {hasText ? (

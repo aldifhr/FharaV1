@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@fhara/runtime/react";
 import { api } from "@fhara/runtime/api";
 import { Link } from "@/lib/spaRouter";
 import { Activity, AlertCircle, AlertTriangle, ArrowUpRight, FolderKanban, Plus } from "lucide-react";
-import Sidebar from "@/components/Sidebar";
+import AppShell from "@/components/shell/AppShell";
 import InitialAvatar from "@/components/InitialAvatar";
 import { roleLabel } from "@/lib/agentRoles";
 import { useNewProject } from "@/components/NewProject";
@@ -125,10 +125,7 @@ export default function Home() {
   const totalAgents = data?.agents.length ?? 0;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-transparent text-ink max-[979px]:h-auto max-[979px]:min-h-screen max-[979px]:flex-col">
-      <Sidebar />
-      <main className="min-w-0 flex-1 overflow-y-auto px-6 py-8 max-[979px]:px-4 max-[979px]:py-6">
-        <div className="mx-auto max-w-[1440px] min-[112.5rem]:max-w-[1640px]">
+    <AppShell maxWidth="max-w-[1440px] min-[112.5rem]:max-w-[1640px]">
           <header className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-baseline gap-3">
               <h1 className="text-[24px] font-semibold tracking-tight text-ink">Overview</h1>
@@ -496,8 +493,6 @@ export default function Home() {
               </div>
             </>
           )}
-        </div>
-      </main>
-    </div>
+    </AppShell>
   );
 }

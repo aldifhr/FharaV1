@@ -252,6 +252,14 @@ export async function handleNodeOutcome(
         // observation (decisionEngine.judgeObjective owns when it is
         // judgeable: empty code change → unmet; skipped node, stage-loop
         // fix or review/QA in flight → deferred as met; else evaluated).
+        const qaStructuralOnly: Record<string, boolean> = {};
+        for (const [key, checks] of Object.entries(state.qaChecks ?? {})) {
+          qaStructuralOnly[key] =
+            checks.length > 0 &&
+            checks.every(
+              (check) => check.label === "structural check" || check.label === "application reachable"
+            );
+        }
         const judgment = judgeObjective({
           context: decisionContext,
           nodeKey: node.id,
@@ -262,6 +270,7 @@ export async function handleNodeOutcome(
           appliedFilesBySubtask: state.appliedFilesBySubtask,
           qaVerdicts: state.qaVerdicts,
           verification: state.verification,
+          qaStructuralOnly,
         });
         if (judgment.unmet) {
           const logged = deps.api.logEvent({

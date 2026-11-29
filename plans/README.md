@@ -21,6 +21,10 @@ execution order and a definition of done.
 | 007 | [CTO as the single planning authority](007-cto-as-orchestrator.md) | P0 | L | 001, 003, 006 | IN PROGRESS 2026-11-28 (C1–C5, C7–C12, C14–C18 done incl. CTO-first chat routing; remaining: C13 runtime probe, C16 plan 003, test-debt cleanup) |
 | 008 | [Reuse an approved apply snapshot](008-approval-snapshot-reuse.md) | P0 | M | — | DONE 2026-11-28 (no repeated approval card for the same file set) |
 | 009 | [Host and origin guard for the local runtime API](009-local-runtime-api-host-guard.md) | P0 | M | — | IN PROGRESS 2026-11-28 (Host + write-origin guard wired in `packages/runtime/src/http/hostGuard.ts` and `server.ts`, with tests; `/local/storage` token and the optional UI secret still open) |
+| 013 | [Conversation pick must not become a research task](013-conversation-pick-not-a-research-task.md) | P1 | M | 007 | DONE 2026-11-28 (semantic pick, conversation hint, no source gate; narrow tests + both typechecks pass) |
+| 014 | [Orchestrator test warnings and subtask output contract](014-orchestest-verdict-and-output-contract.md) | P2 | S | — | DONE 2026-11-28 (degraded plan warns; expected output from subtask kind; web + worker tests and typechecks pass) |
+| 015 | [Chat role, mention and intent correctness](015-chat-role-mention-intent.md) | P1 | L | 007, 013 | DONE 2026-11-28 (pick needs options evidence, ask subtype preserved, read-only mention redirected, handoff from steps, lifecycle intents parsed; narrow tests + typechecks pass; full API suite still has pre-existing failures) |
+| 016 | [Completion honesty — gaps, structural QA and misleading pass](016-completion-honesty.md) | P1 | L | 007, 014 | DONE 2026-11-28 (named file/literal evidence, every gap blocks done, skipped code_change unmet, structural QA not sole evidence, verdict warning/gaps; typechecks + targeted tests pass; pre-existing suite failures remain) |
 
 Allowed states: `TODO`, `IN PROGRESS`, `DONE`, `BLOCKED: <reason>`,
 `REJECTED: <reason>`.

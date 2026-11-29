@@ -4,7 +4,7 @@ import { Link } from "@/lib/spaRouter";
 import { useQuery } from "@fhara/runtime/react";
 import { AlertTriangle, ArrowUpRight, GitMerge, GitPullRequest, Layers, Search } from "lucide-react";
 import { api } from "@fhara/runtime/api";
-import Sidebar from "@/components/Sidebar";
+import AppShell from "@/components/shell/AppShell";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusTag, type StatusTone } from "@/components/ui/status-tag";
 import Segmented from "@/components/ui/segmented";
@@ -142,10 +142,7 @@ function PullRequestsPage() {
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-transparent text-ink max-[979px]:h-auto max-[979px]:min-h-screen max-[979px]:flex-col">
-      <Sidebar />
-      <main className="min-w-0 flex-1 overflow-y-auto px-6 py-8 max-[979px]:px-4 max-[979px]:py-6">
-        <div className="mx-auto max-w-[1280px]">
+    <AppShell>
           <PageHeader
             eyebrow={prs === undefined ? "All projects" : `${stats.total} pull requests`}
             title="Pull Requests"
@@ -349,9 +346,7 @@ function PullRequestsPage() {
               <p className="mt-2 text-[12px] text-ink-3">Showing {visible.length} of {stats.total} pull requests.</p>
             </>
           )}
-        </div>
-      </main>
-    </div>
+    </AppShell>
   );
 }
 

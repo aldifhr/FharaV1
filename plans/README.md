@@ -5,7 +5,7 @@ This directory holds design plans and their state. `README.md` is the index.
 Plans are for changes that touch a non-negotiable rule, a schema migration, the
 orchestrator/planner contract, or more than one surface. Small fixes (copy,
 dead code, a single-file bug) do not need a plan — fix them and report the
-evidence. `ROADMAP.md` stays the backlog; a plan is a backlog item with an
+evidence. This directory is the backlog; a plan is a backlog item with an
 execution order and a definition of done.
 
 ## Order and state
@@ -20,6 +20,7 @@ execution order and a definition of done.
 | 006 | [Runtime-aware capability discovery and Blocked outcome](006-runtime-capability-discovery.md) | P1 | L | 001, 002, 004 | IN PROGRESS 2026-11-27 (discovery module + terminal `blocked` + task badge done; per-agent live probe not wired) |
 | 007 | [CTO as the single planning authority](007-cto-as-orchestrator.md) | P0 | L | 001, 003, 006 | IN PROGRESS 2026-11-28 (C1–C5, C7–C12, C14–C18 done incl. CTO-first chat routing; remaining: C13 runtime probe, C16 plan 003, test-debt cleanup) |
 | 008 | [Reuse an approved apply snapshot](008-approval-snapshot-reuse.md) | P0 | M | — | DONE 2026-11-28 (no repeated approval card for the same file set) |
+| 009 | [Host and origin guard for the local runtime API](009-local-runtime-api-host-guard.md) | P0 | M | — | IN PROGRESS 2026-11-28 (Host + write-origin guard wired in `packages/runtime/src/http/hostGuard.ts` and `server.ts`, with tests; `/local/storage` token and the optional UI secret still open) |
 
 Allowed states: `TODO`, `IN PROGRESS`, `DONE`, `BLOCKED: <reason>`,
 `REJECTED: <reason>`.

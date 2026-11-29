@@ -12,7 +12,6 @@ const routeFiles = [
   "about",
   "llm-providers",
   "magic-prompt",
-  "mcp-servers",
   "open-in",
   "project-files",
   "random-name",

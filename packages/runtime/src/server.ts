@@ -11,6 +11,7 @@ import { openLocalDatabase } from "./db";
 import { isPublicEndpoint, registerModules } from "./runtime/registry";
 import { LocalExecutor } from "./runtime/executor";
 import { handleWebApiRoute, loadWebApiRoutes } from "./http/webApi";
+import { checkRequest } from "./http/hostGuard";
 
 const PORT = Number(process.env.LOCAL_BACKEND_PORT ?? 8787);
 const HOST = process.env.LOCAL_BACKEND_HOST ?? "127.0.0.1";
@@ -59,6 +60,14 @@ async function main(): Promise<void> {
 
   const server = http.createServer(async (request, response) => {
     try {
+      // Nothing below this line may run for a request that did not come from
+      // this machine: the routes here reach the user's data, and
+      // `approvals.approve` is one of them (plan 009).
+      const verdict = checkRequest(request.method ?? "GET", request.headers);
+      if (!verdict.ok) {
+        send(response, verdict.status, { error: verdict.reason });
+        return;
+      }
       const url = new URL(request.url ?? "/", `http://${HOST}:${PORT}`);
       if (await handleWebApiRoute(request, response, url)) return;
       if (request.method === "OPTIONS") {

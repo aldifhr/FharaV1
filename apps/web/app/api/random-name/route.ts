@@ -1,4 +1,5 @@
-import { NextResponse } from "@/lib/serverCompat";
+import { NextRequest, NextResponse } from "@/lib/serverCompat";
+import { rejectUnsafeRequest } from "@/lib/apiGuard";
 
 /**
  * Plan 067: a random display name for agents, fetched from a public
@@ -8,7 +9,9 @@ import { NextResponse } from "@/lib/serverCompat";
  * unreachable the fallback is a synthetic id-style name ("Agent-x7k2"),
  * reported honestly via `source`.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const rejected = rejectUnsafeRequest(request);
+  if (rejected) return rejected;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6_000);
   try {

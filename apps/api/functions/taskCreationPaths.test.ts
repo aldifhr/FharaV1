@@ -20,6 +20,7 @@ let reply: (call: Call) => string = () => "ok";
 const queued = vi.hoisted(() => ({ count: 0 }));
 
 vi.mock("./lib/chat/llm", () => ({
+  cheapestChatConfig: async () => ({ baseUrl: "http://llm.test", apiKey: "k", model: "m", provider: "openai-compatible" }),
   resolveConfigFromProviders: async () => ({ baseUrl: "http://llm.test", apiKey: "k", model: "m", provider: "openai-compatible" }),
   completeWithAgent: async (
     system: string,
@@ -34,11 +35,20 @@ vi.mock("./lib/chat/llm", () => ({
     return { content, reasoning: "", reasoningDurationMs: 0 };
   },
 }));
-const llmIntent = vi.hoisted(() => ({ intent: "ask", subtype: "research" }));
+const llmIntent = vi.hoisted(() => ({
+  intent: "ask",
+  subtype: "research",
+  /**
+   * The classifier's structured owner (plan 021): the model names WHO, and no
+   * role means nobody was sent the request.
+   */
+  owner: null as { role: string; kind: string; files: string[]; confidence: number } | null,
+}));
 vi.mock("./lib/chat/classify", () => ({
   classifyIntent: async () => ({
     intent: llmIntent.intent,
     subtype: llmIntent.subtype,
+    ...(llmIntent.owner ? { owner: llmIntent.owner } : {}),
     requiresWorkspace: false,
     requiresExecution: false,
     confidence: 1,
@@ -146,6 +156,7 @@ async function offer(s: Setup) {
 beforeEach(() => {
   llmIntent.intent = "ask";
   llmIntent.subtype = "research";
+  llmIntent.owner = null;
   calls.length = 0;
   queued.count = 0;
   reply = () => "ok";
@@ -157,6 +168,9 @@ afterEach(() => {
 
 describe("every task creation path: CTO + owner + QA, hint stored", () => {
   test("Create task button (web ChatPanel): the offer's assignee and hint come from the offer message", async () => {
+    llmIntent.intent = "task";
+    llmIntent.subtype = "implementation";
+    llmIntent.owner = { role: "frontend", kind: "implementation", files: [], confidence: 0.9 };
     const s = await setup();
     const message = await offer(s);
     // What ChatPanel sends when the reply @mentions nobody: no assignees, the offer message id.
@@ -175,6 +189,9 @@ describe("every task creation path: CTO + owner + QA, hint stored", () => {
   });
 
   test("'gas' after the offer", async () => {
+    llmIntent.intent = "task";
+    llmIntent.subtype = "implementation";
+    llmIntent.owner = { role: "frontend", kind: "implementation", files: [], confidence: 0.9 };
     const s = await setup();
     await offer(s);
     await ask(s, "gas");
@@ -184,6 +201,9 @@ describe("every task creation path: CTO + owner + QA, hint stored", () => {
   });
 
   test("'/task …' in the project chat: routed like chat, no Backend fallback", async () => {
+    llmIntent.intent = "task";
+    llmIntent.subtype = "implementation";
+    llmIntent.owner = { role: "frontend", kind: "implementation", files: [], confidence: 0.9 };
     const s = await setup();
     await ask(s, "/task buatkan halaman landing.html dengan tombol biru");
     const task = await onlyTask(s);
@@ -193,6 +213,9 @@ describe("every task creation path: CTO + owner + QA, hint stored", () => {
   });
 
   test("'kerjakan …' in the project chat", async () => {
+    llmIntent.intent = "task";
+    llmIntent.subtype = "implementation";
+    llmIntent.owner = { role: "frontend", kind: "implementation", files: [], confidence: 0.9 };
     const s = await setup();
     await ask(s, "kerjakan halaman landing.html dengan tombol biru");
     const task = await onlyTask(s);
@@ -208,6 +231,9 @@ describe("every task creation path: CTO + owner + QA, hint stored", () => {
   });
 
   test("'kerjakan itu' after the offer keeps the offer's assignee and hint", async () => {
+    llmIntent.intent = "task";
+    llmIntent.subtype = "implementation";
+    llmIntent.owner = { role: "frontend", kind: "implementation", files: [], confidence: 0.9 };
     const s = await setup();
     await offer(s);
     await ask(s, "kerjakan itu");
@@ -217,9 +243,13 @@ describe("every task creation path: CTO + owner + QA, hint stored", () => {
   });
 
   test("web /task (personal chat attached to the project): routed on the server", async () => {
+    llmIntent.intent = "task";
+    llmIntent.subtype = "implementation";
+    llmIntent.owner = { role: "frontend", kind: "implementation", files: [], confidence: 0.9 };
     const s = await setup();
-    // What PersonalChatPanel.runSlash sends: the text after "/task" and the conversation.
-    await s.t.mutation(api.tasks.createFromCommand, {
+    // What the web's slash sends: the text after "/task" and the conversation.
+    // No chat turn classified it, so the server does (createFromCommandRouted).
+    await s.t.action(api.tasks.createFromCommandRouted, {
       projectId: s.projectId,
       command: "buatkan halaman landing.html dengan tombol biru",
       conversationId: s.personalId,
@@ -230,8 +260,11 @@ describe("every task creation path: CTO + owner + QA, hint stored", () => {
   });
 
   test("TaskBoard (no conversation): routed on the server", async () => {
+    llmIntent.intent = "task";
+    llmIntent.subtype = "implementation";
+    llmIntent.owner = { role: "frontend", kind: "implementation", files: [], confidence: 0.9 };
     const s = await setup();
-    await s.t.mutation(api.tasks.createFromCommand, { projectId: s.projectId, command: "buatkan halaman landing.html dengan tombol biru" });
+    await s.t.action(api.tasks.createFromCommandRouted, { projectId: s.projectId, command: "buatkan halaman landing.html dengan tombol biru" });
     const task = await onlyTask(s);
     expect(task.conversationId).toBeUndefined();
     expect(task.routingHint).toMatchObject({ source: "command", role: "frontend" });

@@ -12,12 +12,12 @@ const ICON_SIZE = 17;
 export const ICON_STROKE = 1.7;
 
 const rowBase =
-  "relative flex h-9 w-full min-w-0 items-center gap-2.5 rounded-field px-2.5 text-[13.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand/40";
+  "relative flex h-8 w-full min-w-0 items-center gap-2.5 rounded-field px-2.5 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand/40";
 const rowIdle = "text-ink-2 hover:bg-hover hover:text-ink";
 const rowActive = "bg-brand-soft font-medium text-brand";
 
 function ActiveBar() {
-  return <span aria-hidden="true" className="absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-brand" />;
+  return <span aria-hidden="true" className="absolute inset-y-1.5 left-0 w-[2px] rounded-full bg-brand" />;
 }
 
 /** One nav row in the expanded sidebar: line icon, label, optional right-aligned count. */
@@ -46,7 +46,9 @@ export function NavRow({
       <Icon size={ICON_SIZE} strokeWidth={ICON_STROKE} className={active ? "text-brand" : "text-ink-3"} />
       <span className="min-w-0 flex-1 truncate text-left">{label}</span>
       {count !== undefined && count > 0 && (
-        <span className="rounded-md bg-warn-soft px-1.5 py-px text-[11px] font-semibold tabular-nums text-warn">{count}</span>
+        <span className="rounded-[5px] border border-warn/30 px-1.5 py-px font-mono text-[10.5px] font-semibold tabular-nums text-warn">
+          {count}
+        </span>
       )}
     </>
   );
@@ -93,10 +95,8 @@ export function RailItem({
     onMouseLeave: () => setTip(null),
     onFocus: (e: React.FocusEvent<HTMLElement>) => show(e.currentTarget),
     onBlur: () => setTip(null),
-    className: `group relative flex h-11 w-11 shrink-0 items-center justify-center rounded-[13px] outline-none transition-all focus-visible:ring-2 focus-visible:ring-brand/50 ${
-      active
-        ? "bg-brand text-brand-ink shadow-[0_6px_14px_-6px_rgb(109_94_252_/_0.7)]"
-        : "text-ink-2 hover:bg-hover hover:text-ink"
+    className: `group relative flex h-10 w-10 shrink-0 items-center justify-center rounded-field outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 ${
+      active ? "bg-brand text-brand-ink" : "text-ink-2 hover:bg-hover hover:text-ink"
     }`,
   };
   const inner = (
@@ -121,10 +121,9 @@ export function RailItem({
         createPortal(
           <span
             role="tooltip"
-            className="pointer-events-none fixed z-[80] -translate-y-1/2 whitespace-nowrap rounded-lg border border-line bg-panel px-2.5 py-1.5 text-[12px] font-medium text-ink shadow-pop"
+            className="pointer-events-none fixed z-[80] -translate-y-1/2 whitespace-nowrap rounded-field border border-line bg-panel px-2 py-1 text-[11.5px] font-medium text-ink shadow-pop"
             style={{ left: tip.x, top: tip.y }}
           >
-            <span aria-hidden="true" className="absolute -left-1 top-1/2 h-2 w-2 -translate-y-1/2 rotate-45 border-b border-l border-line bg-panel" />
             {label}
           </span>,
           document.body,

@@ -41,8 +41,6 @@ export interface StallObservation {
   detail?: Record<string, unknown>;
 }
 
-export type StallSink = (observation: StallObservation) => void | Promise<void>;
-
 /** Event type for one observation (`stall.agent_stalled`, ...). */
 export function stallEventType(kind: StallKind): string {
   return `stall.${kind}`;

@@ -3,15 +3,15 @@
  * routes, deterministically (no LLM chooser):
  *
  * 1. The agent who answered the previous turn keeps the conversation.
- * 2. A validated classifier role picks the owner; an explicit named file picks
- *    the role that owns that file path.
+ * 2. A validated classifier role picks the owner. Whoever is picked is a live
+ *    role of the team; no keyword, domain word or file extension scores a role
+ *    here (plan 021: the LLM names WHO, the enum check validates it).
  * 3. A question with no owner goes to the CTO, the conversational owner. On a
  *    team without a CTO, any other teammate handles it.
  *
  * Pure; unit-tested in owner.test.ts.
  */
 import { previousResponder, type DispatchDomain } from "./dispatch";
-import { codeRoleForRequest } from "./intent";
 import { isCtoRole, resolveRoleKey } from "../roles";
 import type { RoutingClassification } from "./routingClassification";
 
@@ -26,7 +26,7 @@ export type ChatOwner<T extends Member> =
       /** The validated classifier kind, when one owns the message. */
       domain: DispatchDomain;
       topic?: string;
-      via: "route" | "previous" | "files" | "fallback" | "llm";
+      via: "route" | "previous" | "fallback" | "llm";
     };
 
 /** The deterministic fallback owner on a team without a CTO: any teammate. */
@@ -70,9 +70,6 @@ export function resolveChatOwner<T extends Member>(input: {
       };
     }
   }
-  const byFiles = codeRoleForRequest(input.text);
-  const fileOwner = byFiles ? team.find((a) => resolveRoleKey(a.role) === byFiles) : undefined;
-  if (fileOwner) return { kind: "agent", agent: fileOwner, domain: null, via: "files" };
   // A question with no owner goes to the CTO, which answers or hands off.
   const cto = team.find((a) => isCtoRole(a.role));
   if (cto) return { kind: "agent", agent: cto, domain: null, via: "route" };

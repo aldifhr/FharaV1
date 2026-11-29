@@ -15,6 +15,7 @@ import { CLIENT_ID_MAX, normalizeClientId } from "./messages";
 const llm = { calls: 0 };
 
 vi.mock("./lib/chat/llm", () => ({
+  cheapestChatConfig: async () => ({ baseUrl: "http://llm.test", apiKey: "k", model: "m", provider: "openai-compatible" }),
   resolveConfigFromProviders: async () => ({ baseUrl: "http://llm.test", apiKey: "k", model: "m", provider: "openai-compatible" }),
   completeWithAgent: async () => {
     llm.calls += 1;

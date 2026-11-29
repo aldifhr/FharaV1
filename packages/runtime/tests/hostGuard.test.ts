@@ -85,11 +85,29 @@ describe("checkRequest", () => {
     });
   });
 
+  it("allows the SPA writing from localhost to 127.0.0.1, which the browser calls cross-site", () => {
+    const verdict = checkRequest(
+      "POST",
+      { host: "127.0.0.1:8787", origin: "http://localhost:3000", "sec-fetch-site": "cross-site" },
+      {}
+    );
+    expect(verdict).toEqual({ ok: true });
+  });
+
+  it("refuses a cross-site page whatever it claims about its site", () => {
+    const verdict = checkRequest(
+      "POST",
+      { host: "127.0.0.1:8787", origin: "https://evil.example", "sec-fetch-site": "cross-site" },
+      {}
+    );
+    expect(verdict.ok).toBe(false);
+  });
+
   it("allows a non-browser client that sends no Origin", () => {
     expect(checkRequest("POST", { host: "127.0.0.1:8787" }, {})).toEqual({ ok: true });
   });
 
-  it("refuses a write a browser marked cross-site", () => {
+  it("refuses a write a browser marked cross-site with no Origin", () => {
     const verdict = checkRequest(
       "POST",
       { host: "127.0.0.1:8787", "sec-fetch-site": "cross-site" },

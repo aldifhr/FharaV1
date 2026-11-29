@@ -1,87 +1,92 @@
 import { describe, expect, it } from "vitest";
 import { classifyCommand } from "@/orchestrator/classifier";
 
+/**
+ * Plan 019: the deterministic text layer decides the task KIND and its
+ * concerns, and it names no role. Which capability — and so which agent —
+ * does the work is an LLM decision over the agent registry
+ * (`orchestrator/semanticClassifier`), never a keyword table. These tests
+ * pin that boundary: a change request carries no capability, and a read-only
+ * task carries only the protocol capabilities.
+ */
 describe("classifier", () => {
   it("treats greetings as direct conversation", () => {
     const result = classifyCommand("hello");
     expect(result.kind).toBe("conversation");
     expect(result.strategy).toBe("direct");
+    expect(result.suggestedCapabilities).toEqual(["documentation-support"]);
   });
 
   it("detects read-only audits", () => {
     const result = classifyCommand("audit the authentication flow for security issues");
     expect(result.kind).toBe("audit");
     expect(result.strategy).toBe("single");
+    expect(result.suggestedCapabilities).toEqual(["code-review"]);
   });
 
   it("detects questions without change verbs", () => {
     const result = classifyCommand("how does the approval flow work?");
     expect(result.kind).toBe("research");
+    expect(result.suggestedCapabilities).toEqual(["research", "code-review"]);
   });
 
-  it("detects multi-domain change requests", () => {
+  it("classifies a multi-domain request as a change without naming the owners", () => {
     const result = classifyCommand(
       "add a billing page in the frontend and create a new API endpoint on the backend"
     );
-    expect(result.kind).toBe("multi");
-    expect(result.strategy).toBe("dag");
-    expect(result.suggestedCapabilities).toContain("frontend-development");
-    expect(result.suggestedCapabilities).toContain("backend-development");
+    expect(result.kind).toBe("code_change");
+    expect(result.strategy).toBe("single");
+    // The split into several subtasks and their owners is the model's call;
+    // a keyword table must never decide it.
+    expect(result.suggestedCapabilities).toEqual([]);
+    expect(result.uncertain).toBeUndefined();
   });
 
   it("defaults change requests to focused implementation", () => {
     const result = classifyCommand("fix the button label in app/page.tsx");
     expect(result.kind).toBe("code_change");
     expect(result.strategy).toBe("single");
+    expect(result.suggestedCapabilities).toEqual([]);
   });
 
-  it("routes plain text/data file changes to backend, not frontend", () => {
-    // Greetings of the plan-tone-check kind: a .txt file is not frontend
-    // work and must not land on the Designer.
+  it("names no role for a change request in any domain", () => {
+    const requests = [
+      "Create plan-tone-check.txt containing exactly one line: Plan tone check",
+      "Write sprint notes to notes.md",
+      "Create seed-data.json with two records",
+      "Create structure-check-9d31.html with a heading",
+      "Add a timer to app.js",
+      "redesign the pricing layout",
+      "Update the GitHub Actions workflow to cache dependencies",
+      "Fix the Dockerfile build stage",
+      "Create api/notes.md documenting the new endpoint",
+      "Create frontend/notes.md describing the new component",
+      "rename getUser to fetchUser in src/api/users.ts",
+    ];
+    for (const request of requests) {
+      const result = classifyCommand(request);
+      expect({ request, kind: result.kind }).toEqual({ request, kind: "code_change" });
+      expect({ request, capabilities: result.suggestedCapabilities }).toEqual({
+        request,
+        capabilities: [],
+      });
+    }
+  });
+
+  it("marks an unreadable request as uncertain so a model may still decide", () => {
     const result = classifyCommand(
-      "Create plan-tone-check.txt containing exactly one line: Plan tone check"
+      "Implementa la validación del correo en el formulario de registro"
     );
-    expect(result.kind).toBe("code_change");
-    expect(result.suggestedCapabilities[0]).toBe("backend-development");
-    expect(result.suggestedCapabilities).toContain("code-review");
-
-    const notes = classifyCommand("Write sprint notes to notes.md");
-    expect(notes.suggestedCapabilities[0]).toBe("backend-development");
-
-    const data = classifyCommand("Create seed-data.json with two records");
-    expect(data.suggestedCapabilities[0]).toBe("backend-development");
+    expect(result.kind).toBe("research");
+    // Not a read-only signal: the deterministic layer simply could not read
+    // the request, so the LLM classifier may still classify it as a change.
+    expect(result.uncertain).toBe(true);
   });
 
-  it("keeps frontend routing for code and design files", () => {
-    const page = classifyCommand("Create structure-check-9d31.html with a heading");
-    expect(page.suggestedCapabilities[0]).toBe("frontend-development");
-
-    const script = classifyCommand("Add a timer to app.js");
-    expect(script.suggestedCapabilities[0]).toBe("frontend-development");
-
-    const ui = classifyCommand("redesign the pricing layout");
-    expect(ui.suggestedCapabilities[0]).toBe("ui-ux-design");
-  });
-
-  it("routes CI and container changes to the scoped DevOps capability", () => {
-    const ci = classifyCommand("Update the GitHub Actions workflow to cache dependencies");
-    expect(ci.kind).toBe("code_change");
-    expect(ci.suggestedCapabilities[0]).toBe("devops");
-
-    const docker = classifyCommand("Fix the Dockerfile build stage");
-    expect(docker.suggestedCapabilities[0]).toBe("devops");
-  });
-
-  it("does not let a data filename override explicit domain keywords", () => {
-    const result = classifyCommand(
-      "Create api/notes.md documenting the new endpoint"
-    );
-    expect(result.suggestedCapabilities[0]).toBe("backend-development");
-
-    const frontend = classifyCommand(
-      "Create frontend/notes.md describing the new component"
-    );
-    expect(frontend.suggestedCapabilities[0]).toBe("frontend-development");
+  it("keeps a confident read-only task read-only", () => {
+    const result = classifyCommand("how does the DAG scheduler retry failed nodes?");
+    expect(result.kind).toBe("research");
+    expect(result.uncertain).toBeUndefined();
   });
 
   describe("questions about a change vs change requests (Indonesian)", () => {

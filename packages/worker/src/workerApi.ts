@@ -21,14 +21,10 @@ export type WorkerRunAgent = WorkerAgent & {
   memorySection?: string;
   recalledMemorySection?: string; // Plan L4: unpinned memories recalled for this task (after the pinned section).
 };
-export type WorkerPlanRecord = Doc<"plans">;
 export type WorkerSubtask = Doc<"subtasks">;
 export type WorkerFileChange = Doc<"fileChanges">;
 export type WorkerApproval = Doc<"approvals">;
 
-export type WorkerTaskId = WorkerTask["_id"];
-export type WorkerProjectId = WorkerProject["_id"];
-export type WorkerAgentId = WorkerAgent["_id"];
 export type WorkerExecutionId = Doc<"executions">["_id"];
 
 /**

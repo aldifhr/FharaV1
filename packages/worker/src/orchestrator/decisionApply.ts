@@ -1,6 +1,5 @@
 import { CAPABILITY, type PlanSubtask, type SubtaskKind } from "@/types";
 import { normalizeCapability } from "./capabilities";
-import { pickFixOwner } from "./ownership";
 import { isBlockedOutcome } from "./blockedOutcome";
 import type { DecisionContext, DecisionTask, OrchestratorDecision } from "./decision";
 
@@ -40,8 +39,10 @@ export function applyDecision(
 ): AppliedDecision {
   const order = ctx.plan.subtasks.length;
   const toNode = (task: DecisionTask, index: number): PlanSubtask => {
-    const implementer = pickFixOwner(ctx.plan.subtasks, []);
-    const capability = task.capability ?? decision.target?.capability ?? implementer?.capability ?? CAPABILITY.GENERAL;
+    // No fix-owner guess here: a decision node runs the capability the decision
+    // named. `pickFixOwner` with no findings always returns undefined
+    // (ownership.ts), so the old `implementer?.capability` term was dead.
+    const capability = task.capability ?? decision.target?.capability ?? CAPABILITY.GENERAL;
     const key = task.key && task.key.trim().length > 0 ? task.key : uniqueKey(`decision_${decision.action}`);
     return {
       key,

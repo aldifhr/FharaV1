@@ -106,10 +106,29 @@ describe("pickFixOwner", () => {
     expect(owner?.key).toBe("ui");
   });
 
-  it("never treats a bare src scope as a match, and never guesses an owner", () => {
+  it("never treats a bare src scope as a match for a file it does not cover", () => {
     const generic = { ...backend, key: "generic", allowedPaths: ["src/**"] };
     expect(pickFixOwner([generic, frontend], [{ filePath: "README.md" }])).toBeUndefined();
     expect(pickFixOwner([generic, frontend], [])).toBeUndefined();
+  });
+
+  it("uses a bare src scope only as a last resort", () => {
+    // A single-app plan declares the whole tree it may write. The executor
+    // accepts that scope, so refusing it here left every finding unowned and
+    // (plan 004) blocked the task instead of fixing it.
+    const scoped = { ...backend, key: "app", allowedPaths: ["src"] };
+    expect(pickFixOwner([scoped], [{ filePath: "src/auth.ts" }])?.key).toBe("app");
+    // A narrower scope always wins over the generic one.
+    const narrow = { ...frontend, key: "ui", allowedPaths: ["src/components"] };
+    expect(pickFixOwner([scoped, narrow], [{ filePath: "src/components/Item.tsx" }])?.key).toBe("ui");
+    // The generic scope still has to cover the file.
+    expect(pickFixOwner([scoped], [{ filePath: "README.md" }])).toBeUndefined();
+  });
+
+  it("never guesses between two nodes that both claim the whole tree", () => {
+    const one = { ...backend, key: "one", allowedPaths: ["src"] };
+    const two = { ...frontend, key: "two", allowedPaths: ["src"] };
+    expect(pickFixOwner([one, two], [{ filePath: "src/auth.ts" }])).toBeUndefined();
   });
 
   it("returns undefined when there is no code_change", () => {

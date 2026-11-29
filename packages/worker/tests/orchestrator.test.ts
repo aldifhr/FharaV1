@@ -57,7 +57,12 @@ describe("routing", () => {
 
   it("B: feature implementation needs QA when capable agent exists", () => {
     const cmd = "Implement authentication with tests";
-    const cls = classifyCommand(cmd);
+    // Plan 019: the deterministic layer names no role; the LLM classifier
+    // supplies the capability it read out of the registry. Here: Frontend.
+    const cls = {
+      ...classifyCommand(cmd),
+      suggestedCapabilities: ["frontend-development", "browser-testing"],
+    };
     const plan = createOrchestratorPlan({
       taskId: "t2",
       projectId: "p1",
@@ -155,8 +160,11 @@ describe("delegation", () => {
       previousAgents: ["Developer", "QA"],
       delegationDepth: 1,
       alreadyDelegatedCapabilities: [],
-      // Plan 040: the fix goes to the agent that wrote the code.
-      planSubtasks: [{ key: "impl", kind: "code_change", capability: "frontend-development", allowedPaths: ["src"] }],
+      // Plan 040: the fix goes to the agent that wrote the code. The scope has
+      // to cover the finding: a bare "src" is refused as a generic claim
+      // (ownership.ts, pinned by ownership.test.ts), and a directory scope
+      // covers the files under it, so the exact file is the tightest fixture.
+      planSubtasks: [{ key: "impl", kind: "code_change", capability: "frontend-development", allowedPaths: ["src/auth.ts"] }],
       writerByKey: new Map([["impl", developer]]),
     });
     expect(evalRes.decision).toBe("REVISE");

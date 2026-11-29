@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { codeRoleForRequest, findOfferedTask, wantsCodeInChat } from "./intent";
+import { findOfferedTask, wantsCodeInChat } from "./intent";
 import { offerForReply, planWriteOffer } from "./writeOffer";
 import { collectRepoEvidence, findUnverifiedRefs } from "./refCheck";
 import { buildPlanningGuidance } from "../prompts/chat";
@@ -13,16 +13,6 @@ const team = [
 const intent = { kind: "task", subtype: "implementation" };
 const plan = (speaker: (typeof team)[number], text: string, extra: Partial<Parameters<typeof planWriteOffer>[0]> = {}) =>
   planWriteOffer({ speaker, isCto: speaker.role === "cto", addressed: true, team, text, taskIntent: intent, optionPick: false, ...extra });
-
-describe("codeRoleForRequest", () => {
-  test("files and words pick the role", () => {
-    expect(codeRoleForRequest("buatkan file ultimate.html dengan background yang menarik")).toBe("frontend");
-    expect(codeRoleForRequest("tolong buatkan bold.html dengan css dan js")).toBe("frontend");
-    expect(codeRoleForRequest("tambah endpoint /users ke api")).toBe("backend");
-    expect(codeRoleForRequest("buat migrasi schema.sql")).toBe("backend");
-    expect(codeRoleForRequest("tambahkan tes untuk main.js")).toBeNull();
-  });
-});
 
 describe("wantsCodeInChat", () => {
   test("only an explicit ask to see the code", () => {
@@ -39,11 +29,17 @@ describe("planWriteOffer", () => {
     expect(p.offer).toMatchObject({ kind: "implementation", assigneeAgentId: "fe" });
     expect(p.assignee?.name).toBe("Frontend");
   });
-  test("the CTO routes an HTML file to Frontend", () => {
-    expect(plan(team[0], "buatkan file ultimate.html").offer).toMatchObject({ kind: "implementation", assigneeAgentId: "fe" });
+  test("the CTO hands an HTML file to the role the classifier routed it to", () => {
+    expect(plan(team[0], "buatkan file ultimate.html", { route: { role: "frontend" } }).offer).toMatchObject({ kind: "implementation", assigneeAgentId: "fe" });
   });
-  test("a non-code role routes by files; unclear requests carry no assignee", () => {
-    expect(plan(team[3], "buatkan landing.html").offer?.assigneeAgentId).toBe("fe");
+  test("a non-code role takes the route's role; with no route the offer names nobody", () => {
+    expect(plan(team[3], "buatkan landing.html", { route: { role: "frontend" } }).offer?.assigneeAgentId).toBe("fe");
+    // A read-only route (QA, the CTO) never owns write work: the CTO assigns it in the task.
+    expect(plan(team[3], "buatkan landing.html", { route: { role: "qa" } }).offer?.assigneeAgentId).toBeUndefined();
+    expect(plan(team[0], "buatkan landing.html", { route: { role: "cto" } }).offer?.assigneeAgentId).toBeUndefined();
+    // Plan 021: no file name or keyword names the assignee - the CTO assigns
+    // the task's owner in the worker when the classifier returned no role.
+    expect(plan(team[0], "buatkan landing.html").offer?.assigneeAgentId).toBeUndefined();
     expect(plan(team[0], "tambahkan tes untuk main.js").offer).toEqual({
       kind: "implementation",
       hint: { source: "offer", kind: "implementation", files: ["main.js"] },

@@ -1,6 +1,7 @@
 import type { AgentDefinition } from "@/types";
 
 import { capabilitiesOf, normalizeCapability } from "@/utils/agentCapabilities";
+import { nameTokens } from "@/utils/textMatch";
 import { canWriteAny, permissionsForAgent, resolveRoleKey } from "@/utils/rolePolicy";
 
 // Pure capability resolution lives in `@/utils/agentCapabilities` (the
@@ -88,8 +89,8 @@ export function rankCapability(
         score = 70;
       } else if (
         capabilities.some((candidate) => {
-          const candidateTokens = new Set(candidate.split(/[-_]/));
-          return normalized.split(/[-_]/).some((token) => candidateTokens.has(token));
+          const candidateTokens = new Set(nameTokens(candidate));
+          return nameTokens(normalized).some((token) => candidateTokens.has(token));
         })
       ) {
         score = 50;
@@ -156,6 +157,46 @@ export function unroutedReason(capability: string, agents: AgentDefinition[]): s
     return `No agent available for capability "${capability}": the agents that declare it may not run commands`;
   }
   return `No agent available for capability "${capability}": no enabled agent declares it (no fallback; add or enable an agent with this capability)`;
+}
+
+/**
+ * Plan 019: the capabilities the registry actually offers, deduplicated and in
+ * registry order. This is the CLOSED list the LLM classifier may choose from
+ * ("can the work be done at all?"), so a capability nobody declares can never
+ * be routed to a fallback agent. Adding a role or capability to the registry
+ * changes this list with no code edit.
+ */
+export function offeredCapabilities(agents: AgentDefinition[]): string[] {
+  const offered: string[] = [];
+  for (const agent of agents.filter(isAgentAvailable)) {
+    for (const capability of capabilitiesOf(agent)) {
+      if (!offered.includes(capability)) offered.push(capability);
+    }
+  }
+  return offered;
+}
+
+/**
+ * The capability of the highest-priority agent whose role may write files —
+ * the degraded-plan default when no LLM decided the owner (heuristicPlan,
+ * used only after a failed planner call). It reads the registry (role
+ * permissions, capabilities, priority); it never reads the request text.
+ * Null means the registry offers no writer at all, and the caller must not
+ * invent one.
+ */
+export function defaultWriteCapability(agents: AgentDefinition[]): string | null {
+  const writers = agents
+    .filter(isAgentAvailable)
+    .filter((agent) => canWriteAny(permissionsForAgent(agent)))
+    .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || a.name.localeCompare(b.name));
+  for (const agent of writers) {
+    // The role permission above is the write gate; the capability the agent
+    // declares first is the one it does that work under, whatever it is
+    // named. No capability list decides this.
+    const capability = capabilitiesOf(agent)[0];
+    if (capability) return capability;
+  }
+  return null;
 }
 
 export function describeCapabilities(agents: AgentDefinition[]): string {

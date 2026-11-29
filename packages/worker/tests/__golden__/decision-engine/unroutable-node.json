@@ -3,7 +3,19 @@
     "task.classified",
     "orchestrator.plan",
     "task.stage",
-    "task.error"
+    {
+      "type": "subtask.routed",
+      "subtaskKey": null,
+      "level": "warn",
+      "payload": {
+        "subtaskKey": "implement",
+        "capability": "database-administration",
+        "agent": null,
+        "blocked": true,
+        "reason": "No agent available for capability \"database-administration\": no enabled agent declares it (no fallback; add or enable an agent with this capability)"
+      }
+    },
+    "task.blocked"
   ],
   "messages": [
     "system: Planned 1 subtask"
@@ -15,7 +27,7 @@
   ],
   "attempts": {},
   "completion": {
-    "status": "failed",
-    "errorMessage": "implement (attempt 1): No enabled agent for capability database-administration; implement: No enabled agent for capability database-administration"
+    "status": "blocked",
+    "errorMessage": null
   }
 }

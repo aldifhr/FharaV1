@@ -227,14 +227,6 @@ export function toAgentResult(input: {
  * additionally normalizes capability aliases. */
 export { kindForCapability } from "@/orchestrator/decision";
 
-export function slugifyKeyPart(value: string): string {
-  const slug = value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-  return slug || "task";
-}
-
 
 export function toAgentDefinition(agent: WorkerRunAgent): AgentDefinition {
   const skills = taskAgentSkills(agent);

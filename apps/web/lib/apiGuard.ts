@@ -1,5 +1,5 @@
 import { NextResponse } from "@/lib/serverCompat";
-import { checkApiRequest, isSameOrigin, type GuardInput } from "./requestGuard";
+import { checkApiRequest, type GuardInput } from "./requestGuard";
 
 /**
  * Route-level copy of the `proxy.ts` check, so each sensitive handler stays
@@ -12,7 +12,3 @@ export function rejectUnsafeRequest(request: GuardInput): NextResponse | null {
   return NextResponse.json({ error: verdict.reason }, { status: verdict.status });
 }
 
-/** Origin header present and naming this server (no "missing Origin" pass). */
-export function isStrictSameOrigin(request: GuardInput): boolean {
-  return isSameOrigin(request, true);
-}

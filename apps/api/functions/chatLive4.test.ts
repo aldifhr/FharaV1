@@ -19,6 +19,7 @@ let reply: (call: Call) => string = () => "ok";
 const queued = vi.hoisted(() => ({ count: 0 }));
 
 vi.mock("./lib/chat/llm", () => ({
+  cheapestChatConfig: async () => ({ baseUrl: "http://llm.test", apiKey: "k", model: "m", provider: "openai-compatible" }),
   resolveConfigFromProviders: async () => ({ baseUrl: "http://llm.test", apiKey: "k", model: "m", provider: "openai-compatible" }),
   completeWithAgent: async (
     system: string,

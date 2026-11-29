@@ -175,8 +175,11 @@ export class LocalDatabase {
   all(table: string): LocalDoc[] {
     const meta = tableMeta(table);
     const kinds = fieldKinds(table);
+    // Written order, explicitly: a reader that tie-breaks on position (a query
+    // sorting by `_creationTime`, which repeats within one millisecond) must not
+    // depend on sqlite's default row order.
     const rows = this.orm.all<Record<string, unknown>>(sql.raw(
-      `SELECT * FROM ${quoteIdentifier(table)}`
+      `SELECT * FROM ${quoteIdentifier(table)} ORDER BY rowid`
     )) as Record<string, unknown>[];
     return rows.map((row) => this.rowToDoc(meta.name, plain(row), kinds));
   }

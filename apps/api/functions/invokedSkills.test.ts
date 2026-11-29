@@ -15,6 +15,7 @@ import { normalizeInvokedSkills } from "./lib/invokedSkillsSchema";
 const calls: Array<{ system: string }> = [];
 
 vi.mock("./lib/chat/llm", () => ({
+  cheapestChatConfig: async () => ({ baseUrl: "http://llm.test", apiKey: "k", model: "m", provider: "openai-compatible" }),
   resolveConfigFromProviders: async () => ({ baseUrl: "http://llm.test", apiKey: "k", model: "m", provider: "openai-compatible" }),
   completeWithAgent: async (system: string) => {
     calls.push({ system });

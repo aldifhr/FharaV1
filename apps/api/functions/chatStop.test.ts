@@ -17,6 +17,7 @@ const hooks: { onCall?: () => Promise<void>; sawSignal: boolean; calls: number }
 vi.mock("./lib/chat/llm", async () => {
   const { ChatStoppedError } = await import("./lib/chat/replyStop");
   return {
+    cheapestChatConfig: async () => ({ baseUrl: "http://llm.test", apiKey: "k", model: "m", provider: "openai-compatible" }),
     resolveConfigFromProviders: async () => ({ baseUrl: "http://llm.test", apiKey: "k", model: "m", provider: "openai-compatible" }),
     // Streams a first chunk, lets the test press Stop, then hangs until the
     // reply's stop signal aborts it (the real client rejects the same way).

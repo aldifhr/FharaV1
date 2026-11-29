@@ -1097,8 +1097,8 @@
       "runtimes": [
         "worker"
       ],
-      "doc": "Use the LLM semantic classifier with regex fast path and read-only fallback (plan 085).",
-      "default": "false"
+      "doc": "Let the LLM classify the request over the agent registry (default on); off makes every task read-only, because the role is never decided by keywords.",
+      "default": "true"
     },
     {
       "name": "ORCHESTRATOR_REVIEW_MODE",

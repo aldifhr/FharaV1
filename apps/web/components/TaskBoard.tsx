@@ -1,6 +1,6 @@
 
 import { useMemo, useState } from "react";
-import { useMutation, useQuery } from "@fhara/runtime/react";
+import { useAction, useMutation, useQuery } from "@fhara/runtime/react";
 import { useSearchParams } from "@/lib/spaRouter";
 import { Loader2, Plus } from "lucide-react";
 import { api } from "@fhara/runtime/api";
@@ -45,7 +45,9 @@ export default function TaskBoard({
     [contextTotals]
   );
   const { deleteTask } = useWorkspace();
-  const createTask = useMutation(api.tasks.createFromCommand);
+  // A typed command never passed through a chat turn: the server classifies it
+  // once and stores the owner and hint chat would have stored (plan 021).
+  const createTask = useAction(api.tasks.createFromCommandRouted);
   const cancelTask = useMutation(api.tasks.cancel);
   // Stop asks in the app's own modal (window.confirm looked like a
   // browser error: "localhost:3000 says").

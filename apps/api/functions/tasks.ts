@@ -1,6 +1,7 @@
-import { query, mutation } from "@fhara/runtime/functions";
+import { action, query, mutation } from "@fhara/runtime/functions";
 import type { MutationCtx } from "@fhara/runtime/functions";
 import { v } from "@fhara/runtime/values";
+import { internal } from "@fhara/runtime/api";
 import { scheduleDecisionEvaluation } from "./lib/calibration/store";
 import type { Doc, Id } from "@fhara/runtime/data";
 import {
@@ -26,6 +27,10 @@ import { appendAgentEvent, appendTaskEvent } from "./lib/taskEvents";
 import { patchTask, syncTaskThread } from "./lib/threadIndex";
 import { routingHintValidator } from "./lib/routingHint";
 import { resolveNewTaskRouting } from "./lib/taskPool";
+import { hintForCommand, routedOwners } from "./lib/chat/taskAssignees";
+import { classifyCommandRouting } from "./lib/chat/commandRouting";
+import { cheapestChatConfig } from "./lib/chat/llm";
+import { loadProviderPool } from "./lib/llmResolver";
 
 /** A worker currently holds an unexpired lease on the task (e.g. resuming it). */
 function holdsLiveLease(task: Doc<"tasks">): boolean {
@@ -161,9 +166,28 @@ export const createFromCommand = mutation({
     routingHint: v.optional(routingHintValidator),
     /** Plan 063: a due date stated with the request (ms epoch); absent = none. */
     dueAt: v.optional(v.number()),
+    /**
+     * Plan 022, durable command receipt: a retried dispatch of the same command
+     * returns the task it already created instead of planning a second one. The
+     * key is namespaced by its source ("chat:<messageId>", "sched:<id>:<at>"),
+     * so several creation paths share the one column (tasks.idempotencyKey).
+     */
+    idempotencyKey: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const project = await assertProjectAccess(ctx, args.projectId);
+    // The receipt is read before anything else: a replayed dispatch is a no-op,
+    // not a second task with its own planning run.
+    const receiptKey = args.idempotencyKey?.trim();
+    if (receiptKey) {
+      const rows = await ctx.db
+        .query("tasks")
+        .withIndex("by_idempotency", (q) => q.eq("idempotencyKey", receiptKey))
+        .collect();
+      // A key used in another project is that project's receipt, never ours.
+      const receipt = rows.find((row) => row.projectId === args.projectId);
+      if (receipt) return receipt._id;
+    }
     const offerMessage = args.offerMessageId ? await ctx.db.get(args.offerMessageId) : null;
     if (args.offerMessageId) {
       if (!offerMessage || offerMessage.authorType !== "agent") throw new Error("Offer message not found");
@@ -286,6 +310,7 @@ export const createFromCommand = mutation({
       permissionMode: args.permissionMode ?? projectDefaultPermissionMode(project),
       ...(args.shadowAgent ?? project.shadowAgentDefault ? { shadowAgent: true } : {}),
       ...(args.dueAt ? { dueAt: args.dueAt } : {}),
+      ...(receiptKey ? { idempotencyKey: receiptKey } : {}),
       updatedAt: now,
     });
     await syncTaskThread(ctx, taskId, { seen: true }); // Paradev B1 thread list
@@ -303,6 +328,65 @@ export const createFromCommand = mutation({
       });
     }
     return taskId;
+  },
+});
+
+/**
+ * A task command the server received with no chat turn behind it (the TaskBoard,
+ * the web's "/task"): one classifier call names WHO, exactly as chat does, and
+ * the same pool/hint rules every other creation path uses store the result
+ * (plan 021). The mutation above stays the one writer; this is where the
+ * routing decision comes from when no chat turn made it.
+ *
+ * It is an action, not part of the mutation: the classifier is a network call,
+ * and a mutation runs inside the database's write transaction.
+ */
+export const createFromCommandRouted = action({
+  args: {
+    projectId: v.id("projects"),
+    command: v.string(),
+    title: v.optional(v.string()),
+    assignedAgentIds: v.optional(v.array(v.id("agents"))),
+    conversationId: v.optional(v.id("conversations")),
+    permissionMode: v.optional(permissionModeValidator),
+    shadowAgent: v.optional(v.boolean()),
+    conversationContext: v.optional(v.boolean()),
+    offerMessageId: v.optional(v.id("messages")),
+    invokedSkills: invokedSkillsField,
+    dueAt: v.optional(v.number()),
+    idempotencyKey: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const project = await assertProjectAccess(ctx, args.projectId);
+    const ids = await projectTeamIds(ctx, project);
+    const team = (await Promise.all(ids.map((id) => ctx.db.get(id))))
+      .filter((agent): agent is Doc<"agents"> => Boolean(agent) && agent!.isEnabled !== false)
+      .map((agent) => ({ _id: String(agent._id), name: agent.name, role: agent.role, capabilities: agent.capabilities ?? undefined }));
+    // The offer already carries chat's decision, and a command the caller
+    // already routed needs no second opinion.
+    const routing = args.offerMessageId
+      ? null
+      : await classifyCommandRouting({
+          text: args.command,
+          team,
+          config: await cheapestChatConfig(await loadProviderPool(ctx)),
+        });
+    const hint = routing ? hintForCommand(args.command, team, { routed: routedOwners(routing, team) }) : null;
+    return await ctx.runMutation(internal.tasks.createFromCommand, {
+      projectId: args.projectId,
+      command: args.command,
+      ...(args.title ? { title: args.title } : {}),
+      ...(args.assignedAgentIds ? { assignedAgentIds: args.assignedAgentIds } : {}),
+      ...(args.conversationId ? { conversationId: args.conversationId } : {}),
+      ...(args.permissionMode ? { permissionMode: args.permissionMode } : {}),
+      ...(args.shadowAgent === undefined ? {} : { shadowAgent: args.shadowAgent }),
+      ...(args.conversationContext === undefined ? {} : { conversationContext: args.conversationContext }),
+      ...(args.offerMessageId ? { offerMessageId: args.offerMessageId } : {}),
+      ...(args.invokedSkills ? { invokedSkills: args.invokedSkills } : {}),
+      ...(args.dueAt ? { dueAt: args.dueAt } : {}),
+      ...(args.idempotencyKey ? { idempotencyKey: args.idempotencyKey } : {}),
+      ...(hint ? { routingHint: hint } : {}),
+    });
   },
 });
 

@@ -5,6 +5,7 @@ import {
   DEFAULT_PRESSURE_THRESHOLDS,
   HostPressureMonitor,
   OK_STATE,
+  parseVmStatAvailableBytes,
   pressureCapability,
   thresholdsFromCritical,
   type HostSample,
@@ -133,6 +134,43 @@ describe("host pressure monitor", () => {
     const s = new HostPressureMonitor({ thresholds: T, diskPath: process.cwd() }).check();
     expect(["ok", "warn", "critical"]).toContain(s.level);
     expect(s.sample?.diskFreeGiB).toBeGreaterThan(0);
+  });
+});
+
+describe("macOS memory sample (vm_stat)", () => {
+  // A real `vm_stat` header and page table (macOS 15, 16 KiB pages).
+  const VM_STAT = [
+    "Mach Virtual Memory Statistics: (page size of 16384 bytes)",
+    "Pages free:                                     8367.",
+    "Pages active:                                 257183.",
+    "Pages inactive:                               256777.",
+    "Pages speculative:                               763.",
+    "Pages throttled:                                   0.",
+    "Pages wired down:                             171920.",
+    "Pages purgeable:                                4925.",
+    '"Translation faults":                      284297165.',
+    "Pages copy-on-write:                         6108525.",
+  ].join("\n");
+
+  it("counts free + inactive + speculative + purgeable pages", () => {
+    const bytes = parseVmStatAvailableBytes(VM_STAT);
+    // (8367 + 256777 + 763 + 4925) pages × 16384 bytes.
+    expect(bytes).toBe((8367 + 256777 + 763 + 4925) * 16384);
+  });
+
+  it("never reads os.freemem alone as the used percent on darwin", () => {
+    // This Mac reported 99.9% used through os.freemem while the reclaimable
+    // pages above are ~4.4 GiB of 18 GiB, i.e. well under the critical limit.
+    const bytes = parseVmStatAvailableBytes(VM_STAT)!;
+    const usedPct = ((18 * 1024 ** 3 - bytes) / (18 * 1024 ** 3)) * 100;
+    expect(usedPct).toBeLessThan(85);
+    expect(classifyPressure({ ...calm, memoryUsedPct: usedPct }, T).resources.memory).toBe("ok");
+  });
+
+  it("a non-vm_stat text is refused, so the caller falls back", () => {
+    expect(parseVmStatAvailableBytes("")).toBeNull();
+    expect(parseVmStatAvailableBytes("Pages free: 10.")).toBeNull();
+    expect(parseVmStatAvailableBytes("(page size of 16384 bytes)\nPages active: 9.")).toBeNull();
   });
 });
 

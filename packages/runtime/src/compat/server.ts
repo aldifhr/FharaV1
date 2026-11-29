@@ -66,10 +66,40 @@ export function cronJobs(_configure?: (scheduler: any) => void): any {
   return {};
 }
 
+export interface HttpRoute {
+  path?: string;
+  pathPrefix?: string;
+  method: string;
+  handler: any;
+}
+
+/**
+ * The routes the function modules register (`apps/api/functions/http.ts`). The
+ * router is not a marked function, so the registry never sees it; the local
+ * test runtime's `fetch` reaches the handlers through this table instead.
+ */
+const httpRoutes: HttpRoute[] = [];
+
+export function registeredHttpRoutes(): HttpRoute[] {
+  return httpRoutes;
+}
+
+/** The route a request matches: an exact path first, then the longest prefix. */
+export function matchHttpRoute(routes: HttpRoute[], method: string, pathname: string): HttpRoute | null {
+  const forMethod = routes.filter((route) => route.method.toUpperCase() === method.toUpperCase());
+  const exact = forMethod.find((route) => route.path !== undefined && route.path === pathname);
+  if (exact) return exact;
+  const prefixed = forMethod
+    .filter((route) => route.pathPrefix !== undefined && pathname.startsWith(route.pathPrefix))
+    .sort((a, b) => (b.pathPrefix?.length ?? 0) - (a.pathPrefix?.length ?? 0));
+  return prefixed[0] ?? null;
+}
+
 export function httpRouter(): any {
   const routes: any[] = [];
   return {
     routes,
+    route: (entry: HttpRoute) => { httpRoutes.push(entry); return entry; },
     get: (...args: any[]) => { routes.push(["get", ...args]); return (handler: any) => handler; },
     post: (...args: any[]) => { routes.push(["post", ...args]); return (handler: any) => handler; },
   };

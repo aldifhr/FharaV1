@@ -9,7 +9,7 @@ export function SectionToggle({
   onToggle,
   onAdd,
   addLabel,
-  chevron = false,
+  chevron = true,
 }: {
   title: string;
   count?: number;
@@ -20,7 +20,7 @@ export function SectionToggle({
   chevron?: boolean;
 }) {
   return (
-    <div className="group/section flex h-7 items-center justify-between px-2.5">
+    <div className="group/section flex h-8 items-center justify-between px-2.5">
       <button
         type="button"
         onClick={onToggle}
@@ -29,7 +29,7 @@ export function SectionToggle({
       >
         {chevron && <ChevronRight size={12} className={`text-ink-3 transition-transform ${open ? "rotate-90" : ""}`} aria-hidden="true" />}
         <span>{title}</span>
-        {count !== undefined && <span className="rounded-md bg-hover px-1.5 py-px text-[10.5px] font-semibold tabular-nums text-ink-3">{count}</span>}
+        {count !== undefined && <span className="rounded-[5px] border border-line px-1.5 py-px font-mono text-[10.5px] font-semibold tabular-nums text-ink-3">{count}</span>}
       </button>
       {onAdd && (
         <button

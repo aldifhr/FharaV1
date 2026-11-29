@@ -1,5 +1,6 @@
 import type { ExecutionPlan } from "@/types";
 import { CAPABILITY } from "@/types";
+import { hasAnyWord } from "@/utils/textMatch";
 
 /** A chat-level verification hint must become one QA node, never code work. */
 export function verificationPlan(
@@ -14,7 +15,7 @@ export function verificationPlan(
     ...plan,
     goal: command.slice(0, 500),
     strategy: "single",
-    visualQa: /\b(screenshot|responsive|visual|layout)\b/i.test(command),
+    visualQa: hasAnyWord(command, ["screenshot", "responsive", "visual", "layout"]),
     subtasks: [
       {
         key: "qa",

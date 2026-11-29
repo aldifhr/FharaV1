@@ -1,12 +1,15 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { pathToFileURL } from "node:url";
+import { build } from "esbuild";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "../../../..");
 const webApiDir = path.join(repoRoot, "apps", "web", "app", "api");
+const webTsconfig = path.join(repoRoot, "apps", "web", "tsconfig.json");
+const bundleDir = path.join(here, "..", "..", "dist", "web-api");
 
 const routeFiles = [
   "about",
@@ -20,13 +23,37 @@ const routeFiles = [
 type Handler = (request: any) => Promise<Response> | Response;
 const routes = new Map<string, Partial<Record<"GET" | "POST", Handler>>>();
 
+/**
+ * Bundle one route before importing it. The routes import `@/…`, the web app's
+ * own alias (`apps/web/tsconfig.json`), which plain Node cannot resolve; esbuild
+ * reads that tsconfig's `paths`, so the alias resolves at build time and the
+ * bundle carries no `@/…` left. Bare packages stay external and resolve from
+ * node_modules at the bundle's location. `dist/` is gitignored.
+ */
+async function bundleRoute(name: string, file: string): Promise<string> {
+  mkdirSync(bundleDir, { recursive: true });
+  const outfile = path.join(bundleDir, `${name}.mjs`);
+  await build({
+    entryPoints: [file],
+    outfile,
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    target: "node22",
+    packages: "external",
+    logLevel: "silent",
+    tsconfig: webTsconfig,
+  });
+  return pathToFileURL(outfile).href;
+}
+
 export async function loadWebApiRoutes(): Promise<void> {
   for (const name of routeFiles) {
     try {
       const file = path.join(webApiDir, name, "route.ts");
       // A route can be removed while this list is still being updated.
       if (!existsSync(file)) continue;
-      const module = await import(pathToFileURL(file).href);
+      const module = await import(await bundleRoute(name, file));
       routes.set(`/api/${name}`, {
         GET: typeof module.GET === "function" ? module.GET : undefined,
         POST: typeof module.POST === "function" ? module.POST : undefined,

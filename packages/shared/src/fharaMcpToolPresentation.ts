@@ -87,11 +87,14 @@ function tool(
 }
 
 // Codex registers "fhara-direct" for Fhara tools kept out of Code Mode.
+// The t3-* and t3code names are the pre-rename aliases: transcripts and
+// sessions recorded before the rename still carry them.
 const FHARA_MCP_SERVER_ALIASES = new Set([
   "fhara",
   "fhara_code",
   "fhara-direct",
   "fhara_code_direct",
+  "fhracode",
   "t3-code",
   "t3_code",
   "t3code",
@@ -428,8 +431,23 @@ function resolveFharaMcpToolName(value: string): string | null {
 }
 
 // ACP tool prefixes vary; match loosely but require a known display-name entry.
+/** A tool name recorded before the rename (`t3_queue`) resolves to today's name. */
+function legacyToolName(name: string): string {
+  if (!name.startsWith("t3_")) return name;
+  const renamed = `fhara_${name.slice("t3_".length)}`;
+  return Object.hasOwn(FHARA_MCP_TOOLS, renamed) ? renamed : name;
+}
+
 function parseFharaMcpToolName(value: string): string | null {
+  const name = parseToolName(value);
+  return name === null ? null : legacyToolName(name);
+}
+
+function parseToolName(value: string): string | null {
   const label = normalizeFharaMcpToolLabel(value);
+  // A table key used verbatim resolves first: `fhara_queue` is both a key and
+  // a name with a `fhara_` prefix, and stripping the prefix first lost it.
+  if (Object.hasOwn(FHARA_MCP_TOOLS, label)) return label;
   const mcpMatch = /^mcp__(?<server>.+?)__(?<tool>.+)$/i.exec(label);
   if (mcpMatch?.groups) {
     const { server, tool } = mcpMatch.groups;
@@ -440,8 +458,11 @@ function parseFharaMcpToolName(value: string): string | null {
       : null;
   }
 
+  // `fhara-direct` is a real Codex server alias (see FHARA_MCP_SERVER_ALIASES):
+  // it must match before the bare `fhara` alternative, or its calls lose their
+  // label.
   const namespaceMatch =
-    /^(?<server>fhara(?:[-_]code(?:[-_]direct)?)?|t3[-_]code[-_]direct|t3-code|t3_code|t3code)(?:[.:/]|\s*·\s*)(?<tool>.+)$/i.exec(
+    /^(?<server>fhara[-_]direct|fhara(?:[-_]code(?:[-_]direct)?)?|t3[-_]code[-_]direct|t3-code|t3_code|t3code)(?:[.:/]|\s*·\s*)(?<tool>.+)$/i.exec(
       label,
     );
   if (namespaceMatch?.groups) {

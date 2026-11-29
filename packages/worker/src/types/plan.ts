@@ -78,6 +78,15 @@ export interface Classification {
   kind: "conversation" | "audit" | "research" | "code_change" | "multi" | "command";
   strategy: ExecutionPlan["strategy"];
   reasons: string[];
+  /**
+   * Plan 019: the deterministic text layer could not read the request and
+   * returned its safe default. An uncertain classification is not evidence
+   * that the request is read-only: the LLM classifier may replace its kind,
+   * and only the read-only fallback (never a keyword table) stands when the
+   * model is unavailable. Absent means the deterministic layer was
+   * confident about the kind.
+   */
+  uncertain?: boolean;
   suggestedCapabilities: string[];
   /**
    * Size of the requested change (code_change/multi only): low = one

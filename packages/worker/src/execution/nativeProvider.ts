@@ -259,10 +259,6 @@ export function buildOpencodeConfig(input: {
 // `--version` per subtask costs ~1s with opencode).
 const availabilityCache = new Map<string, Promise<boolean>>();
 
-export function resetNativeAvailabilityCache(): void {
-  availabilityCache.clear();
-}
-
 export function isNativeProviderAvailable(command = nativeProviderCommand()): Promise<boolean> {
   const cached = availabilityCache.get(command);
   if (cached) return cached;

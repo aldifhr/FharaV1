@@ -17,7 +17,10 @@
  *     different ports (3000 -> 8787), so "same origin" cannot mean "same port"
  *     here: a loopback origin on any port is allowed and any other origin is
  *     refused. That is what stops `https://evil.example` from driving
- *     `/local/mutation`, `approvals.approve` included.
+ *     `/local/mutation`, `approvals.approve` included. The browser labels
+ *     `localhost:3000` -> `127.0.0.1:8787` `Sec-Fetch-Site: cross-site`
+ *     because the host names differ, so that header is a veto only when the
+ *     request carries no `Origin` at all; an allowed `Origin` is the decision.
  *  3. A request with no `Origin` at all is a non-browser client (the worker,
  *     curl, CI). It is allowed when `Host` is, unless `Sec-Fetch-Site` says a
  *     browser meant it cross-site.
@@ -141,12 +144,18 @@ export function checkRequest(
   }
   const upper = (method || "GET").toUpperCase();
   if (SAFE_METHODS.includes(upper)) return { ok: true };
-  const site = headerValue(headers, "sec-fetch-site");
-  if (site && site !== "same-origin" && site !== "same-site" && site !== "none") {
-    return { ok: false, status: 403, reason: "Cross-site request rejected." };
-  }
   const origin = headerValue(headers, "origin");
-  if (!origin) return { ok: true };
+  if (!origin) {
+    const site = headerValue(headers, "sec-fetch-site");
+    if (site && site !== "same-origin" && site !== "same-site" && site !== "none") {
+      return { ok: false, status: 403, reason: "Cross-site request rejected." };
+    }
+    return { ok: true };
+  }
+  // An `Origin` the guard allows decides on its own: the worker and curl send
+  // none, and a page on another site never carries a loopback one. `Sec-Fetch-Site`
+  // is not consulted here because the SPA (`localhost:3000`) reaching the
+  // backend (`127.0.0.1:8787`) is labelled cross-site by name, not by machine.
   if (!isAllowedOrigin(origin, env)) {
     return { ok: false, status: 403, reason: "Cross-site request rejected." };
   }

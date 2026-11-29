@@ -34,18 +34,21 @@ describe("classifier: explicit no-code phrasing is research", () => {
     });
   }
 
-  it("names the reason and keeps domain capabilities", () => {
+  it("names the reason and stays protocol-only (the model names the reader)", () => {
     const result = classifyCommand("Riset komponen header di frontend, jangan ubah kode");
     expect(result.reasons.join(" ")).toMatch(/no-code/);
-    expect(result.suggestedCapabilities).toContain("frontend-development");
-    expect(result.suggestedCapabilities).toContain("research");
+    // Plan 019: a keyword never picks the responding role, so a read-only
+    // task carries only the protocol capabilities the deterministic layer
+    // may name.
+    expect(result.suggestedCapabilities).toEqual(["research", "code-review"]);
     expect(result.complexity).toBeUndefined();
   });
 
-  it("a security audit phrased with no-code stays read-only (research) with the auditor first", () => {
+  it("a security audit phrased with no-code stays read-only (research)", () => {
     const result = classifyCommand("audit the auth flow for security issues, don't change code");
     expect(result.kind).toBe("research");
-    expect(result.suggestedCapabilities[0]).toBe("security-audit");
+    // The security lane is the model's decision over the registry (plan 019).
+    expect(result.suggestedCapabilities).toEqual(["code-review", "research"]);
   });
 
   it("a scoped 'do not change other files' does not cancel a real change request", () => {

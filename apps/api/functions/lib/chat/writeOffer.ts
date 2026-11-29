@@ -8,11 +8,12 @@
  * was for offers: an @mentioned agent, or the owner System routed the
  * message to (O3: routed = addressed). The offer names its assignee:
  * an addressed code role (Frontend, Backend, DevOps) takes its own request;
- * otherwise the role the request's files belong to ("ultimate.html" →
- * Frontend), when the team has one.
+ * otherwise the role the validated classifier route named ("ubah ultimate.html"
+ * routed to Frontend), when the team has one. No file name or keyword picks a
+ * role here (plan 021).
  */
-import { codeRoleForRequest, wantsCodeInChat, type ChatTaskOffer } from "./intent";
-import { isCodeWritingRole, normalizeRoleKey } from "../roles";
+import { wantsCodeInChat, type ChatTaskOffer } from "./intent";
+import { isCodeWritingRole, resolveRoleKey } from "../roles";
 import { buildOfferBrief, inferStack, offerPlanLine, replyNeedsTask } from "./offerBrief";
 import { buildRoutingHint } from "../routingHint";
 
@@ -46,8 +47,12 @@ export function planWriteOffer<A extends { _id: string; name: string; role: stri
   repoSnapshot?: string | null;
   /** The user @mentioned this speaker (binding), as opposed to System routing it here. */
   mentioned?: boolean;
-  /** The route System computed for this turn (lib/chat/owner.ts), carried on the offer's hint. */
-  route?: { domain?: string | null; topic?: string } | null;
+  /**
+   * The route System computed for this turn (lib/chat/owner.ts). Its validated
+   * role names the assignee when the speaker is not taking the request itself;
+   * its domain and topic ride on the offer's hint.
+   */
+  route?: { role?: string | null; domain?: string | null; topic?: string } | null;
 }): WriteOfferPlan<A> {
   const codeInChat = wantsCodeInChat(opts.text);
   const plan = offerPlanLine(opts.text, inferStack(opts.repoSnapshot));
@@ -55,10 +60,15 @@ export function planWriteOffer<A extends { _id: string; name: string; role: stri
   const none: WriteOfferPlan<A> = { offer: null, assignee: null, codeInChat, plan, fallback: null };
   if (opts.optionPick || !opts.addressed) return none;
   const runCommands = opts.taskIntent.runCommands;
-  const byFiles = codeRoleForRequest(opts.text);
-  const roleAgent = byFiles ? opts.team.find((a) => normalizeRoleKey(a.role) === byFiles) ?? null : null;
-  // An explicit @Role from the user binds the reply's owner. Keyword/file
-  // routing is only a fallback for unaddressed requests.
+  // The validated route names a role; only a role that may write files owns the
+  // request here. A read-only route (CTO, Lead, QA, Designer) names nobody: the
+  // CTO assigns the owner in the task.
+  const routedRole = opts.route?.role ? resolveRoleKey(opts.route.role) : null;
+  const roleAgent = routedRole
+    ? opts.team.find((a) => resolveRoleKey(a.role) === routedRole && isCodeWritingRole(a.role)) ?? null
+    : null;
+  // An explicit @Role from the user binds the reply's owner. The validated
+  // route's role is only a fallback for a speaker that cannot write code.
   const assignee =
     !opts.isCto && (opts.mentioned || isCodeWritingRole(opts.speaker.role)) ? opts.speaker : roleAgent;
   // P1a: what chat decided rides on the offer; the task inherits it as a planner prior.

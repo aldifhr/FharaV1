@@ -17,6 +17,7 @@
  * GOAT's host pressure monitor, no code was copied.
  */
 import { wenv } from "@fhara/config/worker";
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statfsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -164,16 +165,80 @@ export function pressureCapability(state: PressureState): string | null {
 
 const GIB = 1024 ** 3;
 
+/** The first run of digits in `value`, or null (no regex, per the repo rule). */
+function firstNumber(value: string): number | null {
+  let digits = "";
+  for (const ch of value) {
+    if (ch >= "0" && ch <= "9") digits += ch;
+    else if (digits) break;
+  }
+  return digits ? Number(digits) : null;
+}
+
+/**
+ * Bytes macOS can hand out or reclaim from one `vm_stat` sample, or null when
+ * the output is not a vm_stat page table.
+ *
+ * `os.freemem()` reports only "Pages free", which macOS keeps near zero on a
+ * healthy machine (every page becomes cache). On 2026-11-29 that made this
+ * gate read 99.9% used while `memory_pressure` said 46% free, so
+ * `claimUnlessPressured` deferred every claim and queued tasks never started.
+ * The reclaimable set is free + inactive + speculative + purgeable.
+ */
+export function parseVmStatAvailableBytes(text: string): number | null {
+  const counts = new Map<string, number>();
+  let pageSize: number | null = null;
+  for (const line of text.split("\n")) {
+    const at = line.indexOf("page size of");
+    if (at >= 0 && pageSize === null) pageSize = firstNumber(line.slice(at + "page size of".length));
+    const colon = line.indexOf(":");
+    if (colon < 0) continue;
+    const key = line.slice(0, colon).trim().toLowerCase();
+    const value = firstNumber(line.slice(colon + 1));
+    if (key && value !== null) counts.set(key, value);
+  }
+  if (pageSize === null || pageSize <= 0) return null;
+  const reclaimable =
+    (counts.get("pages free") ?? 0) +
+    (counts.get("pages inactive") ?? 0) +
+    (counts.get("pages speculative") ?? 0) +
+    (counts.get("pages purgeable") ?? 0);
+  if (reclaimable <= 0) return null;
+  return reclaimable * pageSize;
+}
+
 function memoryUsedPct(): number {
   // MemAvailable (Linux) counts reclaimable cache as free; os.freemem does not.
   try {
     const info = readFileSync("/proc/meminfo", "utf8");
-    const kb = (key: string) => Number(new RegExp(`^${key}:\\s+(\\d+)`, "m").exec(info)?.[1]);
+    const kb = (key: string) => {
+      const line = info.split("\n").find((entry) => entry.startsWith(`${key}:`));
+      return line ? firstNumber(line.slice(key.length + 1)) : null;
+    };
     const total = kb("MemTotal");
     const available = kb("MemAvailable");
-    if (total > 0 && Number.isFinite(available)) return ((total - available) / total) * 100;
+    if (total !== null && total > 0 && available !== null) {
+      return ((total - available) / total) * 100;
+    }
   } catch {
     // not Linux: fall through
+  }
+  // macOS: os.freemem() is "Pages free" only, which is near zero on a healthy
+  // Mac, so read vm_stat's reclaimable pages instead (see
+  // parseVmStatAvailableBytes for the observed failure).
+  if (process.platform === "darwin") {
+    try {
+      const available = parseVmStatAvailableBytes(
+        execFileSync("/usr/bin/vm_stat", [], { encoding: "utf8", timeout: 2_000 })
+      );
+      const total = os.totalmem();
+      if (available !== null && total > 0) {
+        const pct = ((total - available) / total) * 100;
+        return Math.min(100, Math.max(0, pct));
+      }
+    } catch {
+      // vm_stat unavailable: fall through to os.freemem
+    }
   }
   const total = os.totalmem();
   return total > 0 ? ((total - os.freemem()) / total) * 100 : 0;

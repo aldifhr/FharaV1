@@ -182,6 +182,15 @@ describe("evaluateDelegation branch chains (Phase 3)", () => {
     ).toBe(false);
     expect(preventCircularDelegation([], "security-audit")).toBe(false);
   });
+
+  it("preventCircularDelegation sees through an alias spelling", () => {
+    // A recommendation for "FRONTEND" routes back to frontend-development
+    // (routeCapability normalizes it), so the loop must be caught here too.
+    expect(preventCircularDelegation(["frontend-development"], "FRONTEND")).toBe(true);
+    expect(preventCircularDelegation(["frontend-development"], "frontend")).toBe(true);
+    expect(preventCircularDelegation(["QA"], "browser-testing")).toBe(true);
+    expect(preventCircularDelegation(["security-audit"], "FRONTEND")).toBe(false);
+  });
 });
 
 describe("evaluateDelegation selfServe (Phase 4 Step 4.1 — scenario E)", () => {
@@ -325,6 +334,17 @@ describe("evaluateDelegation planned capabilities", () => {
     const res = run(["frontend-development", "code-review", "browser-testing"]);
     expect(res.decision).toBe("COMPLETE");
     expect(res.targetCapability).toBeUndefined();
+  });
+
+  it("does not spawn a second QA node for a planned node spelled \"QA\"", () => {
+    // Plan validation only lower-cases a capability ("QA" -> "qa"), and LLMs do
+    // emit short names; the deterministic QA heuristic compared the raw string,
+    // so it added a second QA node for work the plan already scheduled.
+    for (const planned of [["frontend-development", "QA"], ["frontend-development", "Browser Testing"]]) {
+      const res = run(planned);
+      expect(res.decision).toBe("COMPLETE");
+      expect(res.targetCapability).toBeUndefined();
+    }
   });
 
   it("REJECTs an agent recommendation for a capability the plan already schedules", () => {

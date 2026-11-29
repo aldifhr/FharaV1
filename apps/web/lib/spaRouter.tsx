@@ -45,10 +45,6 @@ export function usePathname() {
   return useLocation().pathname;
 }
 
-export function useSelectedLayoutSegment() {
-  return useLocation().pathname.split("/").filter(Boolean)[0] ?? null;
-}
-
 export function redirect(href: string): never {
   window.location.replace(href);
   return undefined as never;
@@ -75,4 +71,3 @@ export function dynamic<T = any>(
 const noFont = { variable: "", className: "", style: {} };
 export const Geist = (..._args: any[]) => noFont;
 export const Inter = (..._args: any[]) => noFont;
-export const JetBrains_Mono = (..._args: any[]) => noFont;

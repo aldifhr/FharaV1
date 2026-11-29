@@ -19,19 +19,19 @@ import {
 describe("normalizeGitRemoteUrl", () => {
   it("canonicalizes equivalent GitHub remotes across protocol variants", () => {
     expect(normalizeGitRemoteUrl("git@github.com:FharaTools/FharaCode.git")).toBe(
-      "github.com/t3tools/fhara",
+      "github.com/fharatools/fharacode",
     );
     expect(normalizeGitRemoteUrl("https://github.com/FharaTools/FharaCode.git")).toBe(
-      "github.com/t3tools/fhara",
+      "github.com/fharatools/fharacode",
     );
     expect(normalizeGitRemoteUrl("ssh://git@github.com/FharaTools/FharaCode")).toBe(
-      "github.com/t3tools/fhara",
+      "github.com/fharatools/fharacode",
     );
     expect(normalizeGitRemoteUrl("https://github.com/FharaTools/FharaCode.git?view=compact")).toBe(
-      "github.com/t3tools/fhara",
+      "github.com/fharatools/fharacode",
     );
     expect(normalizeGitRemoteUrl("https://github.com/FharaTools/FharaCode.git#section")).toBe(
-      "github.com/t3tools/fhara",
+      "github.com/fharatools/fharacode",
     );
     expect(normalizeGitRemoteUrl("ssh://git@code.example.test/owner/repo.git.git")).toBe(
       normalizeGitRemoteUrl("git@code.example.test:owner/repo.git.git"),
@@ -40,10 +40,10 @@ describe("normalizeGitRemoteUrl", () => {
 
   it("preserves nested group paths for providers like GitLab", () => {
     expect(normalizeGitRemoteUrl("git@gitlab.com:FharaTools/platform/FharaCode.git")).toBe(
-      "gitlab.com/t3tools/platform/fhara",
+      "gitlab.com/fharatools/platform/fharacode",
     );
     expect(normalizeGitRemoteUrl("https://gitlab.com/FharaTools/platform/FharaCode.git")).toBe(
-      "gitlab.com/t3tools/platform/fhara",
+      "gitlab.com/fharatools/platform/fharacode",
     );
   });
 
@@ -214,10 +214,12 @@ describe("isTemporaryWorktreeBranch", () => {
     );
   });
 
-  it("matches legacy fhara temporary worktree refs", () => {
-    expect(isTemporaryWorktreeBranch("fhara/deadbeef")).toBe(true);
-    expect(isTemporaryWorktreeBranch("fhara-deadbeef")).toBe(true);
-    expect(isTemporaryWorktreeBranch("fhara/f4ae4e0e-f971-4d48-b4f2-9cf0aa54ab12")).toBe(true);
+  it("matches legacy temporary worktree refs from before the fhara prefix", () => {
+    expect(isTemporaryWorktreeBranch("t3/deadbeef")).toBe(true);
+    expect(isTemporaryWorktreeBranch("t3-deadbeef")).toBe(true);
+    expect(isTemporaryWorktreeBranch("t3/f4ae4e0e-f971-4d48-b4f2-9cf0aa54ab12")).toBe(true);
+    // The current prefix only ever generates the 8-hex token: a fhara branch
+    // named with a UUID is not one of ours.
     expect(
       isTemporaryWorktreeBranch(`${WORKTREE_BRANCH_PREFIX}/f4ae4e0e-f971-4d48-b4f2-9cf0aa54ab12`),
     ).toBe(false);

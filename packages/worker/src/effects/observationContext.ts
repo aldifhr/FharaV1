@@ -20,10 +20,6 @@ export function runWithObservationScope<T>(scope: ObservationScope, fn: () => T)
   return storage.run(scope, fn);
 }
 
-export function currentObservationScope(): ObservationScope | undefined {
-  return storage.getStore();
-}
-
 /** Report an observation to the current scope (no-op outside one). */
 export function emitObservation(observation: StallObservation): void {
   const scope = storage.getStore();

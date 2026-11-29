@@ -1,12 +1,9 @@
 import { clampPastWorkLimit, formatPastWorkResult, PAST_WORK_TOOL, type PastWorkSearchResult } from "@/api/functions/lib/pastWork";
 
-export const REASON_FILE_ESCAPES_WORKSPACE = "file-escapes-workspace";
 export const REASON_FILE_PATH_FORBIDDEN = "file-path-forbidden";
-export const REASON_COMMAND_NOT_ALLOWLISTED = "command-not-allowlisted";
 export const REASON_COMMAND_CONTROL_CHARS = "command-control-chars";
 export const REASON_NETWORK_PRIVATE_TARGET = "network-private-target";
 export const REASON_NETWORK_URL_INVALID = "network-url-invalid";
-export const REASON_SECRET_EXPOSURE = "secret-exposure-risk";
 export const REASON_TOOL_UNKNOWN = "tool-unknown";
 export const REASON_TOOL_ARGS_INVALID = "tool-args-invalid";
 export const REASON_PAST_WORK_NO_PROJECT = "past-work-no-project";
@@ -47,7 +44,6 @@ export interface ToolResult<T = unknown> {
 }
 
 export type FileToolName = "read_file" | "write_file" | "delete_file";
-export type CommandToolName = "run_command";
 export type GitHubToolName =
   | "github_list_repos"
   | "github_get_repo"

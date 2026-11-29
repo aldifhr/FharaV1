@@ -17,6 +17,7 @@ import { createSharedTaskContext } from "@/orchestrator/taskContext";
 import type { GlobalLLMConfig } from "@/llm";
 import { LlmConcurrencyGate, runLlmCallWithFallback } from "@/effects/llmCall";
 import { classifyCommandSemantic } from "@/orchestrator/semanticClassifier";
+import { offeredCapabilities } from "@/orchestrator/capabilities";
 import { buildDecisionTrace, type TraceReasonCode } from "@/orchestrator/decisionTrace";
 import type { TaskLlmResolver } from "@/llm/resolver";
 import type { RunnerDeps, RunState } from "./runner/types";
@@ -236,13 +237,17 @@ async function processTaskScoped(task: WorkerTask, deps: RunnerDeps): Promise<vo
   const assertBudgetForCall = createBudgetGate(deps, budget, task._id, project._id);
   const recordUsage = createUsageRecorder(deps, budget, task._id, project._id);
 
-  // Plan 085: semantic classifier is behind its own flag (default off). Regex
-  // stays the fast path and the safe read-only fallback lives in the module.
+  // Plan 085: semantic classifier is behind its own flag. Plan 019: the flag
+  // defaults on and the model chooses the owner out of the agent registry —
+  // the capability list below is the closed set it may choose from, so a role
+  // added to the registry is routable with no code edit.
+  const classifierCapabilities = offeredCapabilities(runAgents);
   let classifierModel: string | undefined;
   let classifierTokensIn = 0;
   let classifierTokensOut = 0;
   const semantic = await classifyCommandSemantic(command, {
     enabled: deps.policy.semanticClassifier === true && runAgents.length > 0,
+    capabilities: classifierCapabilities,
     complete: deps.policy.semanticClassifier && runAgents.length > 0
       ? async (prompt: string) => {
           const handles = llmResolver.handlesFor(runAgents[0]);
@@ -274,6 +279,11 @@ async function processTaskScoped(task: WorkerTask, deps: RunnerDeps): Promise<vo
     payload: {
       kind: classification.kind,
       strategy: classification.strategy,
+      // Plan 019 observability: the capability the classifier chose out of the
+      // registry (a bounded id, never model prose), so routing is traceable.
+      ...(classification.suggestedCapabilities[0]
+        ? { capability: classification.suggestedCapabilities[0] }
+        : {}),
       reasons: classification.reasons,
       ...(classification.complexity ? { complexity: classification.complexity } : {}),
       ...(classification.concerns ? { concerns: classification.concerns.map((c) => c.category) } : {}),

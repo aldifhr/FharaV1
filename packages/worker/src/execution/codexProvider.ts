@@ -77,10 +77,6 @@ export function codexArgv(options: { model?: string } = {}): string[] {
 
 let availabilityCache: { command: string; ok: boolean } | undefined;
 
-export function resetCodexAvailabilityCache(): void {
-  availabilityCache = undefined;
-}
-
 export async function isCodexAvailable(command = codexCommand(), spawnImpl?: CodexSpawnImpl): Promise<boolean> {
   if (spawnImpl) {
     try {

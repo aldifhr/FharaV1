@@ -39,19 +39,22 @@
       "level": "info",
       "payload": {
         "subtaskKey": "review",
-        "action": "complete",
-        "reasoning": "Task completed successfully, no further delegation needed",
-        "target": null,
+        "action": "execute",
+        "reasoning": "Reviewer reported critical/high findings that require a developer fix",
+        "target": {
+          "agentId": "agent-frontend",
+          "capability": "frontend-development"
+        },
         "decidedBy": "deterministic",
         "planVersion": 1,
         "step": 1,
-        "expectedOutcome": "objective:met",
+        "expectedOutcome": "fixed",
         "trace": {
           "at": 0,
           "stage": "decide",
-          "choice": "complete",
+          "choice": "execute",
           "source": "fast-path",
-          "reasonCode": "DECISION_COMPLETE",
+          "reasonCode": "DECISION_EXECUTE",
           "decisionId": "dec_task-1_1",
           "promptVersion": "v1",
           "schemaVersion": "1"

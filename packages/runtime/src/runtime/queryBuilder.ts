@@ -165,12 +165,16 @@ export class LocalQuery {
     for (const predicate of this.spec.filters) docs = docs.filter(predicate);
 
     const sortFields = [...this.spec.indexFields, "_creationTime"];
+    // Ties keep the written order: `_creationTime` repeats within one
+    // millisecond (a frozen clock or a burst), and an id is a random uuid, so
+    // sorting on it alone would swap two chat turns.
+    const written = new Map(docs.map((doc, position) => [doc._id, position]));
     docs.sort((a, b) => {
       for (const field of sortFields) {
         const result = compareValues(a[field], b[field]);
         if (result !== 0) return result;
       }
-      return compareValues(a._id, b._id);
+      return (written.get(a._id) ?? 0) - (written.get(b._id) ?? 0);
     });
     if (this.spec.order === "desc") docs.reverse();
     return docs;

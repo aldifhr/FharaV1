@@ -249,11 +249,6 @@ function errorText(error: unknown): string {
 
 let current: OpencodeDetection | null = null;
 
-/** The last detection this worker ran (null = not yet). */
-export function currentOpencodeDetection(): OpencodeDetection | null {
-  return current;
-}
-
 /** Store a detection (the catalog loop; tests). */
 export function setOpencodeDetection(detection: OpencodeDetection | null): void {
   current = detection;

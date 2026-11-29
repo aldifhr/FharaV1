@@ -130,7 +130,7 @@ export default function Sidebar({
     <>
       <CommandMenu open={commandOpen} onClose={() => setCommandOpen(false)} projectId={projectId} />
 
-      <aside aria-label="App rail" className="shell-scroll flex h-full w-sidebar-rail shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-line bg-panel py-3 max-[979px]:hidden">
+      <aside aria-label="App rail" className="shell-scroll flex h-full w-sidebar-rail shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-line bg-panel-2 py-3 max-[979px]:hidden">
         <Logo onNavigate={closeDrawer} />
         <div className="mt-2 flex flex-col items-center gap-1">
           <RailItem icon={Plus} label="New project" onClick={() => { setCollapsedPref(false); openNewProject(); }} />
@@ -173,8 +173,8 @@ export default function Sidebar({
           >
             <Menu size={19} strokeWidth={1.7} />
           </button>
-          <span className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-gradient-to-br from-brand to-brand-2 text-[13px] font-bold text-white">F</span>
-          <span className="text-[15px] font-semibold tracking-tight">Fhara</span>
+          <span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-brand text-[12.5px] font-bold text-brand-ink">F</span>
+          <span className="text-[14.5px] font-semibold tracking-[-0.025em]">Fhara</span>
           <div className="ml-auto w-40">
             <SearchBox chord={chord} onOpen={openCommand} />
           </div>

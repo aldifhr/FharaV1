@@ -87,6 +87,26 @@ export function routePrimaryAgent(
   const capabilities = classification.suggestedCapabilities;
   const primaryCapability = capabilities[0] ?? "general";
 
+  // Plan 019: a write task without a decided capability is not routed at
+  // all. The LLM classifier names the capability out of the agent registry,
+  // and keywords never pick it; when nothing was decided, the caller blocks
+  // with this reason instead of guessing an agent (allowFallback included —
+  // falling back to the top agent would hand a change to a read-only role).
+  if (
+    (classification.kind === "code_change" || classification.kind === "multi") &&
+    (!capabilities[0] || canonicalCapability(capabilities[0]) === CAPABILITY.GENERAL)
+  ) {
+    return {
+      primaryAgent: null,
+      primaryCapability: capabilities[0] ?? CAPABILITY.GENERAL,
+      strategy: "single",
+      needsAdditionalAgents: false,
+      reasoning: [`Classification: ${classification.kind} (${classification.reasons.join("; ")})`],
+      unavailableReason:
+        "No capability was decided for this write request: the LLM classifier and the agent registry choose the owner (no keyword fallback).",
+    };
+  }
+
   const agent = routeCapability(primaryCapability, enabled, {
     allowFallback: options.allowFallback,
   });
@@ -422,7 +442,13 @@ export function evaluateDelegation(input: {
     needsQa &&
     hasQaAgent &&
     !hasRunQa &&
-    !input.plannedCapabilities?.includes("browser-testing") &&
+    // Same canonical comparison as the recommendation path above: a plan node
+    // whose capability is "QA" or "Browser Testing" (LLMs emit both, and plan
+    // validation only lower-cases) already covers this, so a second QA node here
+    // would run QA twice for the same work.
+    !(input.plannedCapabilities ?? []).some(
+      (planned) => canonicalCapability(planned) === canonicalCapability(CAPABILITY.BROWSER_TESTING)
+    ) &&
     branchDepth < maxDepth &&
     (policy.maxDelegations === undefined ||
       budget.delegationCount < policy.maxDelegations) &&
@@ -461,5 +487,9 @@ export function preventCircularDelegation(
   chain: string[],
   nextCapability: string
 ): boolean {
-  return chain.includes(nextCapability);
+  // Both sides go through the one alias map: a chain entry stored as
+  // "frontend-development" is the same capability as a recommendation for
+  // "FRONTEND"/"frontend", so comparing the raw strings let the loop through.
+  const wanted = canonicalCapability(nextCapability);
+  return chain.some((capability) => canonicalCapability(capability) === wanted);
 }

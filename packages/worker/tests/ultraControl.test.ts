@@ -413,7 +413,9 @@ describe("(f) Indonesian change requests: complexity and review", () => {
       const c = classifyCommand(command);
       expect(c.kind, command).toBe("code_change");
       expect(c.reasons, command).toContain("change request detected");
-      expect(c.suggestedCapabilities[0], command).toBe("frontend-development");
+      // Plan 019: the UI owner is the model's decision over the registry;
+      // the text layer names no role.
+      expect(c.suggestedCapabilities, command).toEqual([]);
     }
   });
 

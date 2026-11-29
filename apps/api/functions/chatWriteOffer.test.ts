@@ -20,6 +20,7 @@ let reply: (call: Call) => string = () => "ok";
 const queued = vi.hoisted(() => ({ count: 0 }));
 
 vi.mock("./lib/chat/llm", () => ({
+  cheapestChatConfig: async () => ({ baseUrl: "http://llm.test", apiKey: "k", model: "m", provider: "openai-compatible" }),
   resolveConfigFromProviders: async () => ({ baseUrl: "http://llm.test", apiKey: "k", model: "m", provider: "openai-compatible" }),
   completeWithAgent: async (
     system: string,
@@ -34,11 +35,20 @@ vi.mock("./lib/chat/llm", () => ({
     return { content, reasoning: "", reasoningDurationMs: 0 };
   },
 }));
-const llmIntent = vi.hoisted(() => ({ intent: "ask", subtype: "research" }));
+const llmIntent = vi.hoisted(() => ({
+  intent: "ask",
+  subtype: "research",
+  /**
+   * The classifier's structured owner (plan 021). A write request the model
+   * read as work names the role here; no role means no one was sent it.
+   */
+  owner: null as { role: string; kind: string; files: string[]; confidence: number } | null,
+}));
 vi.mock("./lib/chat/classify", () => ({
   classifyIntent: async () => ({
     intent: llmIntent.intent,
     subtype: llmIntent.subtype,
+    ...(llmIntent.owner ? { owner: llmIntent.owner } : {}),
     requiresWorkspace: false,
     requiresExecution: false,
     confidence: 1,
@@ -123,6 +133,7 @@ const speaker = (call: Call) => /^You are (\w+),/.exec(call.system)?.[1] ?? "?";
 beforeEach(() => {
   llmIntent.intent = "ask";
   llmIntent.subtype = "research";
+  llmIntent.owner = null;
   calls.length = 0;
   queued.count = 0;
   reply = () => "ok";
@@ -135,6 +146,9 @@ afterEach(() => {
 
 describe("write requests in chat get a short reply and a routed Create task offer", () => {
   test("@Frontend asked to create bold.html: short-reply prompt, offer routed to Frontend, no task, no Unverified line", async () => {
+    // The classifier reads the request as work; the user's @mention binds the owner.
+    llmIntent.intent = "task";
+    llmIntent.subtype = "implementation";
     const { t, projectId, frontendId } = await setup({ worker: "none" });
     reply = () => "Siap, bold.html akan saya buat lewat task — balas gas atau tekan Create task.";
     const replies = await ask(t, projectId, "@Frontend tolong buatkan bold.html dengan teks 'Hello World' dengan menggunakan css dan js serta teksnya bold", [frontendId]);
@@ -156,6 +170,8 @@ describe("write requests in chat get a short reply and a routed Create task offe
   });
 
   test("'gas' after the Frontend offer starts the task: Frontend owns it, CTO and QA stay in the pool, the hint is stored", async () => {
+    llmIntent.intent = "task";
+    llmIntent.subtype = "implementation";
     const { t, projectId, frontendId, ctoId, qaId } = await setup({ worker: "none" });
     reply = () => "Siap, saya kerjakan lewat task.";
     await ask(t, projectId, "@Frontend tolong buatkan bold.html dengan teks 'Hello World'", [frontendId]);
@@ -169,6 +185,11 @@ describe("write requests in chat get a short reply and a routed Create task offe
   });
 
   test("an un-mentioned HTML file request goes to the CTO first (System line), which offers the task to Frontend", async () => {
+    // Nobody was @mentioned: the classifier names WHO, and the CTO still answers
+    // first because a work-shaped message goes to the orchestrator (plan 059).
+    llmIntent.intent = "task";
+    llmIntent.subtype = "implementation";
+    llmIntent.owner = { role: "frontend", kind: "implementation", files: [], confidence: 0.9 };
     const { t, projectId, frontendId, ctoId, qaId } = await setup({ worker: "none" });
     reply = (call) => (speaker(call) === "CTO" ? "@Frontend tolong buatkan file ultimate.html-nya. Klik Create task." : "Siap.");
     const all = await ask(t, projectId, "buatkan file ultimate.html dengan teks 'Ultimate is a new vision' dengan background yang menarik");

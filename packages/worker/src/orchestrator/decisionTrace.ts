@@ -1,4 +1,7 @@
 import { z } from "zod";
+// Relative: the api suite imports this module (its rows are written through the
+// real event log) and only the worker's tsconfig maps "@/" to src.
+import { hasAnyWord } from "../utils/textMatch";
 
 export const TRACE_PROMPT_VERSION = "v1";
 export const TRACE_SCHEMA_VERSION = "1";
@@ -8,6 +11,13 @@ const REASON_CODES = [
   "FLAG_OFF", "UNAMBIGUOUS_SHAPE", "LLM_SCHEMA_VALID", "LLM_INVALID", "LLM_UNAVAILABLE",
   "BUDGET_VETO", "VALIDATOR_OVERRIDE", "DECISION_EXECUTE", "DECISION_DELEGATE", "DECISION_REPLAN",
   "DECISION_COMPLETE", "DECISION_ASK_USER", "STEP_LIMIT", "FALLBACK_RECORDED",
+  // Plan 019: the model proposed a write kind without a capability the agent
+  // registry offers, so the read-only fallback stands (fail closed).
+  "CAPABILITY_NOT_OFFERED",
+  // Plan 019: the reply held no JSON object (LLM_INVALID), or held one that
+  // does not match the classifier schema (LLM_SCHEMA_MISMATCH), so the
+  // read-only fallback stands. Two codes, because the fix differs.
+  "LLM_SCHEMA_MISMATCH",
 ] as const;
 
 export type TraceSource = (typeof SOURCES)[number];
@@ -47,9 +57,9 @@ export function reasonCodeFor(action: string, flags: { stepLimit?: boolean; fall
 
 /** Production emitter for fallback reasons: free text is mapped to an enum, never stored. */
 export function fallbackTrace(reason: string): DecisionTrace {
-  const reasonCode: TraceReasonCode = /budget/i.test(reason)
+  const reasonCode: TraceReasonCode = hasAnyWord(reason, ["budget"])
     ? "BUDGET_VETO"
-    : /invalid|unparseable/i.test(reason)
+    : hasAnyWord(reason, ["invalid", "unparseable"])
       ? "LLM_INVALID"
       : "FALLBACK_RECORDED";
   return buildDecisionTrace({ stage: "decide", choice: "fallback", source: "fallback", reasonCode });

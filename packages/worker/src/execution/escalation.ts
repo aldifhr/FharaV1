@@ -107,6 +107,25 @@ function parseJson(text: string | null): unknown {
 }
 
 /**
+ * Whether the CTO or the user already allowed this escalation kind + detail
+ * ("Widen the scope to this file" records `{kind: "out_of_scope", detail}`).
+ * A detail may list several values; a missing detail allows the whole kind.
+ */
+export function isEscalationAllowed(
+  allowed: Array<{ kind: string; detail?: string }> | undefined,
+  kind: string,
+  detail: string
+): boolean {
+  const parts = (value: string) => value.split(",").map((part) => part.trim()).filter(Boolean);
+  return (allowed ?? []).some((entry) => {
+    if (entry.kind !== kind) return false;
+    if (!entry.detail) return true;
+    const allowedParts = parts(entry.detail);
+    return allowedParts.includes(detail.trim()) || parts(detail).some((part) => allowedParts.includes(part));
+  });
+}
+
+/**
  * Detect an escalation from the proposed files before anything is staged.
  * `currentContent` returns the file's current (staged or disk) content.
  * Returns null when the change stays inside its contract.
@@ -119,13 +138,12 @@ export async function detectEscalation(input: {
   allowed?: Array<{ kind: string; detail?: string }>;
 }): Promise<Escalation | null> {
   const { subtask } = input;
-  const isAllowed = (kind: string, detail: string) =>
-    (input.allowed ?? []).some(
-      (entry) =>
-        entry.kind === kind &&
-        (!entry.detail || entry.detail.split(/,\s*/).some((part) => detail.split(/,\s*/).includes(part)))
-    );
+  const isAllowed = (kind: string, detail: string) => isEscalationAllowed(input.allowed, kind, detail);
   for (const file of input.files) {
+    // The user (or the CTO) may already have widened the scope for this exact
+    // file: answering the question has to let the retry through, or the subtask
+    // fails identically until the task runs out of attempts.
+    if (isAllowed("out_of_scope", file.filePath)) continue;
     if (!isPathWithinOwnership(file.filePath, subtask.allowedPaths)) {
       return {
         kind: "out_of_scope",

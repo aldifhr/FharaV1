@@ -61,20 +61,6 @@ export function detectTailscaleIPv4({ exec = execFileSync, interfaces = os.netwo
   return pickTailscaleIPv4(interfaces);
 }
 
-/** The MagicDNS name (machine.tailnet.ts.net), or null. Best effort. */
-export function detectTailscaleDnsName({ exec = execFileSync } = {}) {
-  for (const bin of CLI_CANDIDATES) {
-    try {
-      const status = JSON.parse(exec(bin, ["status", "--json"], { encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "ignore"] }));
-      const name = String(status?.Self?.DNSName ?? "").replace(/\.$/, "").toLowerCase();
-      return /^[a-z0-9.-]+$/.test(name) && name ? name : null;
-    } catch {
-      // try the next one
-    }
-  }
-  return null;
-}
-
 /** The port Next will use: -p/--port flag, then PORT, then 3000. */
 export function nextPort(args, env) {
   for (let i = 0; i < args.length; i++) {

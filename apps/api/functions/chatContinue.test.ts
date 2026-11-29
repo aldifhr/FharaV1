@@ -21,6 +21,7 @@ vi.mock("./lib/chat/llm", async () => {
   const { ChatStreamError } = await import("./lib/chat/streamLimits");
   (globalThis as any).__ChatStreamError = ChatStreamError;
   return {
+    cheapestChatConfig: async () => ({ baseUrl: "http://llm.test", apiKey: "k", model: "m", provider: "openai-compatible" }),
     resolveConfigFromProviders: async () => ({ baseUrl: "http://llm.test", apiKey: "k", model: "m", provider: "openai-compatible" }),
     completeWithAgent: async (system: string, history: Call["history"], _config: unknown, onChunk?: (c: { content: string; reasoning: string }) => void) => {
       llm.calls.push({ system, history });

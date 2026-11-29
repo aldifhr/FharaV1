@@ -1162,8 +1162,13 @@ export default defineSchema({
     ),
     reason: v.optional(v.string()),
     capability: v.optional(v.string()),
+    // Plan 022: durable command receipt per task. A replayed delegation command
+    // (same task, same key) returns the row it already recorded and writes no
+    // second event; a new plan version brings a new key.
+    idempotencyKey: v.optional(v.string()),
     createdAt: v.number(),
   }).index("by_task", ["taskId"])
+    .index("by_task_and_idempotency", ["taskId", "idempotencyKey"])
     // Project delete cascade (projects.cascadeDelete).
     .index("by_project", ["projectId"]),
 

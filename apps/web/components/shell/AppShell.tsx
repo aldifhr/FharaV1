@@ -14,9 +14,9 @@ export default function AppShell({
   mainClassName?: string;
 }) {
   return (
-    <div className="flex h-screen overflow-hidden bg-transparent text-ink max-[979px]:h-auto max-[979px]:min-h-screen max-[979px]:flex-col">
+    <div className="flex h-screen overflow-hidden bg-canvas text-ink max-[979px]:h-auto max-[979px]:min-h-screen max-[979px]:flex-col">
       <Sidebar projectId={projectId} />
-      <main className={`min-w-0 flex-1 overflow-y-auto shell-scroll ${mainClassName}`}>
+      <main className={`min-w-0 flex-1 overflow-y-auto bg-dots shell-scroll ${mainClassName}`}>
         <div className={`mx-auto w-full ${maxWidth}`}>{children}</div>
       </main>
     </div>

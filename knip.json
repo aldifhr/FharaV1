@@ -1,8 +1,5 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignore": [
-    "**/.moagent-worktrees/**"
-  ],
   "workspaces": {
     ".": {
       "entry": ["electron/main.cjs", "electron/preload.cjs", "scripts/*.mjs"],
@@ -17,8 +14,10 @@
       "ignoreDependencies": ["tailwindcss", "tw-animate-css"]
     },
     "apps/api": {
-      "entry": ["runtime/**/*.ts"],
-      "project": ["runtime/**/*.ts"],
+      // The backend's modules are loaded by name through the runtime registry,
+      // so every function module is an entry point.
+      "entry": ["functions/**/*.ts"],
+      "project": ["functions/**/*.ts"],
       "ignoreDependencies": ["vite"]
     },
     "packages/worker": {

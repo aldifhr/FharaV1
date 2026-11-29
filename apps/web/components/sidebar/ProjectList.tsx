@@ -35,20 +35,20 @@ function ProjectRows({
           const selected = currentId === p._id;
           const c = counts?.[p._id];
           return (
-            <li key={p._id} className={`group relative flex items-center rounded-lg transition ${selected ? "bg-hover" : "hover:bg-hover"}`}>
+            <li key={p._id} className={`group relative flex items-center rounded-field transition ${selected ? "bg-brand-soft" : "hover:bg-hover"}`}>
               <Link
                 href={`/project/${p._id}`}
                 onClick={() => onSelect?.(p._id)}
                 aria-current={selected ? "page" : undefined}
-                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-[7px] outline-none focus-visible:ring-2 focus-visible:ring-ink/30"
+                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-field px-2 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ink/30"
               >
-                <ProjectAvatar name={p.name} size={22} />
-                <span className={`min-w-0 flex-1 truncate text-[15px] ${selected ? "font-medium text-ink" : "text-ink"}`}>{p.name}</span>
+                <ProjectAvatar name={p.name} size={20} />
+                <span className={`min-w-0 flex-1 truncate text-[13px] ${selected ? "font-medium text-brand" : "text-ink"}`}>{p.name}</span>
                 {c && c.open + c.needsYou > 0 && (
                   <span
                     title={`${c.open} in flight${c.needsYou ? ` · ${c.needsYou} need you` : ""}`}
-                    className={`ml-1 flex h-5 min-w-5 items-center justify-center rounded-md border px-1.5 text-[11px] font-medium tabular-nums group-hover:opacity-0 [@media(hover:none)]:group-hover:opacity-100 ${
-                      c.needsYou ? "border-warn/30 text-warn" : "border-line-strong text-ink-2"
+                    className={`ml-1 flex h-5 min-w-5 items-center justify-center rounded-[5px] border px-1 font-mono text-[10.5px] font-semibold tabular-nums group-hover:opacity-0 [@media(hover:none)]:group-hover:opacity-100 ${
+                      c.needsYou ? "border-warn/30 text-warn" : "border-line text-ink-2"
                     }`}
                   >
                     {c.needsYou || c.open}
@@ -60,7 +60,7 @@ function ProjectRows({
                 onClick={() => onRemove(p)}
                 aria-label={`Delete ${p.name}`}
                 title="Delete project"
-                className="absolute right-1.5 hidden h-6 w-6 items-center justify-center rounded-md text-ink-3 outline-none hover:bg-danger/10 hover:text-danger focus-visible:flex focus-visible:ring-2 focus-visible:ring-danger/40 group-hover:flex dark:hover:bg-danger/15 [@media(hover:none)]:hidden"
+                className="absolute right-1.5 hidden h-6 w-6 items-center justify-center rounded-[5px] text-ink-3 outline-none hover:bg-danger/10 hover:text-danger focus-visible:flex focus-visible:ring-2 focus-visible:ring-danger/40 group-hover:flex dark:hover:bg-danger/15 [@media(hover:none)]:hidden"
               >
                 <Trash2 size={13} />
               </button>
@@ -72,7 +72,7 @@ function ProjectRows({
         <button
           type="button"
           onClick={() => setShowAll((v) => !v)}
-          className="mt-0.5 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[14px] text-ink-2 hover:bg-hover hover:text-ink"
+          className="mt-0.5 flex w-full items-center gap-2 rounded-field px-2 py-1.5 text-left text-[12px] text-ink-2 hover:bg-hover hover:text-ink"
         >
           <span aria-hidden="true" className={`inline-block text-ink-3 transition-transform ${showAll ? "rotate-90" : ""}`}>›</span>
           {showAll ? "Show less" : `${projects.length - SHOWN} more`}

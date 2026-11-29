@@ -24,7 +24,6 @@
     "effect": "catalog:",
     "effect-acp": "workspace:*",
     "parse5": "^8.1.1",
-    "pg": "^8.23.1",
     "postcss": "^8.5.32",
     "tldts": "^7.4.19",
     "undici": "^7.28.0",

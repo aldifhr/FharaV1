@@ -11,7 +11,7 @@ import type { TokenUsageFn } from "@/types/llm";
 import { providerHealth } from "@/llm/health";
 import type { TaskLlmResolver } from "@/llm/resolver";
 import { CAPABILITY, type AgentDefinition, type Classification, type ExecutionPlan } from "@/types";
-import { capabilitiesOf, describeCapabilities, isAgentEnabled } from "./capabilities";
+import { capabilitiesOf, defaultWriteCapability, describeCapabilities, isAgentEnabled } from "./capabilities";
 import { qaWarranted } from "./qaWarrant";
 import { verificationPlan } from "./verificationPlan";
 export { BROWSER_QA_REQUESTED, qaWarranted } from "./qaWarrant";
@@ -832,7 +832,14 @@ export function heuristicPlan(input: PlannerInput): ExecutionPlan {
         title: "Implement the change",
         description: command,
         kind: "code_change",
-        capability: classification.suggestedCapabilities[0] ?? CAPABILITY.FRONTEND,
+        // Plan 019: the classifier's capability (an LLM decision over the
+        // registry), else the registry's writable agent. `general` keeps the
+        // node unroutable — the scheduler blocks it with a recorded reason
+        // instead of a keyword or a hardcoded default doing the routing.
+        capability:
+          classification.suggestedCapabilities[0] ??
+          defaultWriteCapability(agents) ??
+          CAPABILITY.GENERAL,
         dependencies: [],
         order: 0,
       },

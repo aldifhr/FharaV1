@@ -4,28 +4,26 @@
     "chg-013",
     "chg-014",
     "cmd-007",
+    "mul-001",
+    "mul-002",
+    "mul-003",
+    "mul-004",
     "real-001",
     "real-002",
-    "real-003",
     "real-006",
-    "real-007",
     "real-019",
-    "real-024",
-    "real-025",
-    "real-027",
     "res-006",
     "x-api-en",
     "x-api-id",
-    "x-design-id",
     "x-explain-id",
-    "x-greet-id",
-    "x-qa-nocode-en",
-    "x-qa-nocode-id",
-    "x-verify-en",
-    "x-verify-id"
+    "x-greet-id"
   ],
   "notes": {
-    "chg-013": "diperbaiki oleh classifier semantik (flag ORCHESTRATOR_SEMANTIC_CLASSIFIER); tidak ditambal regex",
-    "chg-014": "diperbaiki oleh classifier semantik (flag ORCHESTRATOR_SEMANTIC_CLASSIFIER); tidak ditambal regex"
+    "chg-013": "fixed by the semantic classifier (ORCHESTRATOR_SEMANTIC_CLASSIFIER, plan 019); not patched with another regex",
+    "chg-014": "fixed by the semantic classifier (ORCHESTRATOR_SEMANTIC_CLASSIFIER, plan 019); not patched with another regex",
+    "mul-001": "kind multi is the semantic classifier's decision (plan 019); the deterministic layer only reads the change kind",
+    "mul-002": "kind multi is the semantic classifier's decision (plan 019); the deterministic layer only reads the change kind",
+    "mul-003": "kind multi is the semantic classifier's decision (plan 019); the deterministic layer only reads the change kind",
+    "mul-004": "kind multi is the semantic classifier's decision (plan 019); the deterministic layer only reads the change kind"
   }
 }

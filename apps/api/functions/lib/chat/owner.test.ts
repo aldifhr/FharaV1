@@ -35,10 +35,16 @@ describe("chat owner: structured routing only", () => {
     expect(who(owner("any language", { routing: routing("cto") }))).toBe("CTO");
   });
 
-  it("no classifier role falls back to a named file, then the CTO conversationally", () => {
-    expect(who(owner("ubah ultimate.html", { routing: routing(null, ["ultimate.html"]) }))).toBe("Frontend");
+  it("no classifier role: no file-name guess, the CTO answers conversationally", () => {
+    // A file name in the text is not a role (plan 021): only the validated
+    // classifier route names one, so "ubah ultimate.html" stays with the CTO.
+    expect(who(owner("ubah ultimate.html", { routing: routing(null, ["ultimate.html"]) }))).toBe("CTO");
     expect(who(owner("menurutmu nama produk ini bagus?"))).toBe("CTO");
     expect(who(owner("menurutmu nama produk ini bagus?", { team: team.filter((a) => a.role !== "cto") }))).toBe("Designer");
+  });
+
+  it("the routed role wins over the words a keyword scorer would read", () => {
+    expect(who(owner("tambah endpoint /users di ultimate.html", { routing: routing("backend") }))).toBe("Backend");
   });
 
   it("previous responder wins over a new classification", () => {

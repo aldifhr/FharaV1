@@ -43,12 +43,12 @@ export function Logo({ onNavigate }: { onNavigate?: () => void }) {
       href="/"
       onClick={onNavigate}
       aria-label="Fhara home"
-      className="group relative flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-gradient-to-br from-brand to-brand-2 text-white shadow-[0_6px_14px_-6px_rgb(109_94_252_/_0.8)] outline-none transition-transform hover:-translate-y-px focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+      className="group relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand text-brand-ink outline-none transition-colors hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
     >
-      <span aria-hidden="true" className="absolute inset-[3px] rounded-[10px] border border-white/25" />
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M12 3.5 4.5 12 12 20.5 19.5 12 12 3.5Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
-        <path d="M12 3.5v17M4.5 12h15" stroke="currentColor" strokeWidth="1.4" />
+      <span aria-hidden="true" className="absolute inset-[3px] rounded-[7px] border border-brand-ink/25" />
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 3.5 4.5 12 12 20.5 19.5 12 12 3.5Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+        <path d="M12 3.5v17M4.5 12h15" stroke="currentColor" strokeWidth="1.5" />
         <circle cx="12" cy="12" r="2.2" fill="currentColor" />
       </svg>
     </Link>
@@ -74,11 +74,11 @@ export function SidebarHeader({
     );
   }
   return (
-    <div className="flex h-10 items-center gap-2.5 px-1">
+    <div className="flex h-9 items-center gap-2.5 px-1">
       <Logo onNavigate={onNavigate} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] font-semibold leading-tight tracking-tight text-ink">Fhara</p>
-        <p className="text-[11px] leading-tight text-ink-3">Console</p>
+        <p className="truncate text-[14.5px] font-semibold leading-none tracking-[-0.025em] text-ink">Fhara</p>
+        <p className="mt-1 truncate text-[11px] leading-none text-ink-3">Control plane</p>
       </div>
       {onToggleCollapsed && (
         <button type="button" onClick={onToggleCollapsed} aria-label="Collapse sidebar" title="Collapse sidebar" className={`${iconBtn} max-[979px]:hidden`}>
@@ -98,26 +98,28 @@ export function SearchBox({ chord, onOpen, rail = false, collapsed = false, onTo
     </div>
   );
   return (
-    <div className="flex h-9 w-full items-center rounded-field border border-line bg-panel shadow-card transition-colors focus-within:border-brand/50 hover:border-line-strong">
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={`Search projects, tasks and agents (${chord})`}
-        className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-l-field px-2.5 text-left text-[13.5px] text-ink-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/40"
-      >
-        <Search size={15} strokeWidth={ICON_STROKE} aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate">Search anything</span>
-        <kbd className="rounded-md border border-line bg-inset px-1.5 py-px font-sans text-[10.5px] font-medium text-ink-3">{chord}</kbd>
-      </button>
+    <div className="flex items-center gap-1">
+      <div className="flex h-8 min-w-0 flex-1 items-center rounded-field border border-line bg-panel-2 transition-colors focus-within:border-brand/50 hover:border-line-strong">
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Search projects, tasks and agents (${chord})`}
+          className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-l-field px-2.5 text-left text-[12.5px] text-ink-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/40"
+        >
+          <Search size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate">Search or jump to</span>
+          <kbd className="rounded-[5px] border border-line bg-panel px-1.5 py-px font-mono text-[10px] font-medium tracking-tight text-ink-3">{chord}</kbd>
+        </button>
+      </div>
       {onToggleCollapsed && (
         <button
           type="button"
           onClick={onToggleCollapsed}
           aria-label="Collapse sidebar"
           title="Collapse sidebar"
-          className="mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-field text-ink-3 outline-none transition-colors hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40"
+          className="flex h-8 w-7 shrink-0 items-center justify-center rounded-field text-ink-3 outline-none transition-colors hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40"
         >
-          <PanelLeftClose size={16} strokeWidth={ICON_STROKE} />
+          <PanelLeftClose size={15} strokeWidth={ICON_STROKE} />
         </button>
       )}
     </div>

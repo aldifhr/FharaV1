@@ -63,9 +63,12 @@ export function runCase(testCase: ClassifierCase): CaseResult {
   if (want.strategy && got.strategy !== want.strategy) {
     mismatches.push(`strategy: expected ${want.strategy}, got ${got.strategy}`);
   }
-  if (want.primaryCapability && got.suggestedCapabilities[0] !== want.primaryCapability) {
-    mismatches.push(`primaryCapability: expected ${want.primaryCapability}, got ${got.suggestedCapabilities[0] ?? "none"}`);
-  }
+  // Plan 019: `primaryCapability` is NOT compared here. The deterministic
+  // layer no longer decides a role (the LLM classifier names the capability
+  // out of the agent registry), so this gate scores the kind/strategy/
+  // investigation/commands it still owns. The same labels are measured
+  // against the semantic classifier by `classifier.model.live.test.ts`
+  // (opt-in, paid) and by behaviour tests such as `registryRouting.test.ts`.
   if (want.investigation !== undefined && Boolean(got.investigation) !== want.investigation) {
     mismatches.push(`investigation: expected ${want.investigation}, got ${Boolean(got.investigation)}`);
   }

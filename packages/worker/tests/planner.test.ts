@@ -247,9 +247,18 @@ describe("planner", () => {
   it("plans parallel frontend and backend work for multi-domain requests", () => {
     const command =
       "add a new settings page in the frontend and a settings API endpoint in the backend";
+    // Plan 019: `multi` and its owners are the LLM classifier's decision
+    // over the registry; the text layer only reads the request's kind.
+    const classification = {
+      ...classifyCommand(command),
+      kind: "multi" as const,
+      strategy: "dag" as const,
+      reasons: ["the request spans frontend and backend work"],
+      suggestedCapabilities: ["frontend-development", "backend-development"],
+    };
     const plan = heuristicPlan({
       command,
-      classification: classifyCommand(command),
+      classification,
       agents: [frontend, backend, reviewer],
       policy,
     });

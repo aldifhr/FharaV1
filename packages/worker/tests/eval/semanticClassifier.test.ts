@@ -46,8 +46,53 @@ describe("semantic classifier fallback (plan 085)", () => {
     expect(result.proposedChoice).toBe("code_change");
   });
 
-  it("unambiguous shapes stay on the regex fast path", async () => {
-    const result = await classifyCommandSemantic("fix typo in README.md", {
+  it("a fenced or prose-wrapped JSON reply is still read (live model shape)", async () => {
+    const reply = [
+      "Here is the classification:",
+      "```json",
+      JSON.stringify({ kind: "code_change", capability: "backend-development" }),
+      "```",
+    ].join("\n");
+    const result = await classifyCommandSemantic("perbaiki query lambat di /api/users", {
+      enabled: true,
+      capabilities: ["backend-development", "code-review", "research"],
+      complete: async () => ({ content: reply }),
+    });
+    expect(result.kind).toBe("code_change");
+    expect(result.suggestedCapabilities[0]).toBe("backend-development");
+    expect(result.source).toBe("llm");
+  });
+
+  it("takes the model's own kind vocabulary (change/review/chat) as a protocol alias", async () => {
+    const result = await classifyCommandSemantic("perbaiki tombol", {
+      enabled: true,
+      capabilities: ["frontend-development", "code-review"],
+      complete: async () => ({
+        content: JSON.stringify({
+          kind: "change",
+          capability: "frontend-development",
+          concerns: [{ category: "style", text: "button colour" }],
+        }),
+      }),
+    });
+    expect(result.kind).toBe("code_change");
+    expect(result.suggestedCapabilities[0]).toBe("frontend-development");
+    expect(result.source).toBe("llm");
+  });
+
+  it("a JSON object that names no protocol kind is recorded as a schema mismatch", async () => {
+    const result = await classifyCommandSemantic("perbaiki tombol", {
+      enabled: true,
+      capabilities: ["frontend-development"],
+      complete: async () => ({ content: JSON.stringify({ kind: "banana", capability: "frontend-development" }) }),
+    });
+    expect(result.kind).toBe("research");
+    expect(result.source).toBe("fallback");
+    expect(result.reasonCode).toBe("LLM_SCHEMA_MISMATCH");
+  });
+
+  it("unambiguous shapes stay on the deterministic fast path", async () => {
+    const result = await classifyCommandSemantic("hello", {
       enabled: true,
       complete: async () => { throw new Error("should not be called"); },
     });

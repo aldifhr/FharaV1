@@ -146,7 +146,7 @@ const done = (output: string, meta?: Record<string, unknown>): Outcome => ({ sta
 
 const UI_NODE = { ...node("ui", "code_change", "frontend-development"), allowedPaths: ["web/"] };
 const API_NODE = { ...node("api", "code_change", "backend-development", [], 1), allowedPaths: ["api/"] };
-const QA_FAILED: Step = { outcome: done("QA verdict: failed", { verdict: "failed", checks: [{ label: "button renders", status: "failed", details: "button missing" }] }) };
+const QA_FAILED: Step = { outcome: done("QA verdict: failed", { verdict: "failed", checks: [{ label: "button renders", status: "failed", details: "button missing", filePath: "web/page.tsx" }] }) };
 const QA_PASSED: Step = { outcome: done("QA verdict: passed", { verdict: "passed", checks: [{ label: "button renders", status: "passed" }] }) };
 const TYPECHECK_FAILED = { name: "typecheck", status: "failed", details: "api/server.ts(3,1): error TS2322", files: ["api/server.ts"] };
 const WRITES: Record<string, Step[]> = { ui: [{ files: ["web/page.tsx"], outcome: done("did ui") }], api: [{ files: ["api/server.ts"], outcome: done("did api") }] };
@@ -236,11 +236,19 @@ const SCENARIOS: Scenario[] = [
     // A REVISE on a review node never spawns an engine fix (the review loop owns it).
     name: "review-changes-requested",
     command: "Implement the feature",
-    plans: [plan("Implement the feature", [node("impl", "code_change", "frontend-development"), node("review", "review", "code-review", ["impl"], 1)])],
+    // The findings use the ReviewFinding shape the reviewer parses
+    // (filePath/description) and the impl node declares the file it wrote, so
+    // the fix owner is resolvable — the old file/message shape predates it.
+    plans: [
+      plan("Implement the feature", [
+        { ...node("impl", "code_change", "frontend-development"), allowedPaths: ["impl.txt"] },
+        node("review", "review", "code-review", ["impl"], 1),
+      ]),
+    ],
     steps: {
       impl: [{ files: ["impl.txt"], outcome: done("did impl") }],
       review: [
-        { outcome: done("changes requested", { verdict: "changes_requested", findings: [{ severity: "high", file: "impl.txt", message: "Handle the empty state" }] }) },
+        { outcome: done("changes requested", { verdict: "changes_requested", findings: [{ severity: "high", filePath: "impl.txt", description: "Handle the empty state" }] }) },
         { outcome: done("approved", { verdict: "approved", findings: [] }) },
       ],
     },

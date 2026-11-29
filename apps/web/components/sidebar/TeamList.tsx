@@ -36,16 +36,16 @@ function TeamRow({ agent, status, drafting, onOpen }: { agent: TeamAgent; status
         type="button"
         onClick={onOpen}
         title={`${name}${roleText ? ` (${roleText})` : ""} — ${detail}`}
-        className="flex w-full items-center gap-2.5 rounded-lg px-2 py-[7px] text-left outline-none transition hover:bg-hover focus-visible:ring-2 focus-visible:ring-ink/30"
+        className="flex w-full items-center gap-2.5 rounded-field px-2 py-1.5 text-left outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-ink/30"
       >
-        <InitialAvatar agent avatarParams={agent.avatarParams} name={name} size={24} status={view.avatar} />
-        <span className={`min-w-0 flex-1 truncate text-[15px] ${view.kind === "disabled" ? "text-ink-3" : "text-ink"}`}>
+        <InitialAvatar agent avatarParams={agent.avatarParams} name={name} size={22} status={view.avatar} />
+        <span className={`min-w-0 flex-1 truncate text-[13px] ${view.kind === "disabled" ? "text-ink-3" : "text-ink"}`}>
           {name}
-          {roleText && <span className="text-[13px] text-ink-3">{` · ${roleText}`}</span>}
+          {roleText && <span className="text-[11.5px] text-ink-3">{` · ${roleText}`}</span>}
         </span>
         <span
           data-status={view.kind}
-          className={`flex max-w-[46%] shrink-0 items-center gap-1.5 truncate text-right text-[13px] ${view.needsYou ? "text-ink" : "text-ink-3"}`}
+          className={`flex max-w-[46%] shrink-0 items-center gap-1.5 truncate text-right text-[11.5px] ${view.needsYou ? "text-ink" : "text-ink-3"}`}
         >
           <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT[view.kind]}`} />
           <span className="truncate">{view.label}</span>
@@ -86,7 +86,7 @@ function TeamRows({
         <button
           type="button"
           onClick={() => setShowAll((v) => !v)}
-          className="mt-0.5 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[14px] text-ink-2 hover:bg-hover hover:text-ink"
+          className="mt-0.5 flex w-full items-center gap-2 rounded-field px-2 py-1.5 text-left text-[12px] text-ink-2 hover:bg-hover hover:text-ink"
         >
           <span aria-hidden="true" className={`inline-block text-ink-3 transition-transform ${showAll ? "rotate-90" : ""}`}>›</span>
           {showAll ? "Show less" : `${hidden} more`}

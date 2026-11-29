@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { getFunctionName } from "../compat/server";
 import type { LocalDatabase } from "../db";
-import { getFunction } from "./registry";
+import { FUNCTION_MARKER, getFunction } from "./registry";
 import { validateArgs } from "./validate";
 import { LocalQuery } from "./queryBuilder";
 
@@ -129,6 +129,19 @@ export class LocalExecutor {
       });
     }
     return run();
+  }
+
+  /**
+   * An HTTP action from a route: its handler takes (ctx, request), not args.
+   * The marker is unwrapped here so a route can hold either form.
+   */
+  async runHttp(handler: any, request: Request): Promise<any> {
+    const marker = handler?.[FUNCTION_MARKER];
+    const definition = marker?.definition ?? handler;
+    const inner = typeof definition === "function" ? definition : definition?.handler;
+    if (typeof inner !== "function") throw new Error("The route has no HTTP handler");
+    const context = { lockHeld: false, transactionOpen: false, identity: null };
+    return this.executionContext.run(context, () => inner(this.context("httpAction"), request));
   }
 
   private async withExecutionLock<T>(fn: () => Promise<T>): Promise<T> {

@@ -3023,9 +3023,26 @@ export const recordDelegation = internalMutation({
     ),
     reason: v.optional(v.string()),
     capability: v.optional(v.string()),
+    /** Plan 022: a replayed delegation command returns the row it already wrote. */
+    idempotencyKey: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const id = await ctx.db.insert("delegations", { ...args, createdAt: Date.now() });
+    const { idempotencyKey, ...rest } = args;
+    const receiptKey = idempotencyKey?.trim();
+    if (receiptKey) {
+      // Read the receipt first: a replay is a no-op, not a second delegation
+      // row, event and decision record.
+      const existing = await ctx.db
+        .query("delegations")
+        .withIndex("by_task_and_idempotency", (q) => q.eq("taskId", args.taskId).eq("idempotencyKey", receiptKey))
+        .first();
+      if (existing) return existing._id;
+    }
+    const id = await ctx.db.insert("delegations", {
+      ...rest,
+      ...(receiptKey ? { idempotencyKey: receiptKey } : {}),
+      createdAt: Date.now(),
+    });
     const eventId = await appendTaskEvent(ctx, {
       taskId: args.taskId,
       projectId: args.projectId,

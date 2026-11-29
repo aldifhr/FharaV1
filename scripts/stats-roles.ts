@@ -11,8 +11,8 @@
  * deployment URL from the root .env (FHARA_BACKEND_URL, else FHARA_BACKEND_URL).
  * Reads only; nothing is written.
  */
-import { FharaRuntimeHttpClient } from "runtime/browser";
-import { anyApi } from "runtime/server";
+import { FharaRuntimeHttpClient } from "@fhara/runtime/browser";
+import { api } from "@fhara/runtime/api";
 import { loadRootEnv } from "./env.mjs";
 import { formatWorkloadTable, type WorkloadResult } from "../apps/api/functions/lib/workload";
 
@@ -26,7 +26,7 @@ function arg(name: string): string | undefined {
 
 async function main() {
   const { merged } = loadRootEnv();
-  const url = merged.FHARA_BACKEND_URL || merged.FHARA_BACKEND_URL;
+  const url = merged.FHARA_BACKEND_URL;
   if (!url) {
     console.error("No FharaRuntime URL: set FHARA_BACKEND_URL in the root .env (see .env.example).");
     process.exit(1);
@@ -42,7 +42,7 @@ async function main() {
   let projectName = "All projects";
   const wanted = arg("project");
   if (wanted) {
-    const projects = (await client.query(anyApi.projects.list, {})) as Array<{ _id: string; name: string }>;
+    const projects = (await client.query(api.projects.list, {})) as Array<{ _id: string; name: string }>;
     const match =
       projects.find((p) => p._id === wanted) ??
       projects.find((p) => p.name.toLowerCase() === wanted.toLowerCase());
@@ -54,7 +54,7 @@ async function main() {
     projectName = match.name;
   }
 
-  const result = (await client.query(anyApi.workload.byRole, {
+  const result = (await client.query(api.workload.byRole, {
     sinceDays: days,
     ...(projectId ? { projectId } : {}),
   })) as WorkloadResult & { truncated: string[] };

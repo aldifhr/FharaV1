@@ -73,7 +73,6 @@ import {
 import { stripToolCallMarkup } from "./lib/chat/strip";
 import { replyEchoKey } from "./lib/chat/replyEcho";
 import { offerForReply, planWriteOffer } from "./lib/chat/writeOffer";
-import { isPoliteWriteRequest } from "./lib/chat/offerBrief";
 import { firstReasoningSentence, intentLineFor, stripInternalPhrasing, toolStepFor } from "./lib/chat/activity";
 import { completeWithSnapshot, type ChatSnapshotScope } from "./lib/chat/snapshot";
 import { readRepoSnapshot } from "./lib/chat/repoSnapshot";
@@ -226,7 +225,10 @@ async function resolveIntent(
     contextSummary?: string | null;
   }
 ): Promise<IntentResult> {
-  const fast = classifyChatIntent(text);
+  // The LLM decides WHAT the message is. These shapes are deterministic guards
+  // on top of it (an explicit "do not create a task", a question/advice/
+  // confirmation shape, a paste, an option pick, a run command); no change-verb
+  // word list short-circuits the classifier (plan 021).
   const fastIsAsk = hasAskShape(text);
   // Active task for router context: read the project's running/queued task.
   let activeTaskForRouter: { title: string; status: string } | null = null;
@@ -269,16 +271,6 @@ async function resolveIntent(
       requiresExecution: true,
       confidence: 1,
       reasoning: "run-command request (suggestion only; Create task starts it)",
-    };
-  }
-  if (fast.kind === "task" && !fastIsAsk) {
-    return {
-      intent: "task",
-      subtype: "implementation",
-      requiresWorkspace: true,
-      requiresExecution: true,
-      confidence: 1,
-      reasoning: "deterministic change request (suggestion only)",
     };
   }
   const routingCtx = {
@@ -997,7 +989,18 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
         return;
       }
 
-      const personalWrite = planWriteOffer({ speaker: agent, isCto: resolveRoleKey(agent.role) === "cto", addressed: true, team: [agent], text: lastText, taskIntent: { kind: !hasAskShape(lastText) ? classifyChatIntent(lastText).kind : "chat", runCommands: detectChatRunCommands(lastText) ?? undefined }, optionPick, repoSnapshot });
+      // This lane has no CTO, but the model still reads the request: only a
+      // task it chose offers Create task, and a question never does (plan 021).
+      // It fails closed to chat — the reply's own "this needs file writes"
+      // still offers one through offerForReply.
+      const personalConfig = await cheapestChatConfig(llmProviders, resolveOpts);
+      const personalIntent = await classifyIntent(lastText, personalConfig, null, {
+        roles: ROLE_KEYS as unknown as IntentRoutingContext["roles"],
+        team: [agent],
+        historyLines: history.slice(-6).map((row) => `${row.authorType === "user" ? "User" : "Agent"}: ${row.content.slice(0, 300)}`),
+        contextSummary: data.contextSummary,
+      });
+      const personalWrite = planWriteOffer({ speaker: agent, isCto: resolveRoleKey(agent.role) === "cto", addressed: true, team: [agent], text: lastText, taskIntent: { kind: personalIntent?.intent === "task" ? "task" : "chat", runCommands: detectChatRunCommands(lastText) ?? undefined }, optionPick, repoSnapshot });
       const repoTools = scopeProjectId ? await repoToolsAvailability(ctx, scopeProjectId) : null;
       const useRepoTools = repoTools?.available === true;
       const skillLoader = chatSkillLoader(ctx, agent);
@@ -1013,7 +1016,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
         // Repo grounding only with a project attached (snapshot/tools);
         // without one it made every answer open with "belum saya cek repo".
         ...(scopeProjectId ? buildGroundingGuidance(useRepoTools, skillLoader !== undefined) : []),
-        ...(scopeProjectId && personalWrite.offer ? buildPlanningGuidance(agent, { isOrchestrator: false, taskIntent: { ...classifyChatIntent(lastText), kind: "task" }, assigneeName: personalWrite.assignee ? roleLabel(personalWrite.assignee.role) : undefined, codeInChat: personalWrite.codeInChat, plan: personalWrite.plan }) : []),
+        ...(scopeProjectId && personalWrite.offer ? buildPlanningGuidance(agent, { isOrchestrator: false, taskIntent: { kind: "task", frontend: false, backend: false, testing: false, security: false }, assigneeName: personalWrite.assignee ? roleLabel(personalWrite.assignee.role) : undefined, codeInChat: personalWrite.codeInChat, plan: personalWrite.plan }) : []),
         wantsOptions(lastText) ? OPTIONS_GUIDANCE : "Answer in prose. Do not output an [options] block.",
         useRepoTools
           ? buildRepoToolProtocol(MAX_REPO_TOOL_CALLS, { loadSkill: skillLoader !== undefined, pastWork: true })
@@ -1126,6 +1129,18 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
 
     const lastUserContent = lastContent;
 
+    // One classification per turn answers two questions: is this work, and WHO
+    // owns it. It runs before the explicit-command branch because "/task …" and
+    // "kerjakan …" are routed like any other message (plan 021): without the
+    // classifier's role the task would fall back to the whole team.
+    const classifierConfig = await cheapestChatConfig(llmProviders, resolveOpts);
+    let intent = await resolveIntent(ctx, projectId, lastUserContent, isOptionPick, classifierConfig, {
+      team,
+      history,
+      contextSummary: data.contextSummary,
+    });
+    const routing = actionableRouting(intent.owner);
+
     // An explicit command ("/task …", "kerjakan …") or a bare go reply to a
     // Create task offer starts a task here and returns early. Plan 061 also
     // auto-creates for work-shaped messages further down; the Create task
@@ -1141,6 +1156,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
         ...(backOffer ? { title: backOffer.title, conversationContext: false, offer: backOffer } : {}),
         team,
         orchestrator,
+        ...(backOffer ? {} : { routing }),
       });
       return;
     }
@@ -1152,21 +1168,12 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
       }
       // No offer to start: a bare "gas" is just chat.
     }
-    // The intent below is a suggestion that shapes the reply (answer vs a
-    // plan proposal with the Create task button); it never dispatches.
-    const classifierConfig = await cheapestChatConfig(llmProviders, resolveOpts);
-    let intent = await resolveIntent(ctx, projectId, lastUserContent, isOptionPick, classifierConfig, {
-      team,
-      history,
-      contextSummary: data.contextSummary,
-    });
     // The classifier decides picks semantically, so an Indonesian / mixed
     // choice is handled like the English fast-path shape above.
     const optionsOffered = history.some(
       (row) => row.authorType === "agent" && OPTIONS_BLOCK.test(row.content ?? "")
     );
     if (isOptionPickIntent(intent, optionsOffered)) isOptionPick = true;
-    const routing = actionableRouting(intent.owner);
     // `taskIntent.kind === "task"` makes the CTO propose a short plan and
     // end with the Create task sentence the web button keys on.
     let taskIntent = {
@@ -1200,11 +1207,13 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
     // Work-shaped messages go to the CTO first (plan 059): it answers with a
     // short plan and @mentions the roles it needs. ASK messages keep the O3
     // deterministic route to the topic owner, with no CTO wrap-up.
-    const deterministicWork = classifyChatIntent(lastUserContent).kind === "task" && !hasAskShape(lastUserContent);
     const runRequest = detectChatRunCommands(lastUserContent) !== null;
-    const writeRequest = deterministicWork || isPoliteWriteRequest(lastUserContent);
     const readOnlyWork = ["audit", "review"].includes(taskIntent.subtype ?? "");
-    const workShaped = !isOptionPick && !readOnlyWork && (taskIntent.kind === "task" || writeRequest || runRequest);
+    // The LLM's intent is the one authority on whether this is work (plan 021):
+    // the change-verb classifier no longer overrides it. A write request the
+    // classifier read as chat still gets the Create task offer from the reply
+    // (planWriteOffer / offerForReply).
+    const workShaped = !isOptionPick && !readOnlyWork && (taskIntent.kind === "task" || runRequest);
 
     // The CTO plans and reviews; it does not write code. When a user picks it
     // for implementation work, say so and name the teammate who will receive
@@ -1238,11 +1247,20 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
     let handoffOwner: ChatAgent | null = null;
 
     let routed: ChatAgent | null = null;
-    // The route's domain and code topic ride on the Create task offer's hint (P1a).
-    let routeInfo: { domain: string | null; topic?: string } | null = null;
+    // The route's role, domain and code topic ride on the Create task offer's hint (P1a).
+    let routeInfo: { role: string; domain: string | null; topic?: string } | null = null;
     if (mentionedAgents.length === 0) {
       if (orchestrator) {
         routed = orchestrator;
+        // The CTO decides; the validated classifier route still names the role
+        // the offer hands the work to, plus its domain and code topic (plan 021).
+        if (routing?.role) {
+          routeInfo = {
+            role: routing.role,
+            domain: routing.kind,
+            ...(routing.files[0] ? { topic: routing.files[0] } : {}),
+          };
+        }
         const line = team.length > 1 ? systemRoutingLine([orchestrator]) : "";
         const routeMessageId = line && await ctx.runMutation(internal.chatContext.insertSystemLine, {
           projectId,
@@ -1282,7 +1300,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
         }
         if (owner?.kind === "agent") {
           routed = owner.agent;
-          routeInfo = { domain: owner.domain, ...(owner.topic ? { topic: owner.topic } : {}) };
+          routeInfo = { role: owner.agent.role, domain: owner.domain, ...(owner.topic ? { topic: owner.topic } : {}) };
           // A one-agent team has no routing decision to show.
           const line = team.length > 1 ? systemRoutingLine([owner.agent]) : "";
           const handoffMessageId = line && await ctx.runMutation(internal.chatContext.insertSystemLine, {
@@ -1357,7 +1375,6 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
       if (answered.has(String(agent._id))) continue;
       answered.add(String(agent._id));
       const isCto = orchestrator !== null && agent._id === orchestrator._id;
-      const isLead = resolveRoleKey(agent.role) === "lead";
       const handoffBy = handoffFrom.get(String(agent._id));
       // Write request: a short reply plus the Create task offer (lib/chat/writeOffer.ts).
       // O3: routed = addressed, so the owner System routed to can offer Create task.
@@ -1433,7 +1450,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
           useToolLoop
             ? {
                 maxCalls: useRepoTools ? callCap : 0, deadline: toolBudget.deadline,
-                requireRead: intent.subtype === "audit" || (mentionsCode(lastUserContent) && !writeRequest),
+                requireRead: intent.subtype === "audit" || (mentionsCode(lastUserContent) && !workShaped),
                 ...(skillLoader ? { skillLoader } : {}),
                 ...(offNote && !useRepoTools ? { traceNote: offNote } : {}),
                 intentLine,
@@ -1487,10 +1504,12 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
         // Later speakers in this turn see this reply in their system
         // section; the user's message stays the last chat message.
         turnReplies.push({ name: agent.name, content: content.trim() });
-        // CTO/Lead handoffs come from one schema-validated JSON object, never
-        // from @tokens in the prose. A plain capability question stays with
-        // the speaker; an invalid structured reply asks the user to pick a role.
-        if ((isCto || isLead) && !isOptionPick && !CAPABILITY_QUESTION.test(lastUserContent) && !OPTIONS_BLOCK.test(content)) {
+        // Only the CTO assigns work: its handoff comes from one
+        // schema-validated JSON object, never from @tokens in the prose. A
+        // plain capability question stays with the speaker; an invalid
+        // structured reply asks the user to pick a role. The Lead scopes and
+        // clarifies the request - it never dispatches (plan 021).
+        if (isCto && !isOptionPick && !CAPABILITY_QUESTION.test(lastUserContent) && !OPTIONS_BLOCK.test(content)) {
           const availableRoles = [...new Set(team.map((a) => resolveRoleKey(a.role)).filter((r): r is NonNullable<typeof r> => r !== null))];
           const structured = await requestStructuredReply({
             reply: content,
@@ -1511,7 +1530,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
               // goes to a code-writing role, a run request to a shell-capable
               // one. A read-only handoff (QA/Designer/Lead) never becomes the
               // owner of write work.
-              const needsWriter = writeRequest || deterministicWork;
+              const needsWriter = workShaped;
               for (const entry of structured.handoff) {
                 if (isCtoRole(entry.role)) continue;
                 const member = team.find(

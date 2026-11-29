@@ -21,6 +21,7 @@ import {
 const llm = { fail: false, calls: 0 };
 
 vi.mock("./lib/chat/llm", () => ({
+  cheapestChatConfig: async () => ({ baseUrl: "http://llm.test", apiKey: "k", model: "m", provider: "openai-compatible" }),
   // Throws outside the reply's own try/catch, like a crash mid-run.
   resolveConfigFromProviders: async () => {
     if (llm.fail) throw new Error("upstream 502\nstack…");

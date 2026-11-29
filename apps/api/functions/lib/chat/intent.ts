@@ -564,20 +564,6 @@ export function wantsCodeInChat(text: string): boolean {
   return CODE_IN_CHAT.test(text);
 }
 
-const FRONTEND_FILE = /\.(?:html?|css|scss|sass|less|jsx|tsx|vue|svelte)\b/i;
-const FRONTEND_WORDS = /\b(?:html|css|tailwind|halaman|page|landing|ui|komponen|component|button|tombol|tampilan|layout|frontend|website|web\s*page|background|font|warna|color|style)\b/i;
-const BACKEND_FILE = /\.(?:sql|prisma|go|py|rs|java|rb|php)\b/i;
-const BACKEND_WORDS = backendWordPattern();
-
-/**
- * The role a write request's work belongs to, read from its files and words:
- * "buatkan ultimate.html …" → frontend, "tambah endpoint /users" → backend.
- * Null when it is not clear (the CTO assigns it in the task).
- */
-export function codeRoleForRequest(text: string): "frontend" | "backend" | null {
-  const fe = FRONTEND_FILE.test(text) ? 2 : FRONTEND_WORDS.test(text) ? 1 : 0;
-  const be = BACKEND_FILE.test(text) ? 2 : BACKEND_WORDS.test(text) ? 1 : 0;
-  if (fe === 0 && be === 0) return null;
-  if (fe === be) return null;
-  return fe > be ? "frontend" : "backend";
-}
+// Who owns a write request is not read from its words or file extensions here
+// (plan 021): the validated classifier route names the role, the agent registry
+// decides who executes it, and the CTO assigns it when neither did.

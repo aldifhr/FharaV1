@@ -10,8 +10,7 @@ import type { ActionCtx } from "@fhara/runtime/functions";
 import type { Id } from "@fhara/runtime/data";
 import type { PermissionMode } from "../permissionModes";
 import type { RoutingHint } from "../routingHint";
-import { classifyChatIntent, targetsOutsideRepo } from "./intent";
-import { isPoliteWriteRequest } from "./offerBrief";
+import { targetsOutsideRepo } from "./intent";
 import { isCtoRole, roleLabel } from "../roles";
 import { writerForMentioned } from "./mentionedWriter";
 import { type ChatAgent } from "./team";
@@ -71,6 +70,11 @@ async function createChatTask(
   if (existing.some((t) => t.command === opts.command && !TERMINAL_TASK_STATUSES.includes(t.status))) return; // already dispatched
   const scope = { projectId: args.projectId, conversationId: args.conversationId, replyToMessageId: args.userMessageId };
   const { assignees, team } = opts;
+  // Plan 022: one durable receipt per source (the offer's message, else the
+  // user's), so a retried dispatch returns the task it already created instead
+  // of planning a second one. The text check above still covers two different
+  // messages that ask for the same thing.
+  const idempotencyKey = opts.offerMessageId ? `chat-offer:${opts.offerMessageId}` : `chat:${args.userMessageId}`;
   try {
     const taskId = await ctx.runMutation(api.tasks.createFromCommand, {
       projectId: args.projectId,
@@ -81,6 +85,7 @@ async function createChatTask(
       ...(args.permissionMode ? { permissionMode: args.permissionMode } : {}),
       ...(assignees.length ? { assignedAgentIds: assignees.map((a) => a._id) } : {}),
       routingHint: opts.hint,
+      idempotencyKey,
       // Marks the offer used: its button shows "Task created".
       ...(opts.offerMessageId ? { offerMessageId: opts.offerMessageId } : {}),
     });
@@ -146,7 +151,10 @@ export async function dispatchTaskFromChat(
   const picked = (args.preferredAgentIds ?? [])
     .map((id) => team.find((a) => a._id === String(id)))
     .filter((a): a is ChatAgent => Boolean(a) && a!._id !== orchestrator?._id);
-  const workShaped = opts.offer?.hint?.kind === "implementation" || classifyChatIntent(text).kind === "task" || isPoliteWriteRequest(text);
+  // A task is work by construction: the request got here through the Create task
+  // button, a go reply or the LLM's task intent. So a read-only @mention is
+  // redirected to a writer; no change-verb classifier decides that (plan 021).
+  const workShaped = true;
   const routedOwnersFromClassifier = routedOwners(opts.routing, team);
   const writerTeam = [...routedOwnersFromClassifier.owners, ...team].filter(
     (agent, index, all) => all.findIndex((row) => row._id === agent._id) === index

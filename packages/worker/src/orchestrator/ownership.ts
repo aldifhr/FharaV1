@@ -54,11 +54,30 @@ export interface FixCandidate {
 }
 
 /**
- * Pick the fix owner for review findings: the code_change subtask whose
- * allowedPaths is the LONGEST prefix of a finding file. No finding path, or
- * no matching path, means no owner — the caller stops with that reason instead
- * of silently selecting the most recent code_change.
+ * A scope that names the whole source tree instead of a directory in it.
+ * `src` covers everything a single-app plan plans, so it says nothing about
+ * WHICH node wrote a file — the executor still accepts it as a write scope
+ * (`isPathWithinOwnership`), which is why it cannot simply be dropped here.
  */
+const GENERIC_SCOPES: ReadonlySet<string> = new Set(["src"]);
+
+/**
+ * Pick the fix owner for review findings: the code_change subtask whose
+ * allowedPaths is the LONGEST prefix of a finding file.
+ *
+ * A generic `src` scope is a LAST RESORT, never a preference: it is used only
+ * when no narrower scope matches, and only when exactly one code_change node
+ * claims it — two nodes scoped `src` say nothing about which one wrote the
+ * file. No finding path, no matching scope, or an ambiguous generic scope
+ * means no owner: the caller stops with that reason instead of silently
+ * selecting the most recent code_change.
+ */
+/** A finding's repo-relative path with "/" separators and no leading "./". */
+function normalizeFindingPath(filePath: string | undefined): string {
+  const trimmed = (filePath ?? "").trim().replaceAll("\\", "/");
+  return trimmed.startsWith("./") ? trimmed.slice(2) : trimmed;
+}
+
 export function pickFixOwner(
   candidates: FixCandidate[],
   findings: Array<{ filePath?: string }>
@@ -66,26 +85,33 @@ export function pickFixOwner(
   const codeChanges = candidates.filter((s) => s.kind === "code_change");
   if (codeChanges.length === 0) return undefined;
   const files = findings
-    .map((f) => (f.filePath ?? "").trim().replace(/\\/g, "/").replace(/^\.\//, ""))
+    .map((f) => normalizeFindingPath(f.filePath))
     .filter(Boolean)
     .map((f) => f.toLowerCase());
   if (files.length === 0) return undefined;
 
   let best: FixCandidate | undefined;
   let bestLen = -1;
+  const genericOwners = new Set<string>();
+  let genericOwner: FixCandidate | undefined;
   for (const candidate of codeChanges) {
     for (const scopeRaw of candidate.allowedPaths ?? []) {
       const scope = normalizePathPrefix(scopeRaw).toLowerCase();
-      if (!scope || scope === "src") continue; // generic src/ matches everything — skip
-      if (files.some((file) => fileInScope(file, scope))) {
-        if (scope.length > bestLen) {
-          bestLen = scope.length;
-          best = candidate;
-        }
+      if (!scope) continue;
+      if (!files.some((file) => fileInScope(file, scope))) continue;
+      if (GENERIC_SCOPES.has(scope)) {
+        genericOwners.add(candidate.key);
+        genericOwner = candidate;
+        continue;
+      }
+      if (scope.length > bestLen) {
+        bestLen = scope.length;
+        best = candidate;
       }
     }
   }
-  return best;
+  if (best) return best;
+  return genericOwners.size === 1 ? genericOwner : undefined;
 }
 
 export interface FixOwner {

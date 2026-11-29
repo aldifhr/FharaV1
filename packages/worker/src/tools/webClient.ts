@@ -33,13 +33,6 @@ export interface PageResult {
   images: string[];
 }
 
-export interface NavigateResult {
-  success: boolean;
-  url: string;
-  title: string;
-  error?: string;
-}
-
 export interface SearchResult {
   query: string;
   results: Array<{

@@ -39,9 +39,12 @@ describe("integration #9-11: planning", () => {
   });
   it("#10 complex auth delegates only when capability missing", () => {
     // FE-only agent proposing backend work is REJECTed via selfServe (covered), but
-    // FE agent for BE task via orchestrator routes to BE agent correctly
+    // FE agent for BE task via orchestrator routes to BE agent correctly.
+    // Plan 019: `multi` is the LLM classifier's decision over the registry;
+    // the text layer reads the request as one change and names no owner.
     const r = classifyCommand("add a billing page in the frontend and create a new API endpoint on the backend");
-    expect(r.kind).toBe("multi");
+    expect(r.kind).toBe("code_change");
+    expect(r.suggestedCapabilities).toEqual([]);
   });
   it("#11 review/QA conditional on risk signal", () => {
     // simple plan has no review/QA hints in auto mode; risk plan does via applyPlanningHints

@@ -89,23 +89,6 @@ export function teamStatusLabel(entry: TeamStatusEntry | undefined, drafting = f
   return agentStatusView(entry, { drafting }).label;
 }
 
-/** Text tone for the status word: ink when the user is the blocker, muted otherwise. */
-export function teamStatusTone(word: TeamStatusWord): string {
-  return KIND_OF_WORD[word] === "waiting" ? "text-ink" : "text-ink-3";
-}
-
-/** Sort weight: who needs the user first, idle last. */
-export const TEAM_STATUS_RANK: Record<TeamStatusWord, number> = {
-  needs_you: 0,
-  waiting_on_you: 1,
-  reviewing: 2,
-  testing: 2,
-  working: 3,
-  queued: 4,
-  elsewhere: 5,
-  idle: 6,
-};
-
 /** Team status per agent id. */
 export type StatusMap = Record<string, TeamStatusEntry>;
 

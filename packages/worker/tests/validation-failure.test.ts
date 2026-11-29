@@ -8,18 +8,26 @@ const AGENTS: AgentDefinition[] = [
   { _id: "a-fe", name: "Frontend", role: "frontend", capabilities: ["frontend-development"] },
 ];
 
+// Plan 029: the planner's only model source is an enabled CTO. Without one the
+// call never reaches the provider, so the provider-failure tests below need it —
+// otherwise they would only re-check "no planner model source".
+const WITH_CTO: AgentDefinition[] = [
+  { _id: "a-cto", name: "CTO", role: "cto", capabilities: ["architecture"] },
+  ...AGENTS,
+];
+
 describe("failure injection", () => {
   it("LLM timeout → planning fails instead of degrading to a heuristic plan", async () => {
     await expect(
       createPlan({
         command: "add feature",
         classification: classifyCommand("add feature"),
-        agents: AGENTS,
+        agents: WITH_CTO,
         policy: loadPolicy(),
         // An unreachable provider simulates the timeout; no plan may be produced.
         llmConfig: { provider: "openai", model: "x", apiKey: "k", baseUrl: "http://127.0.0.1:9" } as any,
       })
-    ).rejects.toThrow(/planner/i);
+    ).rejects.toThrow(/planner unavailable/i);
   });
 
   it("invalid credentials → planning fails, no plaintext key in the error", async () => {
@@ -28,7 +36,7 @@ describe("failure injection", () => {
       await createPlan({
         command: "add feature",
         classification: classifyCommand("add feature"),
-        agents: AGENTS,
+        agents: WITH_CTO,
         policy: loadPolicy(),
         llmConfig: { provider: "openai", model: "x", apiKey: "sk-invalid-key-123456", baseUrl: "http://127.0.0.1:9" } as any,
       });
@@ -36,6 +44,7 @@ describe("failure injection", () => {
       error = caught;
     }
     expect(error).toBeInstanceOf(Error);
+    expect(String(error)).toContain("planner unavailable");
     expect(String(error)).not.toContain("sk-invalid");
   });
 

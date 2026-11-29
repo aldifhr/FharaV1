@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   SPECIALIST_ROLES,
@@ -9,6 +11,7 @@ import {
   systemPrompt,
   taskPrompt,
 } from "@/prompts/architecture/compose";
+import { ARCHITECTURE_PROMPTS } from "@/prompts/architecture/data";
 import {
   ctoClassificationSchema,
   leadPlanSchema,
@@ -18,10 +21,36 @@ import {
 import { parseArchitectureJson, parseArchitectureOutput } from "@/prompts/architecture/validateOutput";
 
 describe("fixed-workflow prompt set", () => {
+  it("the bundled data matches the markdown sources (run npm run prompts:architecture)", () => {
+    const dir = resolve(__dirname, "../src/prompts/architecture");
+    const files = [
+      ...readdirSync(dir)
+        .filter((name) => name.endsWith(".md"))
+        .sort(),
+      ...readdirSync(join(dir, "roles"))
+        .filter((name) => name.endsWith(".md"))
+        .sort()
+        .map((name) => `roles/${name}`),
+    ];
+    expect(Object.keys(ARCHITECTURE_PROMPTS).sort()).toEqual(files);
+    for (const file of files) {
+      const source = readFileSync(join(dir, file), "utf8").split("\r\n").join("\n").trim();
+      expect(ARCHITECTURE_PROMPTS[file]).toBe(source);
+    }
+  });
+
+  it("reads every prompt from the bundle, never from a file at run time", () => {
+    const compose = readFileSync(resolve(__dirname, "../src/prompts/architecture/compose.ts"), "utf8");
+    expect(compose).not.toContain("node:fs");
+    expect(compose).toContain("ARCHITECTURE_PROMPTS");
+  });
+
   it("every composed prompt is grounded in the architecture files", () => {
     expect(systemPrompt()).toContain("WORKFLOW COMPLIANCE");
     expect(ctoRolePrompt()).toContain("REQUEST CLASSIFICATION");
-    expect(leadRolePrompt()).toContain("DEPENDENCY MANAGEMENT");
+    // Plan 033: Lead owns project context and never plans; the CTO does.
+    expect(leadRolePrompt()).toContain("never produce a task plan");
+    expect(leadRolePrompt()).toContain("single planning authority");
     expect(qaRolePrompt()).toContain("TEST EVIDENCE");
     expect(outputFormatPrompt()).toContain("Specialist Completion Report");
   });

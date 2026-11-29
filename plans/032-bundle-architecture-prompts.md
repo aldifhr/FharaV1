@@ -11,6 +11,7 @@
 - Risk: LOW (build-time generation only)
 - Dependencies: 031
 - Planned at: commit `191b857c2b`, 2026-11-29
+- State: DONE 2026-11-29 (generator + bundled data + drift test; `compose.ts` no longer reads files)
 
 ## Why this was requested
 
@@ -67,10 +68,24 @@ regenerate → green.
 
 ## Completion criteria
 
-- [ ] `compose.ts` has no runtime file reads.
-- [ ] Generated data module exists and is checked by a test.
-- [ ] Worker typecheck and prompt tests pass.
-- [ ] `plans/README.md` state updated.
+- [x] `compose.ts` has no runtime file reads.
+- [x] Generated data module exists and is checked by a test.
+- [x] Worker typecheck and prompt tests pass.
+- [x] `plans/README.md` state updated.
+
+## Outcome (2026-11-29)
+
+- `scripts/build-architecture-prompts.ts` reads the 7 top-level `*.md` and the 5
+  `roles/*.md` files and writes `packages/worker/src/prompts/architecture/data.ts`
+  (`ARCHITECTURE_PROMPTS`, keyed by relative path). Root script:
+  `npm run prompts:architecture`.
+- `compose.ts` reads only the bundle and throws on a missing key, so a bundled or
+  deployed worker can no longer hit ENOENT.
+- `tests/architecturePrompts.test.ts` compares the bundle with the markdown
+  sources and asserts `compose.ts` imports no `node:fs`; deleting the bundle,
+  editing a source without regenerating, or reintroducing a file read fails it
+  (checked by editing `SYSTEM_PROMPT.md`, watching the test fail, then
+  regenerating).
 
 ## STOP conditions
 

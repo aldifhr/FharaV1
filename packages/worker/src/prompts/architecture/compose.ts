@@ -1,11 +1,17 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const DIR = dirname(fileURLToPath(import.meta.url));
+/**
+ * The canonical architecture prompts as strings.
+ *
+ * A bundled or deployed worker cannot read files at run time, so the markdown
+ * sources are bundled by `npm run prompts:architecture`
+ * (scripts/build-architecture-prompts.ts) into data.ts. Edit the .md file, then
+ * regenerate; tests/architecturePrompts.test.ts fails when the two drift apart.
+ */
+import { ARCHITECTURE_PROMPTS } from "./data";
 
 function text(name: string): string {
-  return readFileSync(join(DIR, name), "utf8");
+  const prompt = ARCHITECTURE_PROMPTS[name];
+  if (prompt === undefined) throw new Error(`No bundled architecture prompt: ${name}`);
+  return prompt;
 }
 
 export const systemPrompt = (): string => text("SYSTEM_PROMPT.md");
@@ -27,7 +33,7 @@ function section(source: string, key: string): string {
 }
 
 export function specialistRolePrompt(role: SpecialistRole): string {
-  const config = text(join("roles", `${role}.md`));
+  const config = text(`roles/${role}.md`);
   return text("SPECIALIST_ROLE_PROMPT.md")
     .split("{{ROLE_NAME}}")
     .join(section(config, "ROLE_NAME"))

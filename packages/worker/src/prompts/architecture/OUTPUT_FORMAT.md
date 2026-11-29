@@ -12,7 +12,7 @@ for system processing.
 }
 ```
 
-## Lead Technical Plan
+## Planner Technical Plan
 
 ```json
 {

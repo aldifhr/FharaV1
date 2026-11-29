@@ -214,7 +214,6 @@ async function run(options: RunOptions = {}) {
     maxReviewIterations: 2,
     qaMaxFixIterations: 1,
     verificationEnabled: true,
-    allowFallback: true,
     orchestratorAuthoritative: false,
     decisionLlmMode: "off",
     ...options.policy,

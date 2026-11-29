@@ -134,6 +134,11 @@ export function routeCapability(
 
 /** Why `routeCapability` found nobody, for BLOCKED reasons / events. */
 export function unroutedReason(capability: string, agents: AgentDefinition[]): string {
+  // The sentinel is not a capability anyone can declare, so the "add or enable
+  // an agent with this capability" advice below would be impossible to follow.
+  if (isUnroutedCapability(capability)) {
+    return `No agent available for capability "${capability}": the runtime marked this node unrouted instead of guessing an owner`;
+  }
   const enabled = agents.filter(isAgentAvailable);
   if (enabled.length === 0) return `No agent available for capability "${capability}": no enabled agents`;
   const normalized = normalizeCapability(capability);

@@ -18,6 +18,7 @@
     "catalog:build": "pnpm exec tsx scripts/build-builtin-skills.ts && pnpm exec tsx scripts/build-skill-catalog.ts",
     "skills:builtin": "pnpm exec tsx scripts/build-builtin-skills.ts",
     "prompts:roles": "pnpm exec tsx scripts/build-role-prompts.ts",
+    "prompts:architecture": "pnpm exec tsx scripts/build-architecture-prompts.ts",
     "electron:dev": "concurrently -k -n api,web,worker,app -c blue,magenta,green,yellow \"pnpm run dev:api\" \"pnpm run dev:web\" \"pnpm run worker:supervised\" \"wait-on http://127.0.0.1:3000 && electron electron/main.cjs\"",
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm --filter @fhara/worker run test",

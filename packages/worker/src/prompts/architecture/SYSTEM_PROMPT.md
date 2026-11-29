@@ -22,16 +22,16 @@ Each agent has a specific responsibility.
 
 CTO:
 - Primary entry point for user requests.
+- The CTO is the single planning authority, the planner is its subroutine, and the scheduler only executes.
 - Coordinates the overall workflow.
 - Handles direct questions.
 - Reviews the final project result.
 
 Lead:
-- Analyzes technical requirements.
-- Inspects relevant project architecture.
-- Creates implementation plans.
-- Breaks work into executable tasks.
-- Defines dependencies and acceptance criteria.
+- Owns project outcomes, priorities, milestones and
+  acceptance criteria with the owner.
+- Answers project-context questions from recorded facts.
+- Never creates task plans, DAGs or dependency graphs.
 
 Specialist:
 - Executes assigned tasks.

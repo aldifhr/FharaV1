@@ -42,12 +42,12 @@ export interface PlannerInput {
   classification: Classification;
   agents: AgentDefinition[];
   /**
-   * Planner fallback: the global CTO, delivered by getRunContext when the
-   * run's own agents have no enabled CTO. Used ONLY as the planner when
-   * `agents` has no planner-capable agent; never routed a subtask.
+   * Inert (plan 029): getRunContext no longer delivers a planner fallback, and
+   * pickPlannerModelSource reads only the run's own CTO. Kept until the
+   * leftover plumbing is removed in one change.
    */
   plannerAgent?: AgentDefinition | null;
-  /** Why the run's agents had no CTO (for degraded notes). */
+  /** Inert, as above: only the run's own CTO plans now. */
   plannerFallbackReason?: string | null;
   policy: ExecutionPolicy;
   feedback?: string;
@@ -288,8 +288,10 @@ export async function createPlan(input: PlannerInput): Promise<PlannerResult> {
       );
     }
   } else {
+    // An LLM connection alone is not a planning authority: without an agent to
+    // run the call on, there is nobody to plan, and the task fails here.
     throw new Error(
-      `No planner model source (${input.plannerFallbackReason ?? "CTO not in project team"}); an enabled CTO or a configured LLM connection is required`
+      `No planner model source: the project team has no enabled CTO. Planning runs on the CTO's model chain; an enabled CTO agent is required.`
     );
   }
 }

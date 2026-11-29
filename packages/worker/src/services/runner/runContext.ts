@@ -1,6 +1,6 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { CAPABILITY, type AgentDefinition, type PlanSubtask } from "@/types";
+import type { AgentDefinition, PlanSubtask } from "@/types";
 import { routeCapability } from "@/orchestrator/capabilities";
 import { loadAwareRoutingEnabled, pickLoadAware, type LoadAwareDecision } from "@/orchestrator/loadAwareRouting";
 import { performanceRoutingEnabled, pickByPerformance, type PerformanceDecision } from "@/orchestrator/performanceRouting";

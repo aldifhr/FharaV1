@@ -1,5 +1,4 @@
 import { CAPABILITY, type Classification, type Concern } from "@/types";
-import { ALLOWED_ARGV, allowedCommandLines } from "@/utils/commandAllowlist";
 import { unwrapSandboxBrief } from "@/api/functions/lib/sandboxBrief";
 
 const GREETING = /^(hi|hello|hey|halo|hai|yo|good (morning|afternoon|evening))[!.,?\s]*$/i;
@@ -21,14 +20,15 @@ const AUDIT_ONLY =
   /\b(audit|review|inspect|analy[sz]e|check for|security review|code review)\b/i;
 const QUESTION =
   /\b(explain|how does|how do|why|what is|what are|where is|document|describe|summari[sz]e|pelajari|learn|study|explore|understand|apa|mengapa|kenapa)\b/i;
-const FRONTEND =
-  /\b(frontend|front-end|ui|ux|react|next\.?js|component|komponen|page|halaman|tampilan|header|navbar|footer|sidebar|button|tombol|toggle|form|layout|css|tailwind|responsive|design|dark ?mode|light ?mode|theme|tema)\b/i;
-const DESIGN =
-  /\b(design|ui\/ux|wireframe|mockup|layout direction|pricing direction|pricing layout|pricing tier|proposal)\b/i;
-const BACKEND =
-  /\b(backend|back-end|api|server|endpoint|database|db|schema|runtime|query|mutation|auth|webhook)\b/i;
-const DEVOPS =
-  /\b(devops|dev ops|ci\/cd|ci|cd|pipeline|github actions|docker(?:file)?|kubernetes|k8s|deploy(?:ment)?|release|infra(?:structure)?)\b/i;
+// Plan 019: there is no keyword → role table here, and none may come back.
+// Which capability a request needs is decided by the LLM over the agent
+// registry (orchestrator/semanticClassifier), and the registry alone says who
+// may serve it (orchestrator/capabilities). The patterns in this file answer
+// only two safety questions: what KIND of task is this (a read-only answer, a
+// change, an allowlisted command), and which concerns does a change carry.
+// Plain text/data files (notes, configs, fixtures) and source files are kind
+// signals too: a change with no capability named goes to the registry's
+// writable agent (capabilities.defaultWriteCapability), never to a keyword.
 // Plain text/data files (notes, configs, fixtures) are not frontend work:
 // when a change command touches only these — no frontend/backend/design
 // keywords and no code file extensions — defaulting to frontend makes the
@@ -56,8 +56,11 @@ export function isVagueBugHunt(command: string): boolean {
   if (!BUG_HUNT.test(request) || BUG_SYMPTOM.test(request)) return false;
   return !CHANGE_VERB.test(request.replace(FIX_ONLY_VERB, " "));
 }
-const TESTING = /\b(test|tests|testing|qa|e2e|playwright|vitest|jest|coverage|uji|pengujian)\b/i;
-const SECURITY = /\b(security|vulnerab|authz|xss|csrf|injection|secret)\b/i;
+/** The read-only capabilities the deterministic layer may name (never a role). */
+const READ_ONLY_CAPABILITIES: readonly string[] = Object.freeze([
+  CAPABILITY.RESEARCH,
+  CAPABILITY.CODE_REVIEW,
+]);
 
 // Explicit "do not change code" / "research only" phrasing (Indonesian and
 // English). The user's own words win over every change verb in the same
@@ -139,13 +142,13 @@ function isPureQuestion(text: string): boolean {
 // A request to RUN an allowlisted check is a shell task (run_command, which
 // goes through command approval), not a code change: the live test planned
 // "run npm test" as code_change and failed with "no file changes" (or wrote
-// a TEST_REPORT.md saying the tests were not executed). The targets map onto
-// the shared allowlist (utils/commandAllowlist), so a command is only ever
-// suggested when the shell executor can actually run it.
+// a TEST_REPORT.md saying the tests were not executed). Plan 024: no command
+// allowlist decides this any more; a run verb plus a known target is enough, and
+// the approval row decides whether the argv may run.
 
 const RUN_VERB =
   /\b(?:run|re-?run|execute|exec|jalankan|jalanin|jalankanlah|jalan(?:kan)?in|eksekusi(?:kan)?|lakukan)\b/gi;
-/** Natural-language targets → allowlisted command line (checked against ALLOWED_ARGV below). */
+/** Natural-language targets → the argv a run request means. */
 const RUN_TARGETS: Array<{ pattern: RegExp; line: string }> = [
   { pattern: /\bnpx\s+tsc(?:\s+--noemit)?\b|\btsc(?:\s+--noemit)?\b/gi, line: "npx tsc --noEmit" },
   { pattern: /\bnpm\s+(?:run\s+)?typecheck\b|\btype[- ]?check(?:s|ing|nya)?\b|\bcek\s+tipe\b|\bpengecekan\s+tipe\b/gi, line: "npm run typecheck" },
@@ -162,46 +165,25 @@ const NPM_ALIAS = /\bnpm\s+(?:run\s+)?(?:test|build|typecheck)\b|\bnpm\s+t\b|\bn
 const RUN_FILLER =
   /\b(?:tolong|please|pls|coba|dong|ya|yah|aja|saja|sekarang|now|again|lagi|semua|seluruh|all|the|whole|full|project|proyek|repo|repository|di|in|for|untuk|on|and|dan|lalu|then|kasih|tahu|tau|hasil(?:nya)?|results?|report|laporkan|show|me|tunjukkan|lihat|cek|check|can|could|you|kamu|bisa|bantu|minta|it|them|itu|ini|this|with|pakai|pake|using|via|npm|npx|command|perintah|sekali|once|first|dulu|terus)\b/gi;
 
-function allowlistedLineMatches(text: string): Array<{ index: number; line: string; length: number }> {
-  const hits: Array<{ index: number; line: string; length: number }> = [];
-  // Exact allowlisted lines first, longest first, so "git status --short" wins over "git status".
-  const lines = allowedCommandLines().sort((a, b) => b.length - a.length);
-  const lower = text.toLowerCase();
-  for (const line of lines) {
-    let from = 0;
-    const needle = line.toLowerCase();
-    for (;;) {
-      const at = lower.indexOf(needle, from);
-      if (at < 0) break;
-      const before = at === 0 ? " " : lower[at - 1];
-      const after = lower[at + needle.length] ?? " ";
-      const overlapped = hits.some((hit) => at < hit.index + hit.length && hit.index < at + needle.length);
-      if (/[\s"'`(]/.test(before) && /[\s"'`).,;!?]/.test(after) && !overlapped) {
-        hits.push({ index: at, line, length: needle.length });
-      }
-      from = at + needle.length;
-    }
-  }
-  return hits;
-}
-
 /**
- * The allowlisted command lines a "run …" request asks for, in request order,
- * or null when the message is not a plain run request: no run verb (and no
- * literal allowlisted command), no known target, a question about the
- * command ("kenapa npm test gagal?"), or a real change request left once the
- * run phrase is removed ("run the tests and fix the failures" is a change).
+ * The command a "run …" request asks for, in request order, or null when the
+ * message is not a plain run request: no run verb, no known target, a question
+ * about the command ("kenapa npm test gagal?"), or a real change request left
+ * once the run phrase is removed ("run the tests and fix the failures" is a
+ * change).
+ *
+ * Plan 024: there is no command allowlist to match against any more. This only
+ * maps a plainly worded run request ("run the tests", "jalankan tes") onto its
+ * argv; anything else is left to the semantic classifier, and what may actually
+ * run is decided by the approval row.
  */
 export function detectRunCommands(command: string): string[] | null {
   const text = requestText(command).trim();
   if (!text) return null;
   if (isPureQuestion(text)) return null;
 
-  const literal = allowlistedLineMatches(text);
   let rest = text;
-  const found: Array<{ index: number; line: string }> = literal.map((hit) => ({ index: hit.index, line: hit.line }));
-  // Blank out literal matches (same length keeps indexes stable).
-  for (const hit of literal) rest = rest.slice(0, hit.index) + " ".repeat(hit.length) + rest.slice(hit.index + hit.length);
+  const found: Array<{ index: number; line: string }> = [];
 
   const hasRunVerb = new RegExp(RUN_VERB.source, "i").test(rest);
   // A bare npm/npx command line ("npm test") is a run request without a verb.
@@ -216,7 +198,7 @@ export function detectRunCommands(command: string): string[] | null {
     }
   }
   if (found.length === 0) return null;
-  if (literal.length === 0 && !hasRunVerb && !hasCommandAlias) return null;
+  if (!hasRunVerb && !hasCommandAlias) return null;
 
   // "jalankan tes, jangan ubah kode": the negated change verb is no request.
   const leftover = withoutNoCodePhrases(rest).replace(RUN_VERB, " ").replace(RUN_FILLER, " ");
@@ -228,11 +210,7 @@ export function detectRunCommands(command: string): string[] | null {
 
   const lines: string[] = [];
   for (const hit of found.sort((a, b) => a.index - b.index)) {
-    const [binary, ...args] = hit.line.split(" ");
-    const allowed = (ALLOWED_ARGV[binary] ?? []).some(
-      (candidate) => candidate.length === args.length && candidate.every((value, i) => value === args[i])
-    );
-    if (allowed && !lines.includes(hit.line)) lines.push(hit.line);
+    if (!lines.includes(hit.line)) lines.push(hit.line);
   }
   return lines.length > 0 ? lines : null;
 }
@@ -284,39 +262,33 @@ export function extractConcerns(command: string): Concern[] {
 }
 
 /**
- * low = one focused concern; medium = two; high = three, or a risky /
- * multi-domain change; ultra = four or more concerns, or three spanning
- * several domains.
+ * low = one focused concern; medium = two; high = three; ultra = four or
+ * more. A deterministic size hint for the subtask timeout and the
+ * per-concern planning hint, derived from the request's own clauses — it
+ * never decides a role, and the model may still plan fewer or more nodes.
  */
 export function estimateComplexity(
   command: string,
-  concerns: Concern[] = extractConcerns(command),
-  domains = 1
+  concerns: Concern[] = extractConcerns(command)
 ): NonNullable<Classification["complexity"]> {
   const n = concerns.length;
-  const risky = RISKY.test(command);
-  if (n >= 4 || (n >= 3 && domains >= 2)) return "ultra";
-  if (n >= 3 || risky || domains >= 2) return "high";
+  if (n >= 4) return "ultra";
+  if (n >= 3) return "high";
   if (n === 2) return "medium";
   return "low";
 }
 
-const RISKY =
-  /\b(auth\w*|login|password|token|session|oauth|jwt|permission|security|keamanan|payment|pembayaran|billing|checkout|migrat\w*|migrasi|schema|database|concurr\w*|transaction|transaksi)\b/i;
-
-function withComplexity(classification: Classification, command: string, domains: number): Classification {
+function withComplexity(classification: Classification, command: string): Classification {
   if (classification.kind !== "code_change" && classification.kind !== "multi") return classification;
   const concerns = extractConcerns(command);
-  return { ...classification, concerns, complexity: estimateComplexity(command, concerns, domains) };
+  return { ...classification, concerns, complexity: estimateComplexity(command, concerns) };
 }
 
 export function classifyCommand(command: string): Classification {
   // Classify the user's own request, never the Sandbox wrapper around it.
   command = unwrapSandboxBrief(command);
   const base = classifyCommandBase(command);
-  const text = command.trim();
-  const domains = [FRONTEND.test(text), BACKEND.test(text), DESIGN.test(text)].filter(Boolean).length;
-  return withComplexity(base, text, Math.max(1, domains));
+  return withComplexity(base, command.trim());
 }
 
 function classifyCommandBase(command: string): Classification {
@@ -341,7 +313,7 @@ function classifyCommandBase(command: string): Classification {
     return {
       kind: "command",
       strategy: "single",
-      reasons: [`run request for allowlisted command(s): ${runCommands.join(", ")}`],
+      reasons: [`run request: ${runCommands.join(", ")}`],
       suggestedCapabilities: [CAPABILITY.SHELL_EXECUTION],
       commands: runCommands,
     };
@@ -362,27 +334,6 @@ function classifyCommandBase(command: string): Classification {
   const hasChangeVerb = CHANGE_VERB.test(text);
   const request = requestText(text);
   const explicitNoCode = isExplicitNoCode(text);
-  const hasFrontend = FRONTEND.test(text);
-  const hasDesign = DESIGN.test(text);
-  const hasBackend = BACKEND.test(text);
-  const hasDevops = DEVOPS.test(text);
-  const hasTesting = TESTING.test(text);
-  const hasSecurity = SECURITY.test(text);
-
-  // Questions keep their domain hints ("How do I style a React button?"
-  // is a frontend question): domain capabilities first, then research and
-  // code-review, so routing picks the domain expert, not the reviewer.
-  const researchCapabilities = (): string[] =>
-    Array.from(
-      new Set([
-        ...(hasFrontend ? [CAPABILITY.FRONTEND] : []),
-        ...(hasBackend ? [CAPABILITY.BACKEND] : []),
-        ...(hasDevops ? [CAPABILITY.DEVOPS] : []),
-        ...(hasDesign ? [CAPABILITY.DESIGN] : []),
-        CAPABILITY.RESEARCH,
-        CAPABILITY.CODE_REVIEW,
-      ])
-    );
 
   // Explicit no-code request: always research (read-only, locked plan),
   // whatever verbs it carries. An audit phrased that way keeps its reviewer
@@ -396,12 +347,10 @@ function classifyCommandBase(command: string): Classification {
       reasons: [
         "explicit no-code request (research/question only)",
         ...(auditLike ? ["read-only audit requested"] : []),
+        "the responding role is decided from the registry",
       ],
       suggestedCapabilities: Array.from(
-        new Set([
-          ...(auditLike ? [hasSecurity ? CAPABILITY.SECURITY : CAPABILITY.CODE_REVIEW] : []),
-          ...researchCapabilities(),
-        ])
+        new Set([...(auditLike ? [CAPABILITY.CODE_REVIEW] : []), ...READ_ONLY_CAPABILITIES])
       ),
     };
   }
@@ -412,7 +361,7 @@ function classifyCommandBase(command: string): Classification {
       kind: "research",
       strategy: "single",
       reasons: ["research requested without a change request"],
-      suggestedCapabilities: researchCapabilities(),
+      suggestedCapabilities: [...READ_ONLY_CAPABILITIES],
     };
   }
 
@@ -420,10 +369,8 @@ function classifyCommandBase(command: string): Classification {
     return {
       kind: "audit",
       strategy: "single",
-      reasons: ["read-only audit requested"],
-      suggestedCapabilities: [
-        hasSecurity ? CAPABILITY.SECURITY : CAPABILITY.CODE_REVIEW,
-      ],
+      reasons: ["read-only audit requested", "the auditing role is decided from the registry"],
+      suggestedCapabilities: [CAPABILITY.CODE_REVIEW],
     };
   }
 
@@ -432,7 +379,7 @@ function classifyCommandBase(command: string): Classification {
       kind: "research",
       strategy: "single",
       reasons: ["question without a change request"],
-      suggestedCapabilities: researchCapabilities(),
+      suggestedCapabilities: [...READ_ONLY_CAPABILITIES],
     };
   }
 
@@ -447,55 +394,23 @@ function classifyCommandBase(command: string): Classification {
       kind: "research",
       strategy: "single",
       reasons: ["question about a change, not a change request"],
-      suggestedCapabilities: researchCapabilities(),
-    };
-  }
-
-  const domains = [hasFrontend, hasBackend, hasDesign, hasDevops].filter(Boolean).length;
-  if (domains >= 2) {
-    const suggested: string[] = [];
-    if (hasDesign) suggested.push(CAPABILITY.DESIGN);
-    if (hasFrontend) suggested.push(CAPABILITY.FRONTEND);
-    if (hasBackend) suggested.push(CAPABILITY.BACKEND);
-    if (hasDevops) suggested.push(CAPABILITY.DEVOPS);
-    suggested.push(CAPABILITY.CODE_REVIEW, CAPABILITY.BROWSER_TESTING);
-
-    return {
-      kind: "multi",
-      strategy: "dag",
-      reasons: ["request spans multiple domains", "requires coordinated changes"],
-      suggestedCapabilities: Array.from(new Set(suggested)),
+      suggestedCapabilities: [...READ_ONLY_CAPABILITIES],
     };
   }
 
   if (hasChangeVerb) {
-    const plainFileOnly =
-      !hasFrontend &&
-      !hasBackend &&
-      !hasDevops &&
-      !hasDesign &&
-      PLAIN_DATA_FILE.test(text) &&
-      !CODE_FILE.test(text);
-    const suggested: string[] = [
-      hasDesign
-        ? CAPABILITY.DESIGN
-        : hasDevops
-          ? CAPABILITY.DEVOPS
-        : plainFileOnly
-          ? CAPABILITY.BACKEND
-          : hasFrontend || !hasBackend
-            ? CAPABILITY.FRONTEND
-            : CAPABILITY.BACKEND,
-    ];
-    if (hasTesting) suggested.push(CAPABILITY.BROWSER_TESTING);
-    suggested.push(CAPABILITY.CODE_REVIEW);
+    const plainFileOnly = PLAIN_DATA_FILE.test(text) && !CODE_FILE.test(text);
     return {
       kind: "code_change",
       strategy: "single",
       reasons: plainFileOnly
-        ? ["plain text/data file change", "no frontend/backend domain indicated"]
-        : ["change request detected"],
-      suggestedCapabilities: Array.from(new Set(suggested)),
+        ? ["plain text/data file change", "the owning role is decided from the agent registry"]
+        : ["change request detected", "the owning role is decided from the agent registry"],
+      // Plan 019: no capability here on purpose. Which agent does the work
+      // is the LLM classifier's decision over the registry; the degraded
+      // heuristic plan uses the registry's writable agent
+      // (capabilities.defaultWriteCapability). A keyword never decides it.
+      suggestedCapabilities: [],
     };
   }
 
@@ -507,8 +422,8 @@ function classifyCommandBase(command: string): Classification {
     return {
       kind: "code_change",
       strategy: "single",
-      reasons: ["named source file in the request"],
-      suggestedCapabilities: [hasBackend ? CAPABILITY.BACKEND : CAPABILITY.FRONTEND, CAPABILITY.CODE_REVIEW],
+      reasons: ["named source file in the request", "the owning role is decided from the agent registry"],
+      suggestedCapabilities: [],
     };
   }
 
@@ -526,13 +441,16 @@ function classifyCommandBase(command: string): Classification {
     };
   }
 
-  // A request we cannot classify is answered/asked back, not executed. Writing
+  // A request we cannot read is answered/asked back, not executed. Writing
   // files is the risky default; read-only is the safe default (plan 085).
+  // `uncertain` tells the LLM classifier this is not a read-only signal, so
+  // a foreign-language change request can still be classified as a change.
   return {
     kind: "research",
     strategy: "single",
+    uncertain: true,
     reasons: ["unrecognised request treated as read-only; ask for clarification"],
-    suggestedCapabilities: researchCapabilities(),
+    suggestedCapabilities: [...READ_ONLY_CAPABILITIES],
   };
 }
 

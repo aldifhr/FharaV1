@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { validatePlan } from "@/orchestrator/planValidator";
 
-describe("shell file-write rejection (test-app hello.txt regression)", () => {
-  it("shell subtask creating a file is rejected so planner falls back to code_change", () => {
+describe("shell subtasks are not limited to git (plan 024)", () => {
+  it("a shell subtask that writes a file is accepted; the approval row decides", () => {
     const plan = {
       goal: "Create hello.txt containing 'hello world' in the workspace",
       strategy: "dag",
@@ -21,11 +21,10 @@ describe("shell file-write rejection (test-app hello.txt regression)", () => {
       ],
     };
     const r = validatePlan(plan, 8);
-    expect(r.ok).toBe(false);
-    expect(r.errors.join(" ")).toContain("shell-execution cannot create/write files");
+    expect(r.ok).toBe(true);
   });
 
-  it("git-only shell subtask is still accepted", () => {
+  it("a git-read shell subtask is still accepted", () => {
     const plan = {
       goal: "Check git status",
       strategy: "single",

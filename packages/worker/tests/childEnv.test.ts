@@ -207,7 +207,7 @@ describe("spawn sites use the scrubbed env", () => {
       JSON.parse(await fs.readFile(path.join(dir, "env.json"), "utf-8")) as Record<string, string>;
 
     it("run_command (npm run test) sees no worker secrets", async () => {
-      await runCommand(dir, "npm", ["run", "test"]);
+      await runCommand(dir, "npm", ["run", "test"], { approved: true });
       const env = await readDump();
       expectNoSecrets(env);
       expect(env.PATH).toBeDefined();

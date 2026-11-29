@@ -1,41 +1,18 @@
 /**
  * Run-command requests in chat ("jalankan tes", "run npm test").
  *
- * MIRROR of `detectRunCommands` in packages/worker/src/orchestrator/classifier.ts
- * and of the allowlist in packages/worker/src/utils/commandAllowlist.ts —
+ * MIRROR of `detectRunCommands` in packages/worker/src/orchestrator/classifier.ts —
  * FharaRuntime code cannot import worker code. Keep the two in step:
  * packages/worker/tests/chatRunRequestParity.test.ts runs both over the same
  * corpus and fails when they drift.
  *
+ * Plan 024: there is no command allowlist on either side any more. This module
+ * only decides whether a message is a plainly worded run request; whether the
+ * command may run is decided by the approval row
+ * (apps/api/functions/lib/commandRules.ts).
+ *
  * Pure (no FharaRuntime or Node APIs).
  */
-
-/** Mirror of ALLOWED_ARGV (packages/worker/src/utils/commandAllowlist.ts). */
-export const CHAT_ALLOWED_ARGV: Readonly<Record<string, ReadonlyArray<ReadonlyArray<string>>>> = {
-  npm: [["run", "test"], ["run", "build"], ["run", "typecheck"]],
-  npx: [["tsc", "--noEmit"]],
-  git: [
-    ["status"],
-    ["status", "--short"],
-    ["status", "-sb"],
-    ["branch", "--show-current"],
-    ["diff"],
-    ["diff", "--no-color"],
-    ["diff", "--stat"],
-    ["log", "--oneline", "-n", "20"],
-    ["fetch"],
-    ["pull"],
-    ["pull", "--ff-only"],
-    ["pull", "--rebase"],
-  ],
-  node: [["--version"]],
-};
-
-function allowedCommandLines(): string[] {
-  return Object.entries(CHAT_ALLOWED_ARGV).flatMap(([command, variants]) =>
-    variants.map((args) => [command, ...args].join(" "))
-  );
-}
 
 // Same patterns as the worker classifier (see header).
 const ID_SUFFIX = "(?:kan|lah|in|nya|kanlah)?";
@@ -93,41 +70,17 @@ function isPureQuestion(text: string): boolean {
   return endsWithQuestion || QUESTION_START.test(trimmed);
 }
 
-function allowlistedLineMatches(text: string): Array<{ index: number; line: string; length: number }> {
-  const hits: Array<{ index: number; line: string; length: number }> = [];
-  const lines = allowedCommandLines().sort((a, b) => b.length - a.length);
-  const lower = text.toLowerCase();
-  for (const line of lines) {
-    let from = 0;
-    const needle = line.toLowerCase();
-    for (;;) {
-      const at = lower.indexOf(needle, from);
-      if (at < 0) break;
-      const before = at === 0 ? " " : lower[at - 1];
-      const after = lower[at + needle.length] ?? " ";
-      const overlapped = hits.some((hit) => at < hit.index + hit.length && hit.index < at + needle.length);
-      if (/[\s"'`(]/.test(before) && /[\s"'`).,;!?]/.test(after) && !overlapped) {
-        hits.push({ index: at, line, length: needle.length });
-      }
-      from = at + needle.length;
-    }
-  }
-  return hits;
-}
-
 /**
- * The allowlisted command lines a plain "run …" request asks for, in request
- * order, or null (see the worker's detectRunCommands for the rules).
+ * The command a plain "run …" request asks for, in request order, or null (see
+ * the worker's detectRunCommands for the rules).
  */
 export function detectChatRunCommands(command: string): string[] | null {
   const text = requestText(command).trim();
   if (!text) return null;
   if (isPureQuestion(text)) return null;
 
-  const literal = allowlistedLineMatches(text);
   let rest = text;
-  const found: Array<{ index: number; line: string }> = literal.map((hit) => ({ index: hit.index, line: hit.line }));
-  for (const hit of literal) rest = rest.slice(0, hit.index) + " ".repeat(hit.length) + rest.slice(hit.index + hit.length);
+  const found: Array<{ index: number; line: string }> = [];
 
   const hasRunVerb = new RegExp(RUN_VERB.source, "i").test(rest);
   const hasCommandAlias = NPM_ALIAS.test(rest);
@@ -141,7 +94,7 @@ export function detectChatRunCommands(command: string): string[] | null {
     }
   }
   if (found.length === 0) return null;
-  if (literal.length === 0 && !hasRunVerb && !hasCommandAlias) return null;
+  if (!hasRunVerb && !hasCommandAlias) return null;
 
   const leftover = withoutNoCodePhrases(rest).replace(RUN_VERB, " ").replace(RUN_FILLER, " ");
   if (CHANGE_VERB.test(leftover)) return null;
@@ -150,11 +103,7 @@ export function detectChatRunCommands(command: string): string[] | null {
 
   const lines: string[] = [];
   for (const hit of found.sort((a, b) => a.index - b.index)) {
-    const [binary, ...args] = hit.line.split(" ");
-    const allowed = (CHAT_ALLOWED_ARGV[binary] ?? []).some(
-      (candidate) => candidate.length === args.length && candidate.every((value, i) => value === args[i])
-    );
-    if (allowed && !lines.includes(hit.line)) lines.push(hit.line);
+    if (!lines.includes(hit.line)) lines.push(hit.line);
   }
   return lines.length > 0 ? lines : null;
 }
@@ -165,9 +114,9 @@ const LEADING_EN_RUN = /^(?:run|re-?run|execute)\b/i;
 /**
  * A chat message that is itself an explicit run order: it opens with a run
  * verb (jalankan/jalanin/eksekusi, or the English run/execute) and the whole
- * message is a plain run request for allowlisted commands. Questions ("…?")
- * never count. The full message is the task command, so the worker's
- * classifier still sees the run verb ("jalankan tes", not just "tes").
+ * message is a plain run request. Questions ("…?") never count. The full
+ * message is the task command, so the worker's classifier still sees the run
+ * verb ("jalankan tes", not just "tes").
  */
 export function explicitRunCommand(text: string): string | null {
   const t = text.trim();

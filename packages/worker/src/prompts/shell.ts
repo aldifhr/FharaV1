@@ -1,39 +1,35 @@
-import { allowedCommandLines } from "@/utils/commandAllowlist";
-
 /** The exact JSON reply the shell agent must give (the strict output contract). */
 export const SHELL_JSON_SCHEMA =
   '{"command":"<binary>","args":["<arg>", ...]}';
 
-/** The refusal shape, for a request no allowlisted command can serve. */
+/** The refusal shape, for a request no single command can serve. */
 export const SHELL_REFUSAL_SCHEMA = '{"command":null,"reason":"<one line>"}';
 
 /**
- * The allowlisted shell commands, as shown to the shell agent. Generated from
- * the same allowlist `tools/runCommand.ts` enforces, so the prompt can never
- * list fewer (or more) commands than the executor accepts.
+ * The shell agent's instruction. Plan 024: there is no command list to pick
+ * from — the agent proposes the command the task needs and the approval row
+ * (or the task's permission mode) decides whether it runs.
  */
-export function shellRegistryList(): string {
-  return ["Allowlisted commands (exact argv, nothing appended):", ...allowedCommandLines().map((line) => `- ${line}`)].join("\n");
-}
-
-/** Instruction for the allowlisted shell agent (single JSON argv reply). */
 export function shellInstruction(): string {
   return [
-    "You choose ONE allowlisted command for the worker to run. You do not run it yourself.",
+    "You choose ONE command for the worker to run. You do not run it yourself.",
     "Reply with a single-line JSON object and nothing else (no prose, no code fence):",
     SHELL_JSON_SCHEMA,
     'Example: "run the tests" -> {"command":"npm","args":["run","test"]}',
+    'Example: "install Next.js" -> {"command":"npx","args":["create-next-app@latest","."]}',
+    'Example: "check what changed" -> {"command":"git","args":["status","--short"]}',
     "",
-    shellRegistryList(),
+    "Propose the command the task actually needs: a package install, a toolchain,",
+    "a build, a test run, a git read. There is no list to choose from; the worker",
+    "asks the user (or the task's permission mode) before anything runs.",
     "",
     "Rules:",
-    "- Pick the allowlisted command that does what the task asks; prefer the narrowest variant.",
-    "- args must equal one allowlisted line exactly: no extra flags, paths, pipes or redirects.",
-    "- If no allowlisted command can serve the task (file creation / write /",
-    "  printf / redirect, or any other binary), do NOT invent argv and do NOT",
-    "  delegate to shell-execution (that is yourself, a loop). Reply instead with",
-    `  ${SHELL_REFUSAL_SCHEMA}`,
-    "  and the orchestrator will replan.",
+    "- argv is one program plus literal arguments: no pipes, redirects, `&&`, `;` or",
+    "  `sh -c`. The worker spawns the program itself, without a shell.",
+    "- Never propose a command that dumps the environment, exports a secret or reads a",
+    "  credential file (.env, ~/.ssh, ~/.aws): the worker refuses those outright.",
+    "- When the task needs no command at all (a question, or work another agent does),",
+    `  reply instead with ${SHELL_REFUSAL_SCHEMA} and the orchestrator replans.`,
   ].join("\n");
 }
 
@@ -44,8 +40,8 @@ export function shellUserContent(instruction: string, command: string): string {
 
 /**
  * One-shot repair: the previous reply was not the JSON contract. Re-asks with
- * the exact schema and the allowlist; the reply is parsed once more and the
- * subtask fails if it is still not valid.
+ * the exact schema, the examples and the refusal shape; the reply is parsed
+ * once more and the subtask fails if it is still not valid.
  */
 export function shellRepairContent(previousReply: string): string {
   const shown = previousReply.trim().slice(0, 500) || "(empty)";
@@ -54,9 +50,8 @@ export function shellRepairContent(previousReply: string): string {
     `Previous reply: ${shown}`,
     "",
     `Schema: ${SHELL_JSON_SCHEMA}`,
-    `If no allowlisted command fits: ${SHELL_REFUSAL_SCHEMA}`,
-    "",
-    shellRegistryList(),
+    'Example: {"command":"npm","args":["run","test"]}',
+    `If the task needs no command at all: ${SHELL_REFUSAL_SCHEMA}`,
     "",
     "Reply now with the JSON object only.",
   ].join("\n");
@@ -84,7 +79,7 @@ export function parseShellReply(content: string): ShellReply | null {
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
   if (parsed.command === null) {
-    const reason = typeof parsed.reason === "string" && parsed.reason.trim() ? parsed.reason.trim() : "no allowlisted command fits the task";
+    const reason = typeof parsed.reason === "string" && parsed.reason.trim() ? parsed.reason.trim() : "no command fits the task";
     return { kind: "refusal", reason: reason.slice(0, 500) };
   }
   const command = typeof parsed.command === "string" ? parsed.command.trim() : "";

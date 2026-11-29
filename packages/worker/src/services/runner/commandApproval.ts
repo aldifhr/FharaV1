@@ -17,8 +17,9 @@
  * decision itself is a durable signal (apps/api/functions/taskSignals.ts); the
  * waiter acks it so the one-time allow is not reused by a later replay.
  *
- * The exact-argv allowlist stays a hard deny BEFORE this runs (callers check
- * `isCommandAllowed` first); nothing here widens it.
+ * Plan 024: there is no command list, so every agent command runs through the
+ * row this function waits for; without an approval channel it is a hard deny.
+ * Nothing here widens the policy in `apps/api/functions/lib/commandRules.ts`.
  */
 import { wenv } from "@fhara/config/worker";
 import type { WorkerApi } from "@/workerApi";

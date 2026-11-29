@@ -6,7 +6,7 @@
       "id": "shell-npm-test",
       "role": "shell",
       "match": [
-        "You choose ONE allowlisted command"
+        "You choose ONE command"
       ],
       "reply": "{\"command\":\"npm\",\"args\":[\"run\",\"test\"]}"
     }

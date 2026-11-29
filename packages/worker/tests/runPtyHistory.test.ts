@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { runPty, type PtyHandle, type PtySpawnOptions } from "@/tools/runPty";
 import { runShellCommand } from "@/execution/shellRun";
-import { isCommandAllowed, isInteractiveCommand } from "@/utils/commandAllowlist";
+import { isInteractiveCommand } from "@/utils/commandStreaming";
 import { BoundedTerminalHistory } from "@/vendor/goat/boundedTerminalHistory";
 import { sanitizeTerminalHistoryChunk } from "@/vendor/goat/terminalHistoryReplay";
 
@@ -80,7 +80,7 @@ describe("BoundedTerminalHistory (vendored)", () => {
 describe("runPty: bounded history", () => {
   it("keeps the newest lines within the line cap and flags truncation", async () => {
     const lines = Array.from({ length: 50 }, (_, i) => `línea ${i} 日本 😀`);
-    const result = await runPty(root, "npm", ["run", "test"], {
+    const result = await runPty(root, "npm", ["run", "test"], { approved: true, 
       maxLines: 10,
       spawnImpl: fakePty((pty) => {
         for (const line of lines) pty.emitData(`${line}\r\n`);
@@ -95,7 +95,7 @@ describe("runPty: bounded history", () => {
 
   it("keeps the byte cap with multibyte output, never a broken character", async () => {
     const chunk = "日本語😀".repeat(200); // 10 + 4 bytes per unit
-    const result = await runPty(root, "npm", ["run", "build"], {
+    const result = await runPty(root, "npm", ["run", "build"], { approved: true, 
       maxBytes: 1000,
       spawnImpl: fakePty((pty) => {
         // Split mid surrogate pair on purpose.
@@ -112,7 +112,7 @@ describe("runPty: bounded history", () => {
   }, 8_000);
 
   it("is not truncated when everything fits", async () => {
-    const result = await runPty(root, "npm", ["run", "test"], {
+    const result = await runPty(root, "npm", ["run", "test"], { approved: true, 
       spawnImpl: fakePty((pty) => {
         pty.emitData("ok ✓\r\n");
         pty.emitExit(0);
@@ -149,7 +149,7 @@ describe("runPty: terminal query sequences", () => {
 
   it("strips them from the result and from the live stream", async () => {
     const live: string[] = [];
-    const result = await runPty(root, "npm", ["run", "test"], {
+    const result = await runPty(root, "npm", ["run", "test"], { approved: true, 
       onOutput: (text) => live.push(text),
       spawnImpl: fakePty((pty) => {
         pty.emitData(`start${queries[0]}\x1b[`);
@@ -179,7 +179,7 @@ describe.skipIf(process.platform === "win32")("runPty: tree-kill on abort (real 
     const pidFile = path.join(root, "child.pid");
     let leader = 0;
     const controller = new AbortController();
-    const pending = runPty(root, "npm", ["run", "test"], {
+    const pending = runPty(root, "npm", ["run", "test"], { approved: true, 
       signal: controller.signal,
       timeoutMs: 60_000,
       spawnImpl: (_command, _args, options: PtySpawnOptions) => {
@@ -206,17 +206,17 @@ describe.skipIf(process.platform === "win32")("runPty: tree-kill on abort (real 
   }, 15_000);
 });
 
-describe("allowlist on the PTY path", () => {
-  it("only allowlisted progress commands are interactive", () => {
+describe("streaming split on the PTY path (plan 024)", () => {
+  it("one-shot reads do not stream; installs, builds and tests do", () => {
+    expect(isInteractiveCommand("git", ["status"])).toBe(false);
+    expect(isInteractiveCommand("node", ["--version"])).toBe(false);
     expect(isInteractiveCommand("npm", ["run", "test"])).toBe(true);
     expect(isInteractiveCommand("npx", ["tsc", "--noEmit"])).toBe(true);
-    expect(isInteractiveCommand("npm", ["run", "test", "--", "--watch"])).toBe(false);
-    expect(isInteractiveCommand("git", ["status"])).toBe(false);
-    expect(isInteractiveCommand("bash", ["-c", "npm run test"])).toBe(false);
-    expect(isCommandAllowed("npm", ["run", "test;", "rm"])).toBe(false);
+    expect(isInteractiveCommand("npm", ["install", "next"])).toBe(true);
+    expect(isInteractiveCommand("bash", ["-c", "npm run test"])).toBe(true);
   });
 
-  it("runShellCommand refuses a non-allowlisted command and never spawns", async () => {
+  it("runShellCommand refuses a command with no approval row and never spawns", async () => {
     let spawned = false;
     await expect(
       runShellCommand(root, "rm", ["-rf", "."], {
@@ -225,7 +225,7 @@ describe("allowlist on the PTY path", () => {
           return fakePty(() => undefined)();
         },
       })
-    ).rejects.toThrow(/not allowlisted/);
+    ).rejects.toThrow(/no approval recorded/);
     await expect(
       runShellCommand(root, "npm", ["run", "test", "x"], {
         spawnImpl: () => {
@@ -233,14 +233,14 @@ describe("allowlist on the PTY path", () => {
           return fakePty(() => undefined)();
         },
       })
-    ).rejects.toThrow(/not allowlisted/);
+    ).rejects.toThrow(/no approval recorded/);
     expect(spawned).toBe(false);
   });
 
   it("routes npm run test through the PTY and streams it to onChunk", async () => {
     const chunks: string[] = [];
     let spawnedArgv: string[] = [];
-    const result = await runShellCommand(root, "npm", ["run", "test"], {
+    const result = await runShellCommand(root, "npm", ["run", "test"], { approved: true, 
       onChunk: (delta) => {
         chunks.push(delta);
       },
@@ -261,7 +261,7 @@ describe("allowlist on the PTY path", () => {
 
   it("keeps quick commands on runCommand (no PTY spawn)", async () => {
     let spawned = false;
-    const result = await runShellCommand(root, "node", ["--version"], {
+    const result = await runShellCommand(root, "node", ["--version"], { approved: true, 
       spawnImpl: () => {
         spawned = true;
         return fakePty(() => undefined)();

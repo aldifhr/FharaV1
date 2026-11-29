@@ -5,12 +5,16 @@
  * card may show "Always allow").
  *
  * Order of checks, strictest first:
- * 1. The worker's exact-argv allowlist (`tools/runCommand.ts`) is a hard
- *    deny before any of this runs. A rule here never widens it.
- * 2. Dangerous or push-like commands always ask and never offer
- *    "Always allow", in every permission mode.
- * 3. A project "Always allow" rule whose head matches approves silently.
- * 4. Full access approves; Supervised and Auto-accept edits ask.
+ * 1. The worker's L2 shell guard (environment dumps, secret exports,
+ *    credential-file reads) is a hard deny before any of this runs, in every
+ *    mode.
+ * 2. There is no hardcoded command list (plan 024): every command needs a
+ *    decision here — a project "Always allow" rule, an exact-argv entry, the
+ *    task's permission mode, or the user's click.
+ * 3. Dangerous or push-like commands always ask and never offer "Always allow",
+ *    in every permission mode.
+ * 4. A project "Always allow" rule whose head matches approves silently.
+ * 5. Full access approves; Supervised and Auto-accept edits ask.
  *
  * A rule is the normalized command HEAD ("npm run test", "git status"),
  * never the full argument list and never a user-written pattern. Matching

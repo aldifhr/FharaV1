@@ -64,7 +64,7 @@ describe("runPty gates", () => {
     await fs.rm(root, { recursive: true, force: true });
   });
 
-  it("refuses a non-allowlisted command before spawning", async () => {
+  it("refuses a command with no approval row before spawning", async () => {
     let spawned = false;
     await expect(
       runPty(root, "rm", ["-rf", "."], {
@@ -73,11 +73,11 @@ describe("runPty gates", () => {
           return createFakePty();
         },
       })
-    ).rejects.toThrow(/not allowlisted/);
+    ).rejects.toThrow(/no approval recorded/);
     expect(spawned).toBe(false);
   });
 
-  it("refuses prefix-bypass args before spawning", async () => {
+  it("refuses an unapproved argv before spawning", async () => {
     let spawned = false;
     await expect(
       runPty(root, "npm", ["run", "test", "evil"], {
@@ -86,7 +86,7 @@ describe("runPty gates", () => {
           return createFakePty();
         },
       })
-    ).rejects.toThrow(/not allowlisted/);
+    ).rejects.toThrow(/no approval recorded/);
     expect(spawned).toBe(false);
   });
 
@@ -95,7 +95,7 @@ describe("runPty gates", () => {
     const controller = new AbortController();
     controller.abort();
     await expect(
-      runPty(root, "node", ["--version"], {
+      runPty(root, "node", ["--version"], { approved: true, 
         signal: controller.signal,
         spawnImpl: () => {
           spawned = true;
@@ -109,7 +109,7 @@ describe("runPty gates", () => {
   it("refuses scripted input with control characters", async () => {
     let spawned = false;
     await expect(
-      runPty(root, "node", ["--version"], {
+      runPty(root, "node", ["--version"], { approved: true, 
         input: "\x1b[2J",
         spawnImpl: () => {
           spawned = true;

@@ -25,7 +25,7 @@ import { loadPolicy } from "@/orchestrator/policy";
 import { validatePlan } from "@/orchestrator/planValidator";
 import { withFileContexts } from "@/services/runner/setup";
 import { resolveSandboxPath, resolveSandboxPathAsync } from "@/tools/sandbox";
-import { isCommandAllowed, parseAllowedCommandLine } from "@/utils/commandAllowlist";
+import { runCommand } from "@/tools/runCommand";
 import { permissionsForAgent, resolveRoleKey } from "@/utils/rolePolicy";
 import { setSettingOverrides } from "@/api/functions/lib/appSettings";
 import type { FallbackHandle } from "@/effects/llmCall";
@@ -322,44 +322,20 @@ describe("(d) path sandbox", () => {
   });
 });
 
-// ─── (e) exact-argv allowlist ──────────────────────────────────────────────
+// ─── (e) no hardcoded command list: the approval row is the gate ───────────
 
-describe("(e) exact-argv allowlist", () => {
-  it("allows the exact entries only", () => {
-    expect(isCommandAllowed("git", ["status"])).toBe(true);
-    expect(isCommandAllowed("npm", ["run", "test"])).toBe(true);
+describe("(e) an agent command needs an approval row", () => {
+  it("refuses any command without one, allowlisted-looking or not", async () => {
+    await expect(runCommand(process.cwd(), "git", ["status"])).rejects.toThrow(/no approval recorded/);
+    await expect(runCommand(process.cwd(), "npm", ["run", "test"])).rejects.toThrow(/no approval recorded/);
+    await expect(runCommand(process.cwd(), "git", ["push"])).rejects.toThrow(/no approval recorded/);
   });
 
-  it.each([
-    ["git", ["status", ";", "rm", "-rf", "/"]],
-    ["git", ["status", "--short", "--porcelain"]],
-    ["git", ["log", "--oneline", "-n", "21"]],
-    ["git", ["Status"]],
-    ["git", [" status"]],
-    ["git", ["status\n"]],
-    ["git", ["diff", "--output=/tmp/x"]],
-    ["git", ["push"]],
-    ["git", ["rev-parse", "HEAD"]],
-    ["npm", ["run", "test", "--", "--watch"]],
-    ["npm", ["run", "test;rm"]],
-    ["npm", ["run"]],
-    ["npx", ["tsc"]],
-    ["/usr/bin/git", ["status"]],
-    ["bash", ["-c", "git status"]],
-  ] as Array<[string, string[]]>)("rejects %s %j", (command, args) => {
-    expect(isCommandAllowed(command, args)).toBe(false);
+  it("the L2 shell guard refuses a secret dump even when approved", async () => {
+    await expect(runCommand(process.cwd(), "printenv", [], { approved: true })).rejects.toThrow(/blocked by rule/);
   });
 
-  it("a command line with shell syntax never parses into an allowed argv", () => {
-    expect(parseAllowedCommandLine("git status && rm -rf /")).toBeNull();
-    expect(parseAllowedCommandLine("npm run test | tee x")).toBeNull();
-    expect(parseAllowedCommandLine("git status")).toEqual({ command: "git", args: ["status"] });
-  });
-
-  it("W4: `git rev-parse HEAD` stays off the agent allowlist; the runner reads HEAD itself", async () => {
-    // Agents may not run it; the native-provider commit guard does not need
-    // them to: see "(b) … a commit the native runtime makes on its own is undone".
-    expect(isCommandAllowed("git", ["rev-parse", "HEAD"])).toBe(false);
+  it("W4: the runner reads HEAD itself; an agent still may not", () => {
     expect(head()).toMatch(/^[0-9a-f]{40}$/);
   });
 });

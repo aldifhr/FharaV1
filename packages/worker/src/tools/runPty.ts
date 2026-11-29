@@ -1,7 +1,6 @@
 import { spawn as spawnChild } from "node:child_process";
 import type { IPty } from "@lydell/node-pty";
 import { buildChildEnv } from "@/api/functions/lib/childEnv";
-import { isCommandAllowed } from "@/utils/commandAllowlist";
 import { resolveSandboxPathAsync } from "@/tools/sandbox";
 import { isSandboxDenial, SandboxUnavailableError, sandboxStatus, wrapCommand } from "@/tools/osSandbox";
 import { shouldUseShell } from "@/tools/runCommand";
@@ -44,6 +43,11 @@ export interface RunPtyOptions {
   maxBytes?: number;
   /** D6: run without the bwrap sandbox (only after a `run_unconfined` approval). */
   unconfined?: boolean;
+  /**
+   * Plan 024: the approval row for this exact argv. There is no hardcoded
+   * allowlist any more, so this is the only thing that lets a command run.
+   */
+  approved?: boolean;
 }
 
 export interface RunPtyResult {
@@ -172,13 +176,14 @@ export async function runPty(
   args: string[] = [],
   options: RunPtyOptions = {}
 ): Promise<RunPtyResult> {
-  if (!isCommandAllowed(command, args)) {
-    throw new Error(`Command blocked (not allowlisted): ${command} ${args.join(" ")}`);
-  }
-  // L2: never run a command that dumps the environment or a credential file.
+  // L2: never run a command that dumps the environment or a credential file, in
+  // any mode and with any approval. This is a hard deny, not a policy.
   const guard = shellGuardDecisionForArgv(command, args);
   if (guard) {
     throw new Error(`Command blocked by rule ${guard.rule} (${guard.reason}): ${command} ${args.join(" ")}`);
+  }
+  if (!options.approved) {
+    throw new Error(`Command blocked (no approval recorded): ${command} ${args.join(" ")}`);
   }
   if (options.signal?.aborted) {
     throw new Error("Command aborted before start");

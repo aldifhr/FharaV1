@@ -64,7 +64,6 @@ import {
   snapshotIdForChanges,
   type FileDiff,
 } from "@/tools/gitDiff";
-import { isCommandAllowed } from "@/tools/runCommand";
 import { runSandboxedShell } from "@/execution/shellRun";
 import { sandboxStatus } from "@/tools/osSandbox";
 import { canWriteAny, permissionsForAgent, resolveRoleKey, shellDenial, writeDenial } from "@/utils/rolePolicy";
@@ -81,7 +80,7 @@ import { promisify } from "node:util";
 import type { WebClient } from "@/tools/webClient";
 import { exploreRepository } from "./repositoryContext";
 import { preloadOnDemandSkills, type LibraryBodyFetcher } from "./skillLoading";
-import { contentReader, detectEscalation, escalatedError, escalationFromAnswer } from "./escalation";
+import { contentReader, detectEscalation, escalatedError, escalationFromAnswer, isEscalationAllowed } from "./escalation";
 import { MAX_EDIT_REFLECTIONS, failedEditPaths, resolveEditAnswer, type EditWorkingSet } from "./editAnswer";
 import { editFailureFeedback, type EditFailure } from "@/utils/editBlocks";
 import type { Escalation } from "@/api/functions/lib/subtaskContract";
@@ -236,10 +235,10 @@ export interface SubtaskExecutionInput {
    */
   qaMode?: "always" | "auto" | "never";
   /**
-   * Chat UX: approval gate for an agent-initiated command, checked AFTER
-   * the exact-argv allowlist (a hard deny) and BEFORE it runs. The runner
-   * waits in-process (lease kept). Absent: legacy callers run the
-   * allowlisted command without asking.
+   * Chat UX: approval gate for an agent-initiated command. Plan 023: an argv
+   * outside the exact-argv auto-approve list only runs through this row; the
+   * runner waits in-process (lease kept). Absent: an argv outside the list is a
+   * hard deny (legacy callers).
    */
   requestCommandApproval?: (command: { command: string; args: string[]; kind?: "run_unconfined" }) => Promise<CommandApprovalOutcome>;
   /**
@@ -1871,7 +1870,12 @@ async function executeCodeChange(
     if (!filePathCheck.ok) {
       return { status: "failed", error: `Refusing to modify protected path (${filePathCheck.reason}): ${file.filePath}` };
     }
-    if (!isPathWithinOwnership(file.filePath, subtask.allowedPaths)) {
+    if (
+      !isPathWithinOwnership(file.filePath, subtask.allowedPaths) &&
+      // The user (or the CTO) already allowed this exact file: staging it is
+      // what "widen the scope" means, otherwise the answer changes nothing.
+      !isEscalationAllowed(input.allowedEscalations, "out_of_scope", file.filePath)
+    ) {
       return { status: "failed", error: `Refusing to modify path outside declared ownership: ${file.filePath}` };
     }
     const denied = writeDenial(roleLabel, permissions, file.filePath);
@@ -2431,10 +2435,11 @@ async function executeReadOnly(
 /**
  * Shell subtask ("ponytail" scope): the agent does NOT run commands itself.
  * It replies with {"command":"git","args":["pull"]} JSON and the worker
- * executes the allowlisted argv from the task workspace, so the LLM never
- * gets a free-form shell. The allowlist (utils/commandAllowlist) is the
- * single source for both the prompt and the executor; a reply that is not
- * the JSON contract gets one repair round before the subtask fails.
+ * executes that argv from the task workspace, so the LLM never gets a
+ * free-form shell. Plan 024: no command list decides this; the approval row
+ * (or the task's permission mode) does, and a task with no approval channel
+ * runs nothing. A reply that is not the JSON contract gets one repair round
+ * before the subtask fails.
  */
 async function executeShell(
   input: SubtaskExecutionInput
@@ -2502,7 +2507,7 @@ async function executeShell(
   if (reply.kind === "refusal") {
     return {
       status: "failed",
-      error: `Shell agent found no allowlisted command for this task: ${reply.reason}`,
+      error: `Shell agent found no command to run for this task: ${reply.reason}`,
     };
   }
   const parsed = { command: reply.command, args: reply.args };
@@ -2518,10 +2523,13 @@ async function executeShell(
     await onEvent("shell.command_blocked", { command: parsed.command, args: parsed.args, rule: guarded.rule, reason: guarded.reason }, "warn");
     return { status: "failed", error: shellGuardOutput(`$ ${line}`, guarded) };
   }
-  if (!isCommandAllowed(parsed.command, parsed.args)) {
+  // Plan 024: no hardcoded command list. The approval row below is the only
+  // thing that lets a command run, so without an approval channel nothing runs
+  // (fail closed); with one, the backend's policy decides auto vs ask.
+  if (!input.requestCommandApproval) {
     return {
       status: "failed",
-      error: `Command blocked (not allowlisted): ${parsed.command} ${parsed.args.join(" ")}`,
+      error: `Command blocked (no approval channel for this command): ${parsed.command} ${parsed.args.join(" ")}`,
     };
   }
   // Plan 040: the role's shell permission (QA: verification commands only).
@@ -2530,15 +2538,17 @@ async function executeShell(
     await onEvent("agent.permission_denied", { capability: subtask.capability, role: input.agent.role, command: parsed.command, args: parsed.args, reason: shellDenied }, "warn");
     return { status: "failed", error: `Command blocked: ${shellDenied}: ${parsed.command} ${parsed.args.join(" ")}` };
   }
-  // Destructive / push-like commands always ask. With no approval channel
-  // (legacy callers) such a command never runs.
+  // Destructive / push-like commands always ask, and never offer "Always
+  // allow". Without an approval channel they never run (already handled above).
   const danger = dangerousCommandReason(parsed.command, parsed.args, workspacePath);
-  if (danger && !input.requestCommandApproval) {
-    return { status: "failed", error: `Command blocked (${danger}; needs the user's approval): ${parsed.command} ${parsed.args.join(" ")}` };
+  if (danger) {
+    await onEvent("shell.command_needs_approval", { command: parsed.command, args: parsed.args, reason: danger }, "warn");
   }
 
   // Approval gate (Supervised / Auto-accept edits ask; rules and Full
-  // access approve; dangerous commands always ask). Waits in-process.
+  // access approve; dangerous commands always ask). Waits in-process. Plan 023:
+  // this row is also what lets an argv outside the auto-approve list run.
+  let approved = false;
   if (input.requestCommandApproval) {
     const line = `${parsed.command} ${parsed.args.join(" ")}`.trim();
     const outcome = await input.requestCommandApproval({ command: parsed.command, args: parsed.args });
@@ -2558,12 +2568,14 @@ async function executeShell(
       // summary says the command was not run (finalize.ts).
       return { status: "completed", output, meta: { commandDeclined: outcome.via, declinedCommand: line } };
     }
+    approved = true;
   }
   // GOAT G11: tests/builds/type checks stream through a PTY. D6: inside the
   // bwrap sandbox; a refusal asks for a `run_unconfined` rerun (never silent).
   const askCommand = input.requestCommandApproval;
   const result = await runSandboxedShell(workspacePath, parsed.command, parsed.args, {
     signal, onChunk: input.onChunk, onEvent: (type, payload, level) => onEvent(type, payload, level),
+    ...(approved ? { approved: true } : {}),
     ...(askCommand ? { requestUnconfined: (cmd: { command: string; args: string[] }) => askCommand({ ...cmd, kind: "run_unconfined" }) } : {}),
   }, sandboxStatus().active);
   const summary = [

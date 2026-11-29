@@ -1,14 +1,15 @@
 import { runCommand, type SandboxRefusal } from "@/tools/runCommand";
 import { SandboxUnavailableError } from "@/tools/osSandbox";
 import { PtyUnavailableError, runPty, type RunPtyOptions } from "@/tools/runPty";
-import { isInteractiveCommand } from "@/utils/commandAllowlist";
+import { isInteractiveCommand } from "@/utils/commandStreaming";
 
 /**
- * GOAT G11: run one allowlisted shell-node command. Long, progress-printing
- * commands (tests, builds, type checks) go through `runPty` so their output
- * streams into the subtask's live tail (bounded terminal history, query
- * sequences stripped); the rest stay on `runCommand`. Both paths enforce
- * the exact-argv allowlist and the L2 shell guard themselves.
+ * GOAT G11: run one shell-node command. Long, progress-printing commands
+ * (tests, builds, type checks) go through `runPty` so their output streams into
+ * the subtask's live tail (bounded terminal history, query sequences stripped);
+ * the rest stay on `runCommand`. Both paths enforce the auto-approve allowlist
+ * and the L2 shell guard themselves; `approved` (plan 023) is what lets an argv
+ * outside that list run after the user approved it.
  *
  * Without a working PTY binding the command falls back to `runCommand`
  * (same result shape, no streaming), never to an unguarded spawn.
@@ -21,6 +22,8 @@ export interface ShellRunOptions {
   spawnImpl?: RunPtyOptions["spawnImpl"];
   /** D6: run without the bwrap sandbox (only after a `run_unconfined` approval). */
   unconfined?: boolean;
+  /** Plan 023: the user approved this exact argv, so the allowlist does not deny it. */
+  approved?: boolean;
 }
 
 export interface ShellRunResult {
@@ -48,6 +51,7 @@ export async function runShellCommand(
         signal: options.signal,
         spawnImpl: options.spawnImpl,
         unconfined: options.unconfined,
+        ...(options.approved ? { approved: true } : {}),
         onOutput: options.onChunk
           ? (text) => {
               void Promise.resolve(options.onChunk?.(text)).catch(() => undefined);
@@ -75,7 +79,11 @@ export async function runShellCommand(
       if (!(error instanceof PtyUnavailableError)) throw error;
     }
   }
-  const result = await runCommand(workspacePath, command, args, { signal: options.signal, unconfined: options.unconfined });
+  const result = await runCommand(workspacePath, command, args, {
+    signal: options.signal,
+    unconfined: options.unconfined,
+    ...(options.approved ? { approved: true } : {}),
+  });
   return { ...result, via: "exec" };
 }
 

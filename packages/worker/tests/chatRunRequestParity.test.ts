@@ -1,13 +1,13 @@
 /**
  * Parity: the chat copy of run-request detection
  * (apps/api/functions/lib/chat/runRequest.ts — FharaRuntime cannot import worker code)
- * must agree with the worker classifier (detectRunCommands) and the command
- * allowlist (ALLOWED_ARGV). When this fails, update the api mirror.
+ * must agree with the worker classifier (detectRunCommands). When this fails,
+ * update the api mirror. Plan 024 removed the command allowlist both sides
+ * mirrored, so only the wording rules are compared now.
  */
 import { describe, expect, it } from "vitest";
 import { detectRunCommands } from "../src/orchestrator/classifier";
-import { ALLOWED_ARGV } from "../src/utils/commandAllowlist";
-import { CHAT_ALLOWED_ARGV, detectChatRunCommands } from "../../../apps/api/functions/lib/chat/runRequest";
+import { detectChatRunCommands } from "../../../apps/api/functions/lib/chat/runRequest";
 
 const CORPUS = [
   // run requests
@@ -57,10 +57,6 @@ const CORPUS = [
 ];
 
 describe("chat run-request detection matches the worker", () => {
-  it("allowlist mirror is identical", () => {
-    expect(CHAT_ALLOWED_ARGV).toEqual(ALLOWED_ARGV);
-  });
-
   it.each(CORPUS.map((text) => [JSON.stringify(text), text]))("%s", (_label, text) => {
     expect(detectChatRunCommands(text)).toEqual(detectRunCommands(text));
   });

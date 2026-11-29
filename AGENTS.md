@@ -31,6 +31,29 @@ root (git-ignored) so the plan survives context compaction.
 
 - **No regex.** Do not use regular expressions in code, scripts, or config.
   Use literal string operations or explicit parsing instead.
+- **Name a file or folder after what it holds.** `utils/`, `helpers/`, `common/`
+  and `misc/` say nothing and turn into dumping grounds; put the module under the
+  domain it serves (`boundedTerminalHistory.ts`, `worktreeRetention.ts`). That is
+  a ratchet, not a sweep: `scripts/module-naming.baseline.json` records the vague
+  names this tree already has, so they can only shrink.
+
+## Three ways to break this machine
+
+Adapted from t3code's "The three ways to hurt yourself"; each one has already
+cost somebody an afternoon.
+
+1. **Killing by pattern.** The worker runs as `tsx src/index.ts`, and this tree
+   can sit beside other checkouts that run the same command. `pkill -f`,
+   `pgrep | kill`, or any kill of a PID you found by name takes down more than you
+   meant. Kill only a PID you captured at spawn.
+2. **Writing to the live install.** The root `.env` and the Fhara runtime
+   deployment it points at are the state the developer is using. Read them; never
+   run a script that rewrites `.env`, never point a new script at a deployment you
+   did not create, and never let a test mutate a real deployment.
+3. **Baking in an origin or a secret.** Never commit `.env`, never put
+   `FHARA_BACKEND_URL`, `FHARA_SERVICE_TOKEN`, or a provider key into source,
+   fixtures, or a snapshot, and never call a real provider from the default suite —
+   those suites are opt-in for exactly this reason.
 
 ## Non-negotiable
 
@@ -50,8 +73,13 @@ an explicit decision recorded in `plans/`.
    (`orchestration.completeTask`). Do not weaken this guard.
 4. **Tool sandboxing stays.** Every file tool resolves through
    `resolveSandboxPath` (`packages/worker/src/tools/sandbox.ts`), and
-   `runCommand` uses an exact-argv allowlist — never a prefix or substring check.
-   Widening either is a security decision, not a refactor.
+   `runCommand`/`runPty` take one exact argv — never a shell string, never a
+   prefix or substring check. There is no hardcoded command list (plan 024): a
+   command runs only with an approval row for that exact argv, which the backend
+   records from the task's permission mode, a project "Always allow" rule, or the
+   user's click; without a row it fails closed. The L2 shell guard (environment
+   dumps, secret exports, credential files) and the dangerous-command rules run
+   before that row and are never bypassed.
 5. **The human approval gate stays.** `apply_changes`, `git_push`,
    `run_command`, and `merge_pr` require an approval row before they run. Do not
    auto-approve or bypass it for convenience. The only automatic approvals are
@@ -100,6 +128,9 @@ The worker loads `../../.env` relative to its own directory, so the single root
 | One worker file of tests | `npx --workspace=@fhara/worker vitest run tests/<file>.test.ts` |
 | Narrow typecheck | `npm run --workspace=@fhara/api typecheck` / `npm run --workspace=@fhara/web typecheck` / `npm run --workspace=@fhara/worker typecheck` |
 | Unused files / deps | `npm run knip` (`npm run knip:all` also reports unused exports) |
+| Checks for changed paths | `pnpm run check:changed` (`-- --list` prints the selection, runs nothing) |
+| Module naming ratchet | `pnpm run check:naming` (`-- --update` records the current tree) |
+| Test hygiene ratchet | `pnpm run check:test-hygiene` (`-- --update` records the current tree) |
 
 `apps/api/functions/_generated/` is gitignored. A fresh clone has no generated
 client, so backend and worker typecheck fail until `npx runtime dev` (or
@@ -108,8 +139,23 @@ code error.
 
 ## Checks
 
-Run the narrowest check that can catch your mistake, then say what you left out.
-Broad runs are expensive and slow the machine:
+When you are done editing, run the gate once — after this clone has run
+`pnpm run codegen:offline` at least once:
+
+```bash
+pnpm run check:changed            # against HEAD: uncommitted and untracked paths
+pnpm run check:changed -- --list  # print the selection, run nothing
+pnpm run check:changed -- --base=origin/main
+```
+
+It always scans the whole tree (code budget, import cycles, module naming), then
+adds the workspace typecheck and suite that own each changed path, and `knip` when
+a module or a dependency moved. It prints only failures, and a `note` line for a
+check it cannot decide for you (a web routing/bundling change still needs
+`pnpm run build`).
+
+While iterating, run the narrowest check that can catch your mistake, then say
+what you left out. Broad runs are expensive and slow the machine:
 
 1. Change in the backend → `npm run --workspace=@fhara/api typecheck` and the
    relevant `runtime/*.test.ts` file.
@@ -128,10 +174,20 @@ Broad runs are expensive and slow the machine:
    knip`. It fails on unused files, unused/unlisted dependencies, unresolved
    imports, and duplicate exports. `npm run knip:all` also reports unused
    exports (noisy for the shadcn primitives in `apps/web/components/ui/`).
+7. A test never waits by sleeping or polling, never carries a per-test timeout,
+   and never commits `.only`. Await the persisted event or the drained worker
+   instead. When a wait is genuinely needed, say why: `// slow: <why>` above the
+   test, or `// quarantine: <issue> <why>` above a skip or a todo.
+   `pnpm run check:test-hygiene` enforces this and holds what already exists
+   (`scripts/test-hygiene.baseline.json`) so it can only shrink.
 
 Backend tests use `local-test` in memory — they need no deployment and no
 codegen. Worker tests are pure Vitest. Do not add Playwright or live-provider
 tests to the default suite; they cost quota and are opt-in.
+
+Proof follows the bug: a logic, data, state, or protocol fix ships the test that
+fails on the old code, while a purely visual change (spacing, colour, a layout
+shift) ships before/after captures and no test.
 
 ## Architecture rules to remember
 
@@ -162,6 +218,10 @@ column in that index when you finish, block, or reject a plan.
 
 Do not create a plan for a typo, a copy sweep, or a single-file bug fix — just
 fix it and report the evidence.
+
+A plan records why; this file records the rules that outlive it. Do not copy a
+plan's field lists, timeouts, or control flow into either place — the types and
+the code already carry those, and anything that can drift will.
 
 ## Skills
 

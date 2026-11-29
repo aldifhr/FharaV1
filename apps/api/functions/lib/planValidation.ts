@@ -361,20 +361,9 @@ function validatePlanInner(raw: unknown, maxSubtasks: number, readOnly: boolean)
     const kind = (capability === "shell-execution"
       ? "shell"
       : (value.kind as ValidatedSubtaskKind)) as ValidatedSubtaskKind;
-    // Shell executor is git-only exact-argv (see isCommandAllowed). A shell
-    // subtask whose description asks for file creation / write (e.g.
-    // "Create hello.txt", "printf '...' > file") can never succeed — the
-    // shell agent replies with a self-delegation loop. Reject at validation
-    // so the planner falls back to the heuristic code_change plan instead
-    // of emitting a doomed shell DAG.
-    if (capability === "shell-execution") {
-      const desc = typeof value.description === "string" ? value.description : "";
-      if (/\b(create|write|touch|echo|printf|mkdir|cp|mv|rm)\b.*\bfile\b|\bfile\b.*\b(create|write)|>|printf|hello\.txt/i.test(desc)) {
-        errors.push(
-          `subtask ${key}: shell-execution cannot create/write files (git-only allowlist); use code_change`
-        );
-      }
-    }
+    // Plan 024: a shell subtask is no longer limited to a git-only allowlist,
+    // so a description that writes a file is not rejected here — the shell
+    // agent proposes the command and the approval row decides.
     if (!SUBTASK_KINDS.includes(kind)) {
       errors.push(`subtask ${key}: kind must be one of ${SUBTASK_KINDS.join(", ")}`);
     }

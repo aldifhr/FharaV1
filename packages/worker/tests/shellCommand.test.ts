@@ -2,9 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { allowedCommandLines, ALLOWED_ARGV, isCommandAllowed } from "@/utils/commandAllowlist";
-import * as runCommandModule from "@/tools/runCommand";
-import { parseShellReply, shellInstruction, shellRegistryList, shellRepairContent } from "@/prompts/shell";
+import { parseShellReply, shellInstruction, shellRepairContent } from "@/prompts/shell";
 import { classifyCommand, detectRunCommands } from "@/orchestrator/classifier";
 import { validatePlan } from "@/orchestrator/planValidator";
 import { buildPlanningPrompt, heuristicPlan } from "@/orchestrator/planner";
@@ -16,35 +14,20 @@ import type { AgentDefinition, ExecutionPlan, LLMMessage, PlanSubtask } from "@/
 
 const POLICY = loadPolicy();
 
-// Live test: the shell agent's prompt listed only git commands while the
-// executor also allows npm run test/build/typecheck, npx tsc --noEmit and
-// node --version; the model refused "npm run test" in prose and the task
-// failed with "Shell agent did not return a valid command JSON".
-describe("shell prompt is generated from the executor's allowlist", () => {
-  it("lists every allowlisted command line, including npm/npx/node", () => {
-    const list = shellRegistryList();
-    for (const line of allowedCommandLines()) expect(list).toContain(`- ${line}`);
-    expect(list).toContain("- npm run test");
-    expect(list).toContain("- npm run build");
-    expect(list).toContain("- npm run typecheck");
-    expect(list).toContain("- npx tsc --noEmit");
-    expect(list).toContain("- node --version");
-    expect(shellInstruction()).toContain(list);
-  });
-
-  it("runCommand enforces the same allowlist object", () => {
-    expect(runCommandModule.ALLOWED_ARGV).toBe(ALLOWED_ARGV);
-    expect(runCommandModule.isCommandAllowed).toBe(isCommandAllowed);
-    for (const line of allowedCommandLines()) {
-      const [command, ...args] = line.split(" ");
-      expect(runCommandModule.isCommandAllowed(command, args)).toBe(true);
-    }
-  });
-
-  it("states the strict JSON contract and the refusal shape", () => {
+// Plan 024: the prompt lists no commands; it asks for the command the task
+// needs and leaves the decision to the approval row.
+describe("shell prompt asks for the command the task needs", () => {
+  it("states the JSON contract, the install example and no command list", () => {
     const instruction = shellInstruction();
     expect(instruction).toContain('{"command":"<binary>","args":["<arg>", ...]}');
-    expect(instruction).toContain('{"command":null,"reason":"<one line>"}');
+    expect(instruction).toContain("create-next-app@latest");
+    expect(instruction).toContain("You choose ONE command");
+    expect(instruction).not.toContain("- npm run test");
+    expect(instruction).not.toContain("Allowlisted");
+  });
+
+  it("states the refusal shape and the repair content", () => {
+    expect(shellInstruction()).toContain('{"command":null,"reason":"<one line>"}');
     expect(shellRepairContent("I cannot run npm")).toContain("Previous reply: I cannot run npm");
     expect(shellRepairContent("")).toContain("Schema:");
   });
@@ -129,6 +112,8 @@ function shellInput(provider: LLMProvider, events: string[] = []): SubtaskExecut
     onMessage: async () => undefined,
     onChunk: async () => undefined,
     saveFileChange: async () => undefined,
+    // Plan 024: every command runs through an approval row.
+    requestCommandApproval: async () => ({ allowed: true, via: "allow", reason: "Allowed by the user" }),
   } as SubtaskExecutionInput;
 }
 
@@ -146,7 +131,7 @@ describe("executeShell: JSON repair", () => {
     expect(calls).toHaveLength(1);
     // The subtask's own instruction reaches the agent, with the user request.
     expect(calls[0].at(-1)?.content).toContain("Run exactly: node --version");
-    expect(calls[0].at(-1)?.content).toContain("- npm run test");
+    expect(calls[0].at(-1)?.content).toContain("You choose ONE command");
   });
 
   it("prose first, JSON on the repair round: runs the command", async () => {
@@ -178,15 +163,35 @@ describe("executeShell: JSON repair", () => {
     const { provider, calls } = scripted(['{"command":null,"reason":"needs a file write"}']);
     const result = await executeSubtask(shellInput(provider));
     expect(result.status).toBe("failed");
-    expect(errorOf(result)).toContain("no allowlisted command for this task: needs a file write");
+    expect(errorOf(result)).toContain("no command to run for this task: needs a file write");
     expect(calls).toHaveLength(1);
   });
 
-  it("a non-allowlisted argv is still blocked after parsing", async () => {
-    const { provider } = scripted(['{"command":"npm","args":["run","test","--","--watch"]}']);
-    const result = await executeSubtask(shellInput(provider));
+  it("no approval channel: nothing runs, not even a command that used to be on the list", async () => {
+    const { provider } = scripted(['{"command":"npm","args":["run","test"]}']);
+    const input = shellInput(provider);
+    delete (input as { requestCommandApproval?: unknown }).requestCommandApproval;
+    const result = await executeSubtask(input);
     expect(result.status).toBe("failed");
-    expect(errorOf(result)).toContain("Command blocked (not allowlisted)");
+    expect(errorOf(result)).toContain("no approval channel");
+  });
+
+  // Plan 023: "install nextjs" was refused by the worker, never sent to the
+  // user. Now the argv reaches the approval gate; a decline is a declined
+  // subtask the agent can act on, not a "not allowlisted" failure.
+  it("a command outside the auto-approve list asks the user instead of blocking", async () => {
+    const { provider } = scripted(['{"command":"npm","args":["install","next"]}']);
+    const input = shellInput(provider);
+    const asked: string[] = [];
+    input.requestCommandApproval = async ({ command, args }) => {
+      asked.push(`${command} ${args.join(" ")}`);
+      return { allowed: false, via: "deny", reason: "Denied by the user" };
+    };
+    const result = await executeSubtask(input);
+    expect(asked).toEqual(["npm install next"]);
+    expect(result.status).toBe("completed");
+    expect(outputOf(result)).toContain("Command not run: $ npm install next");
+    expect(errorOf(result)).not.toContain("not allowlisted");
   });
 });
 

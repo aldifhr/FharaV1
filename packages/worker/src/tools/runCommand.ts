@@ -1,16 +1,11 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { buildChildEnv } from "@/api/functions/lib/childEnv";
-import { isCommandAllowed } from "@/utils/commandAllowlist";
 import { redactText } from "@/utils/redact";
 import { shellGuardDecisionForArgv } from "@/utils/shellGuard";
 import { isSandboxDenial, SandboxUnavailableError, sandboxStatus, wrapCommand } from "@/tools/osSandbox";
 
 const execFileAsync = promisify(execFile);
-
-// The allowlist lives in utils/commandAllowlist (one source of truth shared
-// with the shell agent's prompt and the classifier).
-export { ALLOWED_ARGV, allowedCommandLines, isCommandAllowed } from "@/utils/commandAllowlist";
 
 /**
  * Commands whose executables are shell shims (`.cmd`/`.bat`) on Windows and
@@ -57,19 +52,31 @@ export function execCommandProcess(
 /** Set when the sandbox refused the command: a denied write, or no usable bwrap. */
 export type SandboxRefusal = "denied" | "unavailable";
 
+export interface RunCommandOptions {
+  signal?: AbortSignal;
+  unconfined?: boolean;
+  /**
+   * Plan 024: the approval row for this exact argv. There is no hardcoded
+   * command list any more, so this is the only thing that lets a command run;
+   * a caller without one is a bug and fails closed.
+   */
+  approved?: boolean;
+}
+
 export async function runCommand(
   workspaceRoot: string,
   command: string,
   args: string[] = [],
-  options: { signal?: AbortSignal; unconfined?: boolean } = {}
+  options: RunCommandOptions = {}
 ): Promise<{ stdout: string; stderr: string; sandbox?: SandboxRefusal }> {
-  if (!isCommandAllowed(command, args)) {
-    throw new Error(`Command blocked (not allowlisted): ${command} ${args.join(" ")}`);
-  }
-  // L2: never run a command that dumps the environment or a credential file.
+  // L2: never run a command that dumps the environment or a credential file, in
+  // any mode and with any approval. A hard deny, not a policy.
   const guard = shellGuardDecisionForArgv(command, args);
   if (guard) {
     throw new Error(`Command blocked by rule ${guard.rule} (${guard.reason}): ${command} ${args.join(" ")}`);
+  }
+  if (!options.approved) {
+    throw new Error(`Command blocked (no approval recorded): ${command} ${args.join(" ")}`);
   }
   try {
     const { stdout, stderr } = await execCommandProcess(command, args, workspaceRoot, options.signal, { unconfined: options.unconfined });

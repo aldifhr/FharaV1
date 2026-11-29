@@ -1,4 +1,4 @@
-import type { AgentDefinition, Classification } from "@/types";
+import type { AgentDefinition, BlockedKind, Classification } from "@/types";
 import { CAPABILITY } from "@/types";
 import {
   routeCapability,
@@ -22,6 +22,8 @@ export interface DelegationEvaluation {
   targetCapability?: string;
   reason: string;
   shouldCallLLM: boolean; // true only if deterministic can't decide
+  /** Plan 004: set on a BLOCKED verdict so the decision layer can tell a budget stop from the rest. */
+  blockedKind?: BlockedKind;
 }
 
 export interface RoutingResult {
@@ -259,6 +261,7 @@ export function evaluateDelegation(input: {
     // let the objective judge see the open issue; never fall through to COMPLETE.
     return {
       decision: "BLOCKED",
+      blockedKind: "unowned_finding",
       reason: `${result.agentName} reported critical/high findings, but no writable fix owner exists; the findings stay open`,
       shouldCallLLM: false,
     };
@@ -353,6 +356,7 @@ export function evaluateDelegation(input: {
     if (!targetAgent) {
       return {
         decision: "BLOCKED",
+        blockedKind: "no_agent",
         reason: `No available agent for capability ${targetCap}` + (enabled.length === 0 ? " (no enabled agents)" : ""),
         targetCapability: targetCap,
         shouldCallLLM: false,
@@ -363,6 +367,7 @@ export function evaluateDelegation(input: {
     if (!isAgentAvailable(targetAgent)) {
       return {
         decision: "BLOCKED",
+        blockedKind: "no_agent",
         reason: `Agent ${targetAgent.name} is unavailable`,
         targetAgent,
         targetCapability: targetCap,

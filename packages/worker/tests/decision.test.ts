@@ -6,6 +6,7 @@ import {
   validateDecision,
   decide,
   nextDeterministicDecision,
+  applyDecision,
   type DecisionContext,
   type DecisionObservation,
 } from "@/orchestrator/decision";
@@ -225,6 +226,49 @@ describe("decision: nextDeterministicDecision", () => {
       expect(det.action).toBe("complete");
       expect(det.expectedOutcome).toBe("policy:budget");
     }
+  });
+
+  it("maps a labelled BLOCKED to policy:blocked, not the budget path (plan 004)", () => {
+    for (const blockedKind of ["unowned_finding", "no_agent", "policy"] as const) {
+      const det = nextDeterministicDecision(context(), observation({ decision: "BLOCKED", blockedKind }));
+      expect(det).not.toBe("ambiguous");
+      if (det !== "ambiguous") {
+        expect(det.action).toBe("complete");
+        expect(det.expectedOutcome).toBe("policy:blocked");
+      }
+    }
+  });
+
+  it("keeps the budget path for a block that names the budget", () => {
+    const det = nextDeterministicDecision(context(), observation({ decision: "BLOCKED", blockedKind: "budget" }));
+    expect(det).not.toBe("ambiguous");
+    if (det !== "ambiguous") expect(det.expectedOutcome).toBe("policy:budget");
+  });
+
+  it("applies a BLOCKED decision as a halt that is a budget halt only when the budget blocked it (plan 004)", () => {
+    const decision = (expectedOutcome: string) => ({
+      id: "d1",
+      action: "complete" as const,
+      reasoning: "no writable fix owner",
+      expectedOutcome,
+      decidedBy: "deterministic" as const,
+      planVersion: 1,
+      createdAt: 0,
+    });
+    expect(applyDecision(context(), decision("policy:budget"), (base) => base)).toEqual({
+      kind: "halt",
+      reason: "no writable fix owner",
+      budget: true,
+    });
+    expect(applyDecision(context(), decision("policy:blocked"), (base) => base)).toEqual({
+      kind: "halt",
+      reason: "no writable fix owner",
+      budget: false,
+    });
+    expect(applyDecision(context(), decision("objective:met"), (base) => base)).toEqual({
+      kind: "complete",
+      expectedOutcome: "objective:met",
+    });
   });
 
   it("maps APPROVE with a capability to delegate", () => {

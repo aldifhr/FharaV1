@@ -66,7 +66,9 @@ function withFailureKind(result: ExecutePlanResult, phase: Phase | null, ctx: Ru
     status: result.status,
     explicit: result.failureKind,
     phaseKind: phase?.failureKind,
-    budgetHalt: ctx.budgetHalt,
+    // Plan 004: a non-budget BLOCKED halts the same way but is not a budget
+    // exit, so it must not be classified as one.
+    budgetHalt: ctx.budgetHalt && ctx.blockedReason === null,
     snapshotReview: ctx.state.reviewBySnapshot?.[snapshotIdForChanges(Array.from(ctx.state.fileChanges.values()))],
   });
   return failureKind ? { ...result, failureKind } : result;

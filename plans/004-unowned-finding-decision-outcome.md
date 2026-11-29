@@ -8,6 +8,24 @@
 - Dependencies: —
 - Planned at: commit `caf816104b`, 2026-11-27
 
+## State
+
+Step 1 is implemented (2026-11-28). A `BLOCKED` observation now carries a typed
+`BlockedKind` (`packages/worker/src/types/task.ts`): `budget` from the budget
+check (`orchestrator.ts`), `unowned_finding` / `no_agent` from the evaluation
+(`delegation.ts`). `nextDeterministicDecision` maps only `budget` (or no kind,
+for an unlabelled caller) to `policy:budget`; the rest map to the new
+`policy:blocked` (`orchestrator/decision.ts`). `applyDecision` carries a
+`budget` flag on the halt, `directiveFor` emits `halt_blocked` instead of
+`halt_budget`, and the runner latches `ctx.blockedReason`, logs
+`orchestrator.blocked` (no budget snapshot) and no longer classifies the exit as
+`budget_exhausted` (`execute/pipeline.ts`). `applyDecision` moved to
+`orchestrator/decisionApply.ts` so `decision.ts` stays inside the 800-line
+budget (the code-budget guard does not allow it to grow).
+
+Steps 2 and 3 (delete `pickQaFixOwner`, drop the second `routePrimaryAgent`
+pass) are still open.
+
 ## Why this is needed
 
 "Unowned severe finding" is a legitimate `BLOCKED` outcome, but every

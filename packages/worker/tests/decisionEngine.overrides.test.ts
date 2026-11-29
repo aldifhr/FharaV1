@@ -42,6 +42,7 @@ const state = (over: Partial<OverrideState> = {}): OverrideState => ({
   qaMode: "auto",
   budgetEnforced: true,
   budgetHalted: false,
+  blockedHalted: false,
   waitingForInput: false,
   ...over,
 });
@@ -122,8 +123,21 @@ describe("decisionEngine latches", () => {
 describe("decisionEngine.directiveFor", () => {
   it("folds each applied kind into one runner directive", () => {
     const execute = { action: "execute" as const };
-    expect(directiveFor({ kind: "halt", reason: "r" }, execute, state({ budgetEnforced: false }), null)).toEqual({ kind: "none" });
-    expect(directiveFor({ kind: "halt", reason: "r" }, execute, state(), null)).toEqual({ kind: "halt_budget", reason: "r" });
+    expect(directiveFor({ kind: "halt", reason: "r", budget: true }, execute, state({ budgetEnforced: false }), null)).toEqual({ kind: "none" });
+    expect(directiveFor({ kind: "halt", reason: "r", budget: true }, execute, state(), null)).toEqual({ kind: "halt_budget", reason: "r" });
+    // Plan 004: a non-budget block stops scheduling too, but never on the budget path, and only once.
+    expect(directiveFor({ kind: "halt", reason: "unowned", budget: false }, execute, state(), null)).toEqual({
+      kind: "halt_blocked",
+      reason: "unowned",
+    });
+    expect(directiveFor({ kind: "halt", reason: "unowned", budget: false }, execute, state({ blockedHalted: true }), null)).toEqual({
+      kind: "none",
+    });
+    // warn mode is the budget gate's, not the block's: an unowned finding still halts.
+    expect(directiveFor({ kind: "halt", reason: "unowned", budget: false }, execute, state({ budgetEnforced: false }), null)).toEqual({
+      kind: "halt_blocked",
+      reason: "unowned",
+    });
     expect(directiveFor({ kind: "complete", expectedOutcome: "objective:met" }, execute, state(), null)).toEqual({
       kind: "complete",
       expectedOutcome: "objective:met",

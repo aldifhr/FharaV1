@@ -296,6 +296,7 @@ export function createRunContext(input: ExecutePlanInput, browser: WebClient): R
     decisionStep: 0,
     stepLimitHit: false,
     budgetHalt: false,
+    blockedReason: null,
     cancelled: false,
     decisionTerminal: false,
     replanFeedback: null,

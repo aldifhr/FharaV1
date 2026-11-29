@@ -287,6 +287,11 @@ export interface RunContext {
   stepLimitHit: boolean;
   /** Latched when a budget BLOCKED evaluation halts scheduling. */
   budgetHalt: boolean;
+  /**
+   * Plan 004: why a non-budget BLOCKED halted the run. Null while nothing is
+   * blocked; set, the run is not on the budget-exhausted path.
+   */
+  blockedReason: string | null;
   /** True once this run is cancelled — by the status poll or the deadline signal. */
   cancelled: boolean;
   /** Latched when a decision-terminal outcome ends scheduling (plan 013 step 3). */

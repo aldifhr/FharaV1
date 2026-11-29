@@ -15,6 +15,15 @@ export interface TaskContext {
 export type DelegationDecision = "APPROVE" | "REJECT" | "REVISE" | "COMPLETE" | "BLOCKED";
 
 /**
+ * Plan 004: why an evaluation answered BLOCKED. Only `budget` is a budget
+ * halt; the other kinds still stop new scheduling, but the run must report
+ * its own outcome and event instead of a budget stop that never happened.
+ * A BLOCKED observation that carries no kind keeps the pre-plan-004 meaning
+ * (a budget veto), so no existing caller changes silently.
+ */
+export type BlockedKind = "budget" | "unowned_finding" | "no_agent" | "policy";
+
+/**
  * Plan 005 Phase 4 Step 4.2: the decision trail must show the engine's
  * actions too, not only the evaluation layer's. `TaskDecision.decision`
  * therefore carries either vocabulary; replan feedback

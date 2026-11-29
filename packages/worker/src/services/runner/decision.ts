@@ -212,6 +212,7 @@ export async function handleNodeOutcome(
          const observation: DecisionObservation = {
           outcome: outcome.status === "completed" ? "completed" : "failed",
           decision: live.decision,
+          blockedKind: live.blockedKind,
           nextAgent: live.nextAgent,
           nextCapability: live.nextCapability,
           reason: live.reason,
@@ -415,6 +416,7 @@ export async function handleNodeOutcome(
             qaMode: deps.policy.qaMode,
             budgetEnforced,
             budgetHalted: ctx.budgetHalt,
+            blockedHalted: ctx.blockedReason !== null,
             waitingForInput: ctx.waitingForInput !== null,
           },
           ctx.replanFeedback,
@@ -480,6 +482,26 @@ export async function handleNodeOutcome(
                 subtaskKey: node.id,
                 reason: directive.reason.slice(0, 500),
                 budget: input.budget.snapshot(),
+              },
+              executionId,
+              subtaskKey: node.id,
+              level: "warn",
+            });
+            break;
+          }
+          case "halt_blocked": {
+            // Plan 004: a BLOCKED evaluation that is not a budget stop. The
+            // scheduling latch is the same one, the report is not: no budget
+            // event, no budget snapshot, no budget failure kind.
+            ctx.budgetHalt = true;
+            ctx.blockedReason = directive.reason;
+            await deps.api.logEvent({
+              taskId: task._id,
+              projectId: project._id,
+              type: "orchestrator.blocked",
+              payload: {
+                subtaskKey: node.id,
+                reason: directive.reason.slice(0, 500),
               },
               executionId,
               subtaskKey: node.id,

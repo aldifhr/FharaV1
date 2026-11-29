@@ -2,6 +2,7 @@ import type { ExecutionObservation } from "@/api/functions/lib/observations";
 import {
   CAPABILITY,
   type AgentDefinition,
+  type BlockedKind,
   type Classification,
   type ExecutionPlan,
   type PlanSubtask,
@@ -11,12 +12,9 @@ import type { BudgetSnapshot } from "./budget";
 import type { ExecutionPolicy } from "./policy";
 import type { ExecutionHistoryEntry, OutstandingIssue } from "./taskContext";
 import type { ReviewFinding } from "@/utils/json";
-import {
-  routeCapability,
-  normalizeCapability,
-} from "./capabilities";
+import { routeCapability } from "./capabilities";
 import { findCycle } from "./planValidator";
-import { pickFixOwner } from "./ownership";
+import { isBlockedOutcome, outcomeForBlockedKind } from "./blockedOutcome";
 import { preventCircularDelegation } from "./delegation";
 import type { DelegationDecision } from "./delegation";
 import { engineFixDescription } from "@/prompts/fix";
@@ -117,6 +115,12 @@ export interface DecisionObservation {
   outcome: "completed" | "failed";
   /** The live `evaluateDelegation` verdict that produced this observation. */
   decision: DelegationDecision;
+  /**
+   * Plan 004: why that verdict is BLOCKED. Only `budget` takes the
+   * budget-exhausted path; the other kinds halt scheduling too, but report
+   * their own outcome instead of a budget stop that never happened.
+   */
+  blockedKind?: BlockedKind;
   nextAgent?: AgentDefinition | null;
   nextCapability?: string | null;
   reason: string;
@@ -506,13 +510,19 @@ export function nextDeterministicDecision(
   }
 
   switch (observation.decision) {
-    case "BLOCKED":
+    case "BLOCKED": {
+      // Plan 004: every block used to report `policy:budget`, so an unowned
+      // severe finding or a missing agent was shown as a budget halt. Only a
+      // block that names the budget takes that path; the rest keep the halt
+      // and report what actually stopped the run. A block with no kind keeps
+      // the pre-plan-004 meaning so an unlabelled caller changes nothing.
       return {
         ...base,
         action: "complete",
         reasoning: clampReasoning(observation.reason).slice(0, MAX_REASONING),
-        expectedOutcome: "policy:budget",
+        expectedOutcome: outcomeForBlockedKind(observation.blockedKind),
       };
+    }
     case "APPROVE": {
       const capability = observation.nextCapability;
       if (!capability) return "ambiguous";
@@ -635,11 +645,12 @@ export async function decide(
     // Deterministic recovery rule (step 3, real since step 5): an unmet
     // objective never completes — missing work → replan; no concrete gap
     // (nothing missing but not satisfied) → no path → ask_user. Every
-    // completion except a budget veto counts (objective:met, ambiguous
+    // completion except a BLOCKED veto counts (objective:met, ambiguous
     // no-op, delegation:declined alike — the retired downgrade treated
-    // them all this way). When the runner did not attach objective
-    // state (legacy callers/tests) the deterministic mapping stands.
-    if (objectiveUnmet && base.action === "complete" && base.expectedOutcome !== "policy:budget") {
+    // them all this way). A block is a halt, never a replan. When the runner
+    // did not attach objective state (legacy callers/tests) the
+    // deterministic mapping stands.
+    if (objectiveUnmet && base.action === "complete" && !isBlockedOutcome(base.expectedOutcome)) {
       const missing = observation.objective!.missing;
       return {
         ...base,
@@ -656,13 +667,13 @@ export async function decide(
     return { decision: detDecision(), ...(det === "ambiguous" ? { fallback: "ambiguous, mode off" } : {}) };
   }
 
-  // Deterministic veto: a budget BLOCKED never consults the advisor —
-  // the policy layer decides, the model has no override. Mode "always"
+  // Deterministic veto: a BLOCKED evaluation never consults the advisor —
+  // the policy layer decided, the model has no override. Mode "always"
   // still consults everything else.
-  const detIsBudgetVeto =
-    det !== "ambiguous" && det.action === "complete" && det.expectedOutcome === "policy:budget";
+  const detIsPolicyBlock =
+    det !== "ambiguous" && det.action === "complete" && isBlockedOutcome(det.expectedOutcome);
   const consultAdvisor =
-    !detIsBudgetVeto && (mode === "always" || det === "ambiguous" || objectiveUnmet);
+    !detIsPolicyBlock && (mode === "always" || det === "ambiguous" || objectiveUnmet);
   if (!consultAdvisor || !options.advise) {
     return {
       decision: detDecision(),
@@ -686,114 +697,11 @@ export async function decide(
 }
 
 /**
- * The discriminated outcome of applying a validated decision (plan 013
- * step 3): every decision has exactly one of these shapes. `nodes` carries
- * the dynamic subtasks to persist and schedule; `replan` asks the runner
- * for a bounded re-plan with the decision's reasoning as feedback;
- * `complete` ends scheduling and finalizes with `expectedOutcome`; `halt`
- * is a budget BLOCKED — scheduling stops with the budget.exhausted path;
- * `ask_user` pauses the task in `waiting_input` (step 4).
+ * Applying a decision lives in `decisionApply.ts` — `decision.ts` may not grow
+ * past the 800-line budget (plan 004). Re-exported here because every importer
+ * reads it from this module.
  */
-export type AppliedDecision =
-  | { kind: "nodes"; nodes: PlanSubtask[] }
-  | { kind: "replan"; reason: string }
-  | { kind: "complete"; expectedOutcome?: string }
-  | { kind: "halt"; reason: string }
-  | { kind: "ask_user"; question: string; options?: string[] }
-  | { kind: "call_agent"; capability: string; reasoning: string };
-
-/**
- * Pure applier: turn a validated decision into what the runner must do.
- * Keys are filled here via the injected `uniqueKey`.
- */
-export function applyDecision(
-  ctx: DecisionContext,
-  decision: OrchestratorDecision,
-  uniqueKey: (base: string) => string
-): AppliedDecision {
-  const order = ctx.plan.subtasks.length;
-  const toNode = (task: DecisionTask, index: number): PlanSubtask => {
-    const implementer = pickFixOwner(ctx.plan.subtasks, []);
-    const capability = task.capability ?? decision.target?.capability ?? implementer?.capability ?? CAPABILITY.GENERAL;
-    const key = task.key && task.key.trim().length > 0 ? task.key : uniqueKey(`decision_${decision.action}`);
-    return {
-      key,
-      title: task.title || `Decision ${decision.action}`,
-      description: task.description || decision.reasoning,
-      kind: task.kind,
-      capability,
-      dependencies: decision.dependencies ?? (index === 0 && ctx.completedKeys.size > 0 ? [lastCompleted(ctx)] : []),
-      order: order + index,
-    };
-  };
-
-  switch (decision.action) {
-    case "execute":
-    case "delegate": {
-      const task = decision.task
-        ? { ...decision.task, capability: decision.task.capability ?? decision.target?.capability }
-        : decision.target?.capability
-          ? {
-              key: "",
-              title: decision.action === "delegate" ? "Delegated work" : "Execute",
-              description: decision.reasoning,
-              kind: kindForCapability(decision.target.capability),
-              capability: decision.target.capability,
-            }
-          : undefined;
-      if (!task) return { kind: "nodes", nodes: [] };
-      return { kind: "nodes", nodes: [toNode(task, 0)] };
-    }
-    case "parallel": {
-      const tasks = decision.tasks ?? (decision.task ? [decision.task] : []);
-      return { kind: "nodes", nodes: tasks.map((task, index) => toNode(task, index)) };
-    }
-    case "replan":
-      return { kind: "replan", reason: decision.reasoning };
-    case "complete":
-      // A budget BLOCKED (`policy:budget`) is a halt, not a completion:
-      // the runner stops scheduling and ends on the budget-exhausted path.
-      if (decision.expectedOutcome === "policy:budget") {
-        return { kind: "halt", reason: decision.reasoning };
-      }
-      return { kind: "complete", expectedOutcome: decision.expectedOutcome };
-    case "ask_user":
-      // Recorded no-op until step 4 wires the question into `waiting_input`.
-      return { kind: "ask_user", question: decision.question ?? decision.reasoning, options: decision.options };
-    case "call_agent": {
-      const capability = decision.target?.capability ?? decision.task?.capability ?? CAPABILITY.GENERAL;
-      return { kind: "call_agent", capability, reasoning: decision.reasoning };
-    }
-    default:
-      return { kind: "nodes", nodes: [] };
-  }
-}
-
-function lastCompleted(ctx: DecisionContext): string {
-  return [...ctx.completedKeys].at(-1) ?? "";
-}
-
-/**
- * Map a capability to the subtask kind that executes it. Shared by the
- * decision engine's node building and the runner's dynamic nodes.
- */
-export function kindForCapability(capability: string): SubtaskKind {
-  switch (normalizeCapability(capability)) {
-    case CAPABILITY.BROWSER_TESTING:
-      return "qa";
-    case CAPABILITY.CODE_REVIEW:
-      return "review";
-    case CAPABILITY.FRONTEND:
-    case CAPABILITY.BACKEND:
-    case CAPABILITY.GITHUB:
-      return "code_change";
-    case CAPABILITY.SECURITY:
-      return "audit";
-    case CAPABILITY.RESEARCH:
-      return "research";
-    case CAPABILITY.SHELL_EXECUTION:
-      return "shell";
-    default:
-      return "analysis";
-  }
-}
+export { applyDecision, kindForCapability } from "./decisionApply";
+export type { AppliedDecision } from "./decisionApply";
+export { BLOCKED_OUTCOMES, isBlockedOutcome, outcomeForBlockedKind } from "./blockedOutcome";
+export type { BlockedOutcome } from "./blockedOutcome";

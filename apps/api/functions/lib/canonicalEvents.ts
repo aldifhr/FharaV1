@@ -18,6 +18,7 @@ const CANONICAL_MAP: Record<string, string> = {
   "orchestrator.decision_fallback": "agent.thinking",
   "orchestrator.objective_unmet": "agent.thinking",
   "orchestrator.budget_blocked": "agent.failed",
+  "orchestrator.blocked": "agent.failed",
   "orchestrator.step_limit": "agent.failed",
   "orchestrator.evaluation_failed": "agent.failed",
   "approval.requested": "agent.waiting_approval",

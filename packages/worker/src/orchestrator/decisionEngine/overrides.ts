@@ -29,6 +29,8 @@ export interface OverrideState {
   qaMode: string | undefined;
   budgetEnforced: boolean;
   budgetHalted: boolean;
+  /** A non-budget BLOCKED already stopped this run (plan 004). */
+  blockedHalted: boolean;
   /** A pause for input already applied this run (first pause wins). */
   waitingForInput: boolean;
 }
@@ -167,6 +169,7 @@ export type RunnerDirective =
   | { kind: "none" }
   | ({ kind: "spawn" } & Extract<SpawnVerdict, { kind: "spawn" }>)
   | { kind: "halt_budget"; reason: string }
+  | { kind: "halt_blocked"; reason: string }
   | { kind: "complete"; expectedOutcome: string }
   | { kind: "replan"; feedback: string }
   | { kind: "ask_user"; question: string; options?: string[] }
@@ -185,6 +188,13 @@ export function directiveFor(
       return verdict.kind === "spawn" ? { ...verdict, kind: "spawn" } : { kind: "none" };
     }
     case "halt":
+      // Plan 004: a budget block is the only one that ends on the
+      // budget-exhausted path. Any other BLOCKED still stops new scheduling,
+      // but reports its own reason instead of a budget stop that never
+      // happened.
+      if (!applied.budget) {
+        return state.blockedHalted ? { kind: "none" } : { kind: "halt_blocked", reason: applied.reason };
+      }
       return shouldLatchBudgetHalt(state) ? { kind: "halt_budget", reason: applied.reason } : { kind: "none" };
     case "complete":
       return shouldLatchComplete(state, applied.expectedOutcome)

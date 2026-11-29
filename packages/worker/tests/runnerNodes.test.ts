@@ -54,6 +54,7 @@ function harness(fields: Record<string, unknown> = {}) {
     performanceScoresAt: 0,
     lastStatusCheck: 0,
     budgetHalt: false,
+    blockedReason: null,
     stepLimitHit: false,
     decisionTerminal: false,
     paused: false,

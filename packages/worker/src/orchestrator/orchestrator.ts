@@ -1,4 +1,4 @@
-import type { AgentDefinition, Classification, ExecutionPlan, Requirement } from "@/types";
+import type { AgentDefinition, BlockedKind, Classification, ExecutionPlan, Requirement } from "@/types";
 import { classifyCommand } from "./classifier";
 import { routeCapability } from "./capabilities";
 import { BudgetTracker } from "./budget";
@@ -125,7 +125,7 @@ export function evaluateAfterExecution(input: {
   /** Plan 040: for the fix-owner rule (see evaluateDelegation). */
   planSubtasks?: FixCandidate[];
   writerByKey?: ReadonlyMap<string, AgentDefinition>;
-}): { decision: DelegationDecision; nextAgent?: AgentDefinition; nextCapability?: string; reason: string; updatedContext: SharedTaskContext } {
+}): { decision: DelegationDecision; blockedKind?: BlockedKind; nextAgent?: AgentDefinition; nextCapability?: string; reason: string; updatedContext: SharedTaskContext } {
   const { result, classification, agents, budget, previousAgents, delegationDepth, alreadyDelegated, taskContext } = input;
 
   // Enrich context
@@ -163,6 +163,7 @@ export function evaluateAfterExecution(input: {
     });
     return {
       decision: "BLOCKED",
+      blockedKind: "budget",
       reason: budgetState.reason ?? "Budget exhausted",
       updatedContext: updated,
     };
@@ -195,6 +196,7 @@ export function evaluateAfterExecution(input: {
 
   return {
     decision: evalResult.decision,
+    blockedKind: evalResult.blockedKind,
     nextAgent: evalResult.targetAgent,
     nextCapability: evalResult.targetCapability,
     reason: evalResult.reason,

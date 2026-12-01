@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { FileCode2 } from "lucide-react";
 import FilesView from "./chat/FilesView";
 import { InspectorHeader, InspectorSurface } from "./ui/inspector";
@@ -17,6 +18,15 @@ export default function ProjectFilesPanel({
   onPanelWidthChange: (width: number) => void;
   onClose: () => void;
 }) {
+  useEffect(() => {
+    if (!fullScreen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [fullScreen, onClose]);
+
   return (
     <InspectorSurface
       variant={fullScreen ? "sheet" : "docked"}

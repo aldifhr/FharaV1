@@ -1,9 +1,12 @@
 
 import { Link } from "@/lib/spaRouter";
 import { useEffect, useState } from "react";
-import { PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
+import { useQuery } from "@fhara/runtime/react";
+import { api } from "@fhara/runtime/api";
+import { Bell, LayoutGrid, Search } from "lucide-react";
 import { formatChord, matchesChord, useKeybindings } from "@/lib/keybindings";
-import { ICON_STROKE, RailItem } from "./SidebarNav";
+import ProjectAvatar from "../shell/ProjectAvatar";
+import { ICON_STROKE } from "./SidebarNav";
 
 /**
  * App-wide chords that used to live on the icon rail: the command menu
@@ -34,69 +37,66 @@ export function useShellChords(onCommand: () => void, onSettings: () => void): s
   return formatChord(bindings.commandMenu, isMac);
 }
 
-const iconBtn =
-  "flex h-8 w-8 shrink-0 items-center justify-center rounded-field text-ink-3 outline-none transition-colors hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40";
-
+/** The single Overview entry: the rail's top tile is the brand-coloured grid button. */
 export function Logo({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <Link
       href="/"
       onClick={onNavigate}
-      aria-label="Fhara home"
+      aria-label="Overview · all projects"
+      title="Overview · all projects"
       className="group relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand text-brand-ink outline-none transition-colors hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
     >
-      <span aria-hidden="true" className="absolute inset-[3px] rounded-[7px] border border-brand-ink/25" />
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M12 3.5 4.5 12 12 20.5 19.5 12 12 3.5Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-        <path d="M12 3.5v17M4.5 12h15" stroke="currentColor" strokeWidth="1.5" />
-        <circle cx="12" cy="12" r="2.2" fill="currentColor" />
-      </svg>
+      <LayoutGrid size={19} strokeWidth={ICON_STROKE} aria-hidden="true" />
     </Link>
   );
 }
 
-/** Top of the sidebar: logo and name, then the collapse button (desktop only). */
+/**
+ * Top of the sidebar column. Two scopes read differently: the Overview keeps
+ * the app's name with a note that all projects are combined into one view (or
+ * that it is narrowed to one); a project workspace takes the project's name.
+ * The bell follows the same scope, so its count matches the list it opens.
+ */
 export function SidebarHeader({
-  collapsed,
-  onToggleCollapsed,
+  project,
+  scope,
+  meta,
   onNavigate,
 }: {
-  collapsed: boolean;
-  onToggleCollapsed?: () => void;
+  project?: { _id: string; name?: string } | null;
+  scope: "overview" | "project";
+  meta?: string;
   onNavigate?: () => void;
 }) {
-  if (collapsed) {
-    return (
-      <div className="flex flex-col items-center gap-1">
-        <Logo onNavigate={onNavigate} />
-        {onToggleCollapsed && <RailItem icon={PanelLeftOpen} label="Expand sidebar" onClick={onToggleCollapsed} />}
-      </div>
-    );
-  }
+  const needs = useQuery(api.shell.needsYou, project ? { projectId: project._id as never } : {});
+  const total = needs?.total ?? 0;
+  const title = scope === "overview" ? "Fhara" : project?.name ?? "Fhara";
   return (
-    <div className="flex h-9 items-center gap-2.5 px-1">
-      <Logo onNavigate={onNavigate} />
+    <div className="flex h-10 min-w-0 items-center gap-2.5">
+      <Link href="/" onClick={onNavigate} aria-label="Fhara home" className="shrink-0 rounded-field outline-none">
+        <ProjectAvatar name={project?.name ?? "Fhara"} size={30} />
+      </Link>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[14.5px] font-semibold leading-none tracking-[-0.025em] text-ink">Fhara</p>
-        <p className="mt-1 truncate text-[11px] leading-none text-ink-3">Control plane</p>
+        <p className="truncate text-[15px] font-semibold leading-none tracking-[-0.02em] text-ink">{title}</p>
+        {meta && <p className="mt-1.5 truncate text-[11.5px] leading-none text-ink-3">{meta}</p>}
       </div>
-      {onToggleCollapsed && (
-        <button type="button" onClick={onToggleCollapsed} aria-label="Collapse sidebar" title="Collapse sidebar" className={`${iconBtn} max-[979px]:hidden`}>
-          <PanelLeftClose size={16} strokeWidth={ICON_STROKE} />
-        </button>
-      )}
+      <Link
+        href={project ? `/inbox?project=${project._id}` : "/inbox"}
+        onClick={onNavigate}
+        aria-label={total > 0 ? `Needs you: ${total}` : "Needs you"}
+        title={project ? "Needs you in this project" : "Needs you"}
+        className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-field text-ink-2 outline-none transition-colors hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40"
+      >
+        <Bell size={17} strokeWidth={ICON_STROKE} aria-hidden="true" />
+        {total > 0 && <span aria-hidden="true" className="absolute right-1 top-1 h-2 w-2 rounded-full bg-warn ring-2 ring-panel" />}
+      </Link>
     </div>
   );
 }
 
 /** The search box: opens the command menu, with its chord as the hint. */
-export function SearchBox({ chord, onOpen, rail = false, collapsed = false, onToggleCollapsed }: { chord: string; onOpen: () => void; rail?: boolean; collapsed?: boolean; onToggleCollapsed?: () => void }) {
-  if (rail) return (
-    <div className="flex flex-col items-center gap-1">
-      <RailItem icon={Search} label={`Search (${chord})`} onClick={onOpen} />
-      {collapsed && onToggleCollapsed && <RailItem icon={PanelLeftOpen} label="Expand sidebar" onClick={onToggleCollapsed} />}
-    </div>
-  );
+export function SearchBox({ chord, onOpen }: { chord: string; onOpen: () => void }) {
   return (
     <div className="flex items-center gap-1">
       <div className="flex h-8 min-w-0 flex-1 items-center rounded-field border border-line bg-panel-2 transition-colors focus-within:border-brand/50 hover:border-line-strong">
@@ -111,17 +111,6 @@ export function SearchBox({ chord, onOpen, rail = false, collapsed = false, onTo
           <kbd className="rounded-[5px] border border-line bg-panel px-1.5 py-px font-mono text-[10px] font-medium tracking-tight text-ink-3">{chord}</kbd>
         </button>
       </div>
-      {onToggleCollapsed && (
-        <button
-          type="button"
-          onClick={onToggleCollapsed}
-          aria-label="Collapse sidebar"
-          title="Collapse sidebar"
-          className="flex h-8 w-7 shrink-0 items-center justify-center rounded-field text-ink-3 outline-none transition-colors hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40"
-        >
-          <PanelLeftClose size={15} strokeWidth={ICON_STROKE} />
-        </button>
-      )}
     </div>
   );
 }

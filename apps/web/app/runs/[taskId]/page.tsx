@@ -182,8 +182,8 @@ function StepDetail({ step, stepByKey, taskId }: { step: Step; stepByKey: Map<st
       )}
       {step.error && (
         <div>
-          <p className="text-[12px] font-medium text-red-600 dark:text-red-400">Error</p>
-          <pre className="mt-1 overflow-auto whitespace-pre-wrap break-words font-mono text-[12px] text-red-600 dark:text-red-400">{step.error}</pre>
+          <p className="text-[12px] font-medium text-danger">Error</p>
+          <pre className="mt-1 overflow-auto whitespace-pre-wrap break-words font-mono text-[12px] text-danger">{step.error}</pre>
         </div>
       )}
       {running && step.type === "execution" && step.subtaskKey && (
@@ -249,7 +249,7 @@ function Waterfall({ run, now }: { run: Run; now: number }) {
                       className={`absolute inset-y-1 rounded ${
                         step.waiting
                           ? "border border-dashed border-ink-3 bg-ink/10"
-                          : error ? "bg-red-500" : running ? "text-ink-3" : "bg-ink/70"
+                          : error ? "bg-danger" : running ? "text-ink-3" : "bg-ink/70"
                       }`}
                       style={{
                         left: pct(start),
@@ -259,7 +259,7 @@ function Waterfall({ run, now }: { run: Run; now: number }) {
                     />
                   ) : (
                     <span
-                      className={`absolute inset-y-0.5 w-[3px] -translate-x-1/2 rounded ${error ? "bg-red-500" : "bg-ink-2"}`}
+                      className={`absolute inset-y-0.5 w-[3px] -translate-x-1/2 rounded ${error ? "bg-danger" : "bg-ink-2"}`}
                       style={{ left: pct(start) }}
                     />
                   ))}

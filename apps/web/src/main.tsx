@@ -10,6 +10,7 @@ import { ShellBackground } from "@/components/ui/background-snippets";
 import NotFound from "@/app/not-found";
 import { ThemeProvider } from "@/components/ui/theme-provider";
 import { SkulletProvider } from "skullet/react";
+import { MotionConfig } from "framer-motion";
 import "../app/globals.css";
 import "skullet/styles.css";
 
@@ -33,6 +34,7 @@ function routePath(file: string): string | null {
 function App() {
   const client = React.useMemo(() => new FharaRuntimeReactClient(), []);
   return (
+    <MotionConfig reducedMotion="user">
     <ThemeProvider>
       <SkulletProvider mode="system">
         <TooltipProvider>
@@ -57,6 +59,7 @@ function App() {
         </TooltipProvider>
       </SkulletProvider>
     </ThemeProvider>
+    </MotionConfig>
   );
 }
 

@@ -12,9 +12,8 @@ import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
 import type { QaCheck, QaReport } from "@/types/qa";
 import { settingEnv } from "@/api/functions/lib/appSettings";
-
+import { runQaAssertions } from "./qaAssertions";
 export type { QaCheck, QaReport } from "@/types/qa";
-
 /** Thrown internally for environment problems; mapped to verdict "blocked". */
 class QaEnvironmentError extends Error {}
 
@@ -346,7 +345,7 @@ function isDevNoise(text: string): boolean {
 
 export async function runResponsiveQa(
   workspaceRoot: string,
-  options: QaOptions = {}
+  options: QaOptions & { requirementAssertions?: import("./qaAssertions").RequirementQaAssertion[] } = {}
 ): Promise<QaReport> {
   // QA must run the TARGET project itself: when no URL is explicitly
   // given, allocate a free port and let the auto-start dev server run
@@ -749,6 +748,7 @@ export async function runResponsiveQa(
                 ...(preExisting ? { preExisting } : {}),
               });
             }
+            if (options.requirementAssertions?.length) await runQaAssertions({ page, workspaceRoot, baseUrl, assertions: options.requirementAssertions, record });
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             await record({

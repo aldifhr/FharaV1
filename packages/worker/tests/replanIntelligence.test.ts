@@ -65,6 +65,19 @@ describe("Dependency Impact", () => {
     expect(resolveFailedKeys(base, ["c (attempt 2): LLM request failed (503)"])).toEqual(["c"]);
   });
 
+  it("resolves the failed key from an unmet objective's deterministic feedback", () => {
+    // Plan 061: the replan must see the keyed missing list, not just the
+    // advisor's prose. This is the exact shape the runner now puts in feedback.
+    const feedback = "objective not satisfied: b: code_change completed with no applied file change";
+    const failedKeys = resolveFailedKeys(base, [feedback]);
+    expect(failedKeys).toEqual(["b"]);
+    // A no-op completed node named as failed is excluded from frozen work.
+    expect(
+      frozenNodesFor({ plan: base, completed: ["a", "b", "c"], failedKeys, impactKeys: computeImpact(base.subtasks, failedKeys) })
+    ).toEqual(["a", "c"]);
+    expect(resolveFailedKeys(base, ["Sumber font belum terverifikasi; minta riset dura"])).toEqual([]);
+  });
+
   it("frozen = valid completed nodes outside the failure, never QA / dynamic / rejected reviews", () => {
     const withReview = plan([...base.subtasks, node("rev", ["a"], { kind: "review", capability: "code-review" }), node("fix", ["a"], { origin: "dynamic" })]);
     const frozen = frozenNodesFor({
@@ -144,6 +157,17 @@ describe("Replan Quality Check", () => {
     // A different agent (capability) is a meaningful change.
     const otherAgent = plan([node("a"), node("b", ["a"], { capability: "backend-development", replanReasoning: "backend owns it" }), node("c", ["a"]), node("e")]);
     expect(checkReplanQuality({ previous: base, next: otherAgent, failedKeys: ["b"], frozenKeys: ["a", "c", "e"] }).hard).toEqual([]);
+  });
+
+  it("rejects a replan that keeps every subtask unchanged (plan 061)", () => {
+    const identical = plan(base.subtasks.map((subtask) => ({ ...subtask })));
+    const quality = checkReplanQuality({ previous: base, next: identical, failedKeys: ["b"], frozenKeys: ["a", "c", "e"] });
+    expect(quality.ok).toBe(false);
+    expect(quality.hard.map((violation) => violation.code)).toContain("no_effective_change");
+    // A changed approach is still accepted.
+    const changed = plan(base.subtasks.map((subtask) => (subtask.key === "b" ? { ...subtask, description: "Fetch the font first" } : { ...subtask })));
+    const afterChange = checkReplanQuality({ previous: base, next: changed, failedKeys: ["b"], frozenKeys: ["a", "c", "e"] });
+    expect(afterChange.hard.map((violation) => violation.code)).not.toContain("no_effective_change");
   });
 
   it("rejects a plan that drops a frozen node", () => {

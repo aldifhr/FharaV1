@@ -4,7 +4,7 @@ import { internalAction, type ActionCtx } from "@fhara/runtime/functions";
 import { v } from "@fhara/runtime/values";
 import { execFileSync } from "node:child_process";
 import * as os from "node:os";
-import { rmSync, rmdirSync } from "node:fs";
+import { realpathSync, rmSync, rmdirSync } from "node:fs";
 import * as path from "node:path";
 import { internal } from "@fhara/runtime/api";
 import { buildChildEnv } from "./lib/childEnv";
@@ -67,6 +67,33 @@ function gitCommitExec(cwd: string, args: string[], settings?: Record<string, st
   return gitExec(cwd, [...gitIdentityArgs(identity), ...args]);
 }
 
+/**
+ * Literal line-prefix parse of `git worktree list --porcelain` (no regex).
+ * Git reports real paths while callers may hold a path through a symlink
+ * (macOS `/var` → `/private/var`), so compare canonical forms. An unborn path
+ * is canonicalized from its parent, which still exists after a sweep.
+ */
+export function isWorktreeRegistered(porcelain: string, worktreePath: string): boolean {
+  const canonical = (value: string): string => {
+    try {
+      return realpathSync(value);
+    } catch {
+      const parent = path.dirname(value);
+      try {
+        return path.join(realpathSync(parent), path.basename(value));
+      } catch {
+        return value;
+      }
+    }
+  };
+  const expected = canonical(worktreePath);
+  for (const line of porcelain.split("\n")) {
+    if (!line.startsWith("worktree ")) continue;
+    if (canonical(line.slice("worktree ".length).trim()) === expected) return true;
+  }
+  return false;
+}
+
 export const createBranch = internalAction({
   args: {
     taskId: v.id("tasks"),
@@ -114,6 +141,27 @@ export const createBranch = internalAction({
     } catch (err: any) {
       const msg = (err.message ?? "").toLowerCase();
       if (msg.includes("already exists") || msg.includes("already checked out")) {
+        // Plan 051: the branch may outlive its worktree after a retention
+        // sweep. Re-register the existing branch instead of running in a
+        // plain directory Git knows nothing about. Never delete a directory.
+        const registered = isWorktreeRegistered(git(["worktree", "list", "--porcelain"]), worktreePath);
+        if (!registered) {
+          try {
+            git(["worktree", "add", worktreePath, branchName]);
+          } catch (recoverError) {
+            const detail = recoverError instanceof Error ? recoverError.message : String(recoverError);
+            throw new Error(
+              `Task branch "${branchName}" exists but its worktree is missing, and Git could not re-register it at ${worktreePath}: ${detail}`
+            );
+          }
+          await ctx.runMutation(internal.orchestration.completeBranchCreation, {
+            taskId: args.taskId,
+            projectId: args.projectId,
+            branchName,
+            worktreePath,
+          });
+          return { branchName, worktreePath, recovered: true as const };
+        }
         return { branchName, worktreePath };
       }
       if (msg.includes("dirty")) {
@@ -180,6 +228,21 @@ export const mergeBranch = internalAction({
     const repo = resolveRepoPath(data.workspacePath, { worktreePath: data.worktreePath });
     const mainBranch = resolveMainBranch(data.mainBranch, (gitArgs) => gitExec(repo, gitArgs));
 
+    // Plan 052: never switch the shared checkout under a task running there.
+    const busy = await ctx.runQuery(internal.orchestration.activeSharedCheckoutTasks, {
+      projectId: data.projectId as Id<"projects">,
+      excludeTaskId: args.taskId,
+    });
+    if (busy.length > 0) {
+      const reason = `Another task is using the shared checkout: ${busy.map((task) => task.title).join(", ")}. Wait for it to finish, or use a worktree.`;
+      await ctx.runMutation(internal.orchestration.mergeBranchCompleted, {
+        taskId: args.taskId,
+        projectId: data.projectId as Id<"projects">,
+        branchName: data.branchName,
+        conflict: reason,
+      });
+      throw new Error(`Merge blocked: ${reason}`);
+    }
     const settings = (await ctx.runQuery(internal.appSettings.forWorker, {})).values;
     try {
       gitExec(repo, ["checkout", mainBranch]);
@@ -340,9 +403,21 @@ export const sweepStaleWorktrees = internalAction({
   handler: async (ctx) => {
     // Settings → Worktrees: the UI retention overrides the env one.
     const settings = (await ctx.runQuery(internal.appSettings.forWorker, {})).values;
+    const defaultRetentionMs = worktreeRetentionMs(settingFrom(settings, "FHARA_WORKTREE_RETENTION_HOURS"));
+    // Plan 052: a project can opt out entirely or set its own retention window.
+    const projects = await ctx.runQuery(internal.orchestration.worktreeCleanupProjects, {});
+    const excludedProjects = projects.filter((project) => project.mode === "off").map((project) => project.projectId);
+    const retentionByProject: Record<string, number> = {};
+    for (const project of projects) {
+      if (project.mode === "custom" && typeof project.retentionHours === "number") {
+        retentionByProject[project.projectId] = worktreeRetentionMs(String(project.retentionHours));
+      }
+    }
     const tasks = (await ctx.runQuery(internal.orchestration.listStaleWorktreeTasks, {
       now: Date.now(),
-      retentionMs: worktreeRetentionMs(settingFrom(settings, "FHARA_WORKTREE_RETENTION_HOURS")),
+      retentionMs: defaultRetentionMs,
+      excludedProjects,
+      retentionByProject,
     })) as Array<{ taskId: Id<"tasks"> }>;
     let cleaned = 0;
     let snapshotFailed = 0;

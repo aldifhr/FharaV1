@@ -183,7 +183,7 @@ export function CreateAgentModal({ onClose }: { onClose: () => void }) {
           </Select>
         </div>
 
-        {agentError && <p role="alert" className="text-[13px] text-red-600 dark:text-red-400">{agentError}</p>}
+        {agentError && <p role="alert" className="text-[13px] text-danger">{agentError}</p>}
 
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="rounded-lg px-3 py-1.5 text-[13px] text-ink-2 transition hover:bg-hover">

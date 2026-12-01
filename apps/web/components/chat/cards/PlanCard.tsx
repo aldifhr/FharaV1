@@ -342,7 +342,7 @@ export default function PlanCard({ data }: { data: PlanCardData }) {
       </ol>
 
       {errors.length > 0 && (
-        <ul className="border-t border-line px-4 py-2.5 text-[12.5px] text-red-600 dark:text-red-400">
+        <ul className="border-t border-line px-4 py-2.5 text-[12.5px] text-danger">
           {errors.map((e) => (
             <li key={e}>{e}</li>
           ))}

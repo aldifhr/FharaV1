@@ -103,19 +103,18 @@ describe("role × operation table (OAK shape)", () => {
     expect(allowedEdits(roleScoped)).toEqual(["*.md", "docs/*"]);
     expect(evaluateOpencodeRule(roleScoped.edit, "src/app.ts")).toBe("deny");
 
-    // With an ownership scope the map narrows to it (OpenCode cannot
-    // intersect two glob sets), so `src/*` from the role never appears.
+    // Plan ownership is advisory; the role's write globs remain the gate.
     const scoped = buildOpencodePolicy({
       permissions: { ...docsOnly, write: ["*.md", "docs/*", "src/*"] as readonly string[] },
       allowedPaths: ["docs"],
       mutating: true,
     });
-    expect(allowedEdits(scoped)).toEqual(["docs", "docs/*"]);
+    expect(allowedEdits(scoped)).toEqual(["*.md", "docs/*", "src/*"]);
     expect(evaluateOpencodeRule(scoped.edit, "docs/guide.md")).toBe("allow");
-    expect(evaluateOpencodeRule(scoped.edit, "src/app.ts")).toBe("deny");
+    expect(evaluateOpencodeRule(scoped.edit, "src/app.ts")).toBe("allow");
 
-    // OpenCode's `*` spans `/`, the role globs do not: a nested file inside
-    // the ownership scope passes the rule map and the staging gate reverts it.
+    // OpenCode's `*` spans `/`; the worker's write check still rejects a
+    // nested path that the role's own glob does not authorize.
     expect(evaluateOpencodeRule(scoped.edit, "docs/sub/guide.ts")).toBe("allow");
     expect(canWritePath(docsOnly, "docs/sub/guide.ts")).toBe(false);
     expect(canWritePath(docsOnly, "docs/guide.md")).toBe(true);

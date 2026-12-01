@@ -1,29 +1,18 @@
 
-import { usePathname, useRouter } from "@/lib/spaRouter";
+import { usePathname, useSearchParams } from "@/lib/spaRouter";
 import { useCallback, useEffect, useState } from "react";
-import { useMutation, useQuery } from "@fhara/runtime/react";
-import { Activity, BookOpen, Brain, Home, Inbox, Menu, Plus, ScrollText, Sparkles, X } from "lucide-react";
+import { useQuery } from "@fhara/runtime/react";
+import { Menu, Settings as SettingsIcon, X } from "lucide-react";
 import { api } from "@fhara/runtime/api";
-import ConfirmDialog, { type ConfirmRequest } from "./ConfirmDialog";
-import AgentDetailPanel from "./AgentDetailPanel";
 import CommandMenu from "./CommandMenu";
 import { useNewProject } from "./NewProject";
 import { useSettings } from "./Settings";
-import { useToast } from "./Toasts";
-import QueryBoundary from "./shell/QueryBoundary";
-import NeedsYou from "./sidebar/NeedsYou";
-import ProjectList from "./sidebar/ProjectList";
-import TeamList, { type TeamAgent } from "./sidebar/TeamList";
-import { CreateAgentModal } from "./sidebar/AgentForms";
-import { InboxNav, NavRow, RailItem } from "./sidebar/SidebarNav";
-import { sidebarNavLinks } from "./sidebar/navLinks";
+import { RailItem } from "./sidebar/SidebarNav";
+import ProjectRail from "./sidebar/ProjectRail";
+import WorkspaceNav from "./sidebar/WorkspaceNav";
 import { Logo, SearchBox, SidebarHeader, useShellChords } from "./sidebar/SidebarChrome";
-import { agentName } from "@/lib/agentRoles";
 import { useOptionalWorkspace } from "@/app/WorkspaceContext";
-import { useUiPref } from "@/lib/uiPrefs";
-import { DESKTOP_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
-
-type Sections = { needsYou: boolean; projects: boolean; team: boolean };
+import { sidebarScope } from "@/lib/sidebarScope";
 
 export default function Sidebar({
   projectId,
@@ -39,16 +28,19 @@ export default function Sidebar({
   mobile?: "drawer" | "inline";
 }) {
   const pathname = usePathname();
-  const router = useRouter();
-  const toast = useToast();
+  const searchParams = useSearchParams();
   const { openNewProject } = useNewProject();
   const { openSettings } = useSettings();
-  const isDesktop = useMediaQuery(DESKTOP_QUERY, true);
   const workspace = useOptionalWorkspace();
-  const [collapsedPref, setCollapsedPref] = useUiPref("sidebarCollapsed");
-  const agents = useQuery(api.agents.list, {}) as (TeamAgent & Record<string, any>)[] | undefined;
-  const removeProject = useMutation(api.projects.remove);
-  const removeAgent = useMutation(api.agents.remove);
+  const agents = useQuery(api.agents.list, {}) as { _id: string }[] | undefined;
+  const projects = useQuery(api.projects.list, {}) as { _id: string; name: string }[] | undefined;
+
+  const { scope, projectId: scopedProjectId } = sidebarScope({
+    pathname,
+    queryProjectId: searchParams.get("project"),
+    projectId,
+  });
+  const currentProject = (projects ?? []).find((project) => project._id === scopedProjectId);
 
   const ownsDrawer = !onCloseDrawerProp;
   const [ownDrawerOpen, setOwnDrawerOpen] = useState(false);
@@ -56,16 +48,10 @@ export default function Sidebar({
   const closeDrawer = useCallback(() => (ownsDrawer ? setOwnDrawerOpen(false) : onCloseDrawerProp?.()), [ownsDrawer, onCloseDrawerProp]);
   const isDrawer = mobile === "drawer";
 
-  const [open, setOpen] = useState<Sections>({ needsYou: true, projects: true, team: true });
   const [commandOpen, setCommandOpen] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [detail, setDetail] = useState<any>(null);
-  const [confirmReq, setConfirmReq] = useState<(ConfirmRequest & { onOk: () => void }) | null>(null);
-  const [confirmPending, setConfirmPending] = useState(false);
-  const toggleSection = (key: keyof Sections) => setOpen((s) => ({ ...s, [key]: !s[key] }));
 
   const openCommand = useCallback(() => setCommandOpen(true), []);
-  const openShellSettings = useCallback(() => openSettings(projectId), [openSettings, projectId]);
+  const openShellSettings = useCallback(() => openSettings(scopedProjectId), [openSettings, scopedProjectId]);
   const chord = useShellChords(openCommand, openShellSettings);
 
   useEffect(() => setOwnDrawerOpen(false), [pathname]);
@@ -77,88 +63,46 @@ export default function Sidebar({
     return () => document.removeEventListener("keydown", onKey);
   }, [drawerOpen, closeDrawer]);
 
-  const runConfirmed = async (work: () => Promise<unknown>, success: [string, string?], failure: string) => {
-    setConfirmPending(true);
-    try {
-      await work();
-      toast("success", success[0], success[1]);
-      setConfirmReq(null);
-    } catch (err) {
-      toast("error", failure, err instanceof Error ? err.message : "Please try again.");
-    } finally {
-      setConfirmPending(false);
-    }
-  };
-
-  const askRemoveProject = (project: { _id: string; name: string }) =>
-    setConfirmReq({
-      title: `Delete project "${project.name}"?`,
-      message: "This project and all of its tasks and history will be deleted permanently.",
-      confirmLabel: "Delete project",
-      onOk: () =>
-        void runConfirmed(
-          async () => {
-            await removeProject({ projectId: project._id as never });
-            if (projectId === project._id) router.push("/");
-          },
-          ["Project deleted", project.name],
-          "Failed to delete project",
-        ),
-    });
-
-  const askRemoveAgent = (agent: TeamAgent) => {
-    const name = agentName(agent);
-    setDetail(null);
-    setConfirmReq({
-      title: `Delete agent "${name}"?`,
-      message: "This agent will also be removed from projects that use it.",
-      confirmLabel: "Delete agent",
-      onOk: () => void runConfirmed(() => removeAgent({ agentId: agent._id as never }), ["Agent deleted", name], "Failed to delete agent"),
-    });
-  };
-
-  const { development } = sidebarNavLinks({ pathname, projectId });
-  const inboxActive = pathname === "/inbox";
-  const contentHidden = isDesktop && collapsedPref;
+  // The subtitle names the scope: one combined view on the Overview, a
+  // project filter when one is selected, or the project's team in a workspace.
+  const teamMeta = agents === undefined ? undefined : `${agents.length} ${agents.length === 1 ? "teammate" : "teammates"}`;
+  const headerMeta =
+    scope === "project"
+      ? teamMeta
+      : currentProject
+        ? `Filtered to ${currentProject.name}`
+        : "All projects · one view";
   const base = "flex h-full w-sidebar shrink-0 flex-col border-r border-line bg-panel text-ink";
   const asideClass =
     mobile === "inline"
-      ? `${base} ${contentHidden ? "max-[979px]:flex hidden" : "flex"} max-[979px]:h-auto max-[979px]:w-full max-[979px]:border-r-0`
-      : `${base} ${contentHidden ? "max-[979px]:flex hidden" : "flex"} max-[979px]:fixed max-[979px]:inset-y-0 max-[979px]:left-0 max-[979px]:z-50 max-[979px]:w-[min(86vw,320px)] max-[979px]:shadow-pop max-[979px]:pt-[env(safe-area-inset-top)] ${drawerOpen ? "" : "max-[979px]:hidden"}`;
+      ? `${base} flex max-[979px]:h-auto max-[979px]:w-full max-[979px]:border-r-0`
+      : `${base} flex max-[979px]:fixed max-[979px]:inset-y-0 max-[979px]:left-0 max-[979px]:z-50 max-[979px]:w-[min(86vw,320px)] max-[979px]:shadow-pop max-[979px]:pt-[env(safe-area-inset-top)] ${drawerOpen ? "" : "max-[979px]:hidden"}`;
 
   return (
     <>
-      <CommandMenu open={commandOpen} onClose={() => setCommandOpen(false)} projectId={projectId} />
+      <CommandMenu open={commandOpen} onClose={() => setCommandOpen(false)} projectId={scopedProjectId} />
 
-      <aside aria-label="App rail" className="shell-scroll flex h-full w-sidebar-rail shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-line bg-panel-2 py-3 max-[979px]:hidden">
+      {/* The rail is the project switcher: one tile per project, and the open
+          one keeps a brand bar on the rail's edge. */}
+      <aside
+        aria-label="Projects"
+        className="flex h-full w-sidebar-rail shrink-0 flex-col items-center border-r border-line bg-panel-2 pt-4 max-[979px]:hidden"
+      >
+        {/* This top tile is the only Overview entry; the rest are projects.
+            When a project filter is on, that project's tile takes the active bar. */}
         <Logo onNavigate={closeDrawer} />
-        <div className="mt-2 flex flex-col items-center gap-1">
-          <RailItem icon={Plus} label="New project" onClick={() => { setCollapsedPref(false); openNewProject(); }} />
-          <RailItem icon={Home} label="Home" href="/" active={pathname === "/"} />
-          <QueryBoundary fallback={<RailItem icon={Inbox} label="Inbox" href="/inbox" active={inboxActive} />}>
-            <InboxNav icon={Inbox} active={inboxActive} rail />
-          </QueryBoundary>
-          <SearchBox rail chord={chord} onOpen={openCommand} collapsed={collapsedPref} onToggleCollapsed={() => setCollapsedPref(false)} />
-        </div>
-
-        <span aria-hidden="true" className="my-2 h-px w-7 bg-line" />
-        <div className="flex flex-col items-center gap-1">
-          {development.map((item) => (
-            <RailItem key={item.label} {...item} />
-          ))}
-          <RailItem icon={BookOpen} label="Library" href={projectId ? `/library?project=${projectId}` : "/library"} active={pathname === "/library"} />
-          <RailItem icon={Brain} label="Memory" href={projectId ? `/memory?scope=project&project=${projectId}` : "/memory"} active={pathname.startsWith("/memory")} />
-        </div>
-
-        <span aria-hidden="true" className="my-2 h-px w-7 bg-line" />
-        <div className="flex flex-col items-center gap-1">
-          <RailItem icon={Activity} label="Activity" href={projectId ? `/activity?project=${projectId}` : "/activity"} active={pathname === "/activity"} />
-          <RailItem icon={ScrollText} label="Audit log" href={projectId ? `/audit?project=${projectId}` : "/audit"} active={pathname === "/audit"} />
-          <RailItem icon={Sparkles} label="Improve" href={projectId ? `/improve?project=${projectId}` : "/improve"} active={pathname.startsWith("/improve")} />
-        </div>
-
-        <div className="mt-auto flex flex-col items-center gap-1 pt-3">
-          <span aria-hidden="true" className="mb-1 h-px w-7 bg-line" />
+        <span aria-hidden="true" className="my-3 h-px w-8 shrink-0 bg-line" />
+        <ProjectRail
+          projects={projects}
+          currentId={scopedProjectId}
+          onSelect={(id) => {
+            onSelectProject?.(id);
+            if (workspace?.projectId === id) workspace.closeThread();
+          }}
+          onAdd={openNewProject}
+          onNavigate={closeDrawer}
+        />
+        <div className="mt-auto flex w-full shrink-0 flex-col items-center border-t border-line py-2">
           <RailItem icon={SettingsIcon} label="Settings" onClick={openShellSettings} />
         </div>
       </aside>
@@ -173,70 +117,38 @@ export default function Sidebar({
           >
             <Menu size={19} strokeWidth={1.7} />
           </button>
-          <span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-brand text-[12.5px] font-bold text-brand-ink">F</span>
+          <Logo onNavigate={closeDrawer} />
           <span className="text-[14.5px] font-semibold tracking-[-0.025em]">Fhara</span>
           <div className="ml-auto w-40">
             <SearchBox chord={chord} onOpen={openCommand} />
           </div>
         </div>
       )}
-      {isDrawer && drawerOpen && <div aria-hidden="true" onClick={closeDrawer} className="fixed inset-0 z-40 bg-black/40 min-[980px]:hidden" />}
+      {isDrawer && drawerOpen && <div aria-hidden="true" onClick={closeDrawer} className="fixed inset-0 z-40 bg-scrim min-[980px]:hidden" />}
       <aside className={asideClass} aria-label="Navigation" {...(isDrawer && drawerOpen ? { role: "dialog", "aria-modal": true } : {})}>
-        <ConfirmDialog request={confirmReq} pending={confirmPending} onCancel={() => setConfirmReq(null)} onConfirm={() => confirmReq?.onOk()} />
-
-        <div className="flex flex-col gap-2 pb-2 pt-3 px-3">
-          <div className="flex items-start gap-1">
-            {!isDesktop && <div className="min-w-0 flex-1"><SidebarHeader collapsed={false} onNavigate={closeDrawer} /></div>}
+        <div className="flex flex-col gap-3 px-3 pb-2 pt-4">
+          <div className="flex items-center gap-1">
+            <div className="min-w-0 flex-1">
+              <SidebarHeader
+                project={currentProject}
+                scope={scope}
+                meta={headerMeta}
+                onNavigate={closeDrawer}
+              />
+            </div>
             {isDrawer && drawerOpen && (
               <button type="button" onClick={closeDrawer} aria-label="Close menu" className="flex h-9 w-9 items-center justify-center rounded-field text-ink-2 hover:bg-hover hover:text-ink min-[980px]:hidden">
                 <X size={18} />
               </button>
             )}
           </div>
-          <SearchBox chord={chord} onOpen={openCommand} {...(isDesktop ? { onToggleCollapsed: () => setCollapsedPref(true) } : {})} />
+          <SearchBox chord={chord} onOpen={openCommand} />
         </div>
 
-        <nav aria-label="Workspace" className="shell-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pb-4 pt-2">
-          <QueryBoundary fallback={<NavRow icon={Inbox} label="Needs you" href="/inbox" onClick={closeDrawer} />}>
-            <NeedsYou open={open.needsYou} onToggle={() => toggleSection("needsYou")} onNavigate={closeDrawer} />
-          </QueryBoundary>
-          <div className="flex flex-col gap-3">
-            <ProjectList
-              filter=""
-              currentId={projectId}
-              open={open.projects}
-              onToggle={() => toggleSection("projects")}
-              onAdd={openNewProject}
-              onSelect={(id) => {
-                onSelectProject?.(id);
-                closeDrawer();
-                if (workspace?.projectId === id) workspace.closeThread();
-              }}
-              onRemove={askRemoveProject}
-            />
-            <TeamList
-              projectId={projectId}
-              filter=""
-              open={open.team}
-              onToggle={() => toggleSection("team")}
-              onAdd={() => setCreateOpen(true)}
-              onOpenAgent={(a) => setDetail(a)}
-            />
-          </div>
+        <nav aria-label="Workspace" className="shell-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-5 pt-1">
+          <WorkspaceNav pathname={pathname} projectId={scopedProjectId} onNavigate={closeDrawer} />
         </nav>
-
-        {createOpen && <CreateAgentModal onClose={() => setCreateOpen(false)} />}
-        {detail && (
-          <AgentDetailPanel
-            agent={(agents ?? []).find((a) => a._id === detail._id) ?? detail}
-            projectId={projectId}
-            onClose={() => setDetail(null)}
-            onRemove={askRemoveAgent}
-          />
-        )}
       </aside>
     </>
   );
 }
-
-import { Settings as SettingsIcon } from "lucide-react";

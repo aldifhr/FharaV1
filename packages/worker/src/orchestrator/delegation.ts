@@ -47,6 +47,7 @@ const CAPABILITY_ALIASES: Readonly<Record<string, string>> = {
   frontend: CAPABILITY.FRONTEND,
   backend: CAPABILITY.BACKEND,
   design: CAPABILITY.DESIGN,
+  growth: CAPABILITY.GROWTH,
   security: CAPABILITY.SECURITY,
   reviewer: CAPABILITY.CODE_REVIEW,
 };

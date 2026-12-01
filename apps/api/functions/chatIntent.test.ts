@@ -4,7 +4,7 @@ import { describe, expect, test, it } from "vitest";
 import { classifyChatIntent, explicitTaskCommand, parseIntentResult } from "./lib/chat/intent";
 import { resolveAssignees, pickConversationalAgent, pickGreetingResponders, verificationResponder } from "./lib/chat/team";
 import { stripToolCallMarkup } from "./lib/chat/strip";
-import { buildHandoffGuidance } from "./lib/prompts/chat";
+import { buildHandoffGuidance, buildIntentClassifierPrompt } from "./lib/prompts/chat";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -48,6 +48,16 @@ describe("chat intent (mirrors worker router)", () => {
     expect(ask?.intent).toBe("ask");
     expect(parseIntentResult("not json")).toBeNull();
     expect(parseIntentResult('{"intent":"nope"}')).toBeNull();
+  });
+  test("workspace-dependent design advice is classified to inspect the selected project", () => {
+    const prompt = buildIntentClassifierPrompt("@Designer ada rekomendasi design buat landing page?");
+    expect(prompt).toContain("Set requiresWorkspace=true when an answer depends on inspecting the selected project's existing files, UI, design tokens, or conventions.");
+    expect(prompt).toContain("This includes design recommendations about an existing project page");
+  });
+  test("a correction restating a concrete implementation request stays a task", () => {
+    const prompt = buildIntentClassifierPrompt("saya minta tambahkan iconnya ke landing page, bukan dependency");
+    expect(prompt).toContain("A correction or clarification that restates a concrete action");
+    expect(prompt).toContain("is still a `task`, not a discussion about the earlier misunderstanding");
   });
   test("chooser fallback prefers General then Researcher then Support", () => {
     const pool = [

@@ -12,6 +12,11 @@ export const CHECKS = {
     command: ["pnpm", "run", "check:guards"],
     why: "budget, import cycles, module naming, test hygiene (whole tree)",
   },
+  lint: {
+    label: "lint",
+    command: ["pnpm", "run", "lint:check"],
+    why: "oxlint ratchet; new diagnostics fail, the baseline may only shrink",
+  },
   knip: {
     label: "knip",
     command: ["pnpm", "run", "knip"],
@@ -57,6 +62,7 @@ export const CHECKS = {
 /** The order checks run in: cheap tree-wide scans first, suites last. */
 export const ORDER = [
   "guards",
+  "lint",
   "knip",
   "typecheckAll",
   "apiTypecheck",
@@ -135,7 +141,7 @@ export function parseNameStatus(output) {
 export function selectChecks(changes) {
   const files = changes.changed ?? [];
   const scopes = new Set(files.map(scopeOf));
-  const selected = new Set(["guards"]);
+  const selected = new Set(["guards", "lint"]);
   const notes = [];
 
   if (scopes.has("api")) {

@@ -196,6 +196,52 @@ export async function ensureWorktreeDependencies(workspacePath: string, packageD
   return linked;
 }
 
+export interface LocalDependencyResult {
+  attempted: boolean;
+  ok: boolean;
+}
+
+/**
+ * Give a local (non-worktree) task its declared dependencies before
+ * verification. `ensureWorktreeDependencies` already does this for isolated
+ * tasks; a project-checkout task used to skip it, so a build check was recorded
+ * as environment-skipped while the task still finished as done. Malformed
+ * manifests and absent declarations are left alone — those are code failures,
+ * not missing dependencies.
+ */
+export async function ensureLocalDependencies(
+  workspacePath: string,
+  packageDirs: string[] = []
+): Promise<LocalDependencyResult> {
+  const root = path.resolve(workspacePath);
+  const dirs = [...new Set([root, ...packageDirs.map((dir) => path.resolve(root, dir))])];
+  for (const dir of dirs) {
+    if (dir !== root && !dir.startsWith(root + path.sep)) continue;
+    try {
+      const manifestPath = path.join(dir, "package.json");
+      if (!(await exists(manifestPath))) continue;
+      const manifest = JSON.parse(await fs.readFile(manifestPath, "utf8")) as {
+        dependencies?: Record<string, string>;
+        devDependencies?: Record<string, string>;
+      };
+      const dependencies = manifest.dependencies ?? {};
+      const devDependencies = manifest.devDependencies ?? {};
+      const declared = { ...dependencies, ...devDependencies };
+      if (Object.keys(declared).length === 0) continue;
+      const target = path.join(dir, "node_modules");
+      const present = await fs.lstat(target).then(
+        () => true,
+        () => false
+      );
+      if (present) continue;
+      return { attempted: true, ok: await installDependencies(dir) };
+    } catch {
+      // Best effort: the build check will report the real code failure.
+    }
+  }
+  return { attempted: false, ok: true };
+}
+
 /**
  * The run-state verification status for a set of checks: any failure is
  * "failed"; otherwise an environment-skipped check makes it "skipped_env"

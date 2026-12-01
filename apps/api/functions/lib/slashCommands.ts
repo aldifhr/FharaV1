@@ -146,6 +146,7 @@ export const FHARA_BUILTIN_COMMANDS: readonly FharaBuiltinCommand[] = [
   builtin("qa", "[what to check]", "Ask QA to check the latest change", ["project"]),
   builtin("review", "[focus]", "Ask for a code review of the latest change", ["project"]),
   builtin("push", "", "Open the push waiting for your approval", ["project"]),
+  builtin("goal", "<what to optimize for>", "Set this chat's goal for every reply (no argument clears it)", ["project"]),
 ];
 
 /**

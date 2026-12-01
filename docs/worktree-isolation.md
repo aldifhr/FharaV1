@@ -6,9 +6,11 @@ the project folder.
 
 | Value | Behaviour |
 |---|---|
-| `auto` (default) | Decided per task, see below. |
+| Unset / `0` / `false` (default) | Never isolated: the task edits the project folder, one step at a time. This matches a normal T3 thread. |
+| `auto` | Decided per task, see below. |
 | `1` / `true` | Always isolated. A folder that is not a git repository, or has no commit, holds the task with "Initialize git". |
-| `0` / `false` | Never isolated: the task edits the project folder, one step at a time. |
+
+A per-chat "Worktree" choice overrides the global default; "Current checkout" keeps the task local.
 
 ## What `auto` does
 
@@ -35,8 +37,9 @@ Fhara runtime deployment it talks to:
   `ORCHESTRATOR_MAX_CONCURRENT_LLM_CALLS`, when set, are used as they are.
 - **Resumed tasks** keep what their first run chose: a task with a worktree
   resumes isolated, one without stays in the folder.
-- With isolation on, OpenCode entries can run (they never run in the real
-  checkout unless `ORCHESTRATOR_OPENCODE_ALLOW_UNISOLATED=1`).
+- OpenCode/Codex entries are allowed in the project checkout by default
+  (`ORCHESTRATOR_OPENCODE_ALLOW_UNISOLATED=1`), since that is the default
+  workspace. Set it to `0` if the native CLI must only ever run in a worktree.
 
 Each decision is logged as a `task.isolation` event with its reason
 (`ready`, `not_git`, `no_commits`, `dirty`, `cloud_backend`, `unknown_backend`).

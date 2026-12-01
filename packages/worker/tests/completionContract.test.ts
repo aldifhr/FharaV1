@@ -27,4 +27,13 @@ describe("completion contract", () => {
     expect(builtinSkillKeysForRole(role)).toContain("fhara-discipline");
   });
 
+  test("implement prompts do not wrap a scaffold in a project-named folder", () => {
+    const subtask = { title: "Scaffold DemoApp with Vite and React", description: "Create a runnable Vite React app in DemoApp." };
+    const rule = "The workspace root IS the project";
+    const cc = codeChangePrompt({ command: "create vite react apps for DemoApp", subtask, context: "ctx", staged: "", mcpFindings: "" });
+    expect(cc).toContain(rule);
+    const native = buildNativePrompt({ ...subtask, command: "create vite react apps for DemoApp", systemPrompt: AGENT_SEED_PROMPTS.frontend });
+    expect(native).toContain(rule);
+  });
+
 });

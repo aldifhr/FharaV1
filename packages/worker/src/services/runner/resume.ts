@@ -7,7 +7,7 @@ import { applyRoutingHint, taskRoutingHint } from "@/orchestrator/planningHint";
 import { policyForComplexity } from "@/orchestrator/policy";
 import { validateStoredPlan } from "@/orchestrator/planValidator";
 import { BudgetTracker } from "@/orchestrator/budget";
-import { createSharedTaskContext } from "@/orchestrator/taskContext";
+import { createSharedTaskContext, priorExecutionsFromSubtasks } from "@/orchestrator/taskContext";
 import type { GlobalLLMConfig } from "@/llm";
 import { LlmConcurrencyGate } from "@/effects/llmCall";
 import type { TaskLlmResolver } from "@/llm/resolver";
@@ -226,6 +226,8 @@ async function resumeTaskScoped(taskId: string, deps: RunnerDeps): Promise<void>
     originalRequest: command,
     title: context.task.title,
     classification,
+    // Plan 060: same handoff as processTask for the approval-resume path.
+    priorExecutions: priorExecutionsFromSubtasks(context.subtasks),
   });
   // Plan 013 step 4: same threading on the approval-resume path.
   await threadUserAnswers(deps, taskId, sharedContext);

@@ -211,6 +211,38 @@ export const retryReply = mutation({
 });
 
 /**
+ * Plan 043: steer a reply that is already running. The text is stored on the
+ * user message and consumed once by `replyToChat`, which injects it into the
+ * in-flight LLM turn. It never starts a second turn or rewrites history.
+ */
+export const steerReply = mutation({
+  args: { messageId: v.id("messages"), text: v.string() },
+  handler: async (ctx, args) => {
+    const message = await ctx.db.get(args.messageId);
+    if (!message || !isChatUserMessage(message)) throw new Error("Message not found");
+    await assertMessageAccess(ctx, message);
+    if (message.replyStatus !== "pending" && message.replyStatus !== "replying") {
+      throw new Error("This reply is no longer running");
+    }
+    const text = args.text.trim().slice(0, 2000);
+    if (!text) throw new Error("Instruction cannot be empty");
+    await ctx.db.patch(message._id, { replySteerText: text });
+    return { applied: true as const };
+  },
+});
+
+/** Read and consume the pending steer exactly once per reply run. */
+export const takeSteer = internalMutation({
+  args: { userMessageId: v.id("messages") },
+  handler: async (ctx, args) => {
+    const message = await ctx.db.get(args.userMessageId);
+    const text = message?.replySteerText ?? null;
+    if (message && text !== null) await ctx.db.patch(message._id, { replySteerText: undefined });
+    return text;
+  },
+});
+
+/**
  * Continue button on a cut reply (lib/chat/continueReply.ts): posts a
  * "Continue" user message quoting the reply, and the reply run appends the
  * rest to that same message. Only for a reply that still carries `cutOff`.

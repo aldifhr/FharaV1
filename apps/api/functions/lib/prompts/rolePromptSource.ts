@@ -18,6 +18,7 @@ export const ROLE_PROMPT_FILES: Record<RoleKey, string> = {
   devops: "DEVOPS.md",
   qa: "QA.md",
   designer: "DESIGNER.md",
+  growth: "GROWTH.md",
 };
 
 /** A source file's text as stored: LF line ends, no surrounding blank space. */

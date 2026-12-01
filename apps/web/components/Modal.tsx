@@ -88,7 +88,7 @@ export default function Modal({
       <button
         type="button"
         onClick={onClose}
-        className="rounded-lg p-1.5 text-gray-500 outline-none focus-visible:ring-2 focus-visible:ring-ink/40 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-gray-800 dark:hover:text-white"
+        className="rounded-field p-1.5 text-ink-3 outline-none transition-colors hover:bg-hover hover:text-ink"
         aria-label="Close"
       >
         <X size={17} />
@@ -103,7 +103,7 @@ export default function Modal({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.16 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -125,7 +125,7 @@ export default function Modal({
         tabIndex={-1}
         style={{ outline: "none" }}
       >
-        <Card className="max-h-[90dvh] overflow-hidden border-[#ebe9f0] bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900">
+        <Card className="max-h-[90dvh] overflow-hidden border-line bg-panel shadow-pop">
           <CardContent className="flex max-h-[90dvh] min-h-0 flex-col overflow-hidden p-5">
             {header}
             <div className={fullScreen ? "mt-4 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1" : "min-h-0 flex-1 overflow-y-auto overscroll-contain"}>{children}</div>

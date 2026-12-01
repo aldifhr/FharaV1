@@ -90,6 +90,44 @@ export const ESCALATION_LABELS: Record<EscalationKind, string> = {
   ambiguous: "Ambiguous requirement",
 };
 
+/**
+ * The one user-facing question builder, shared with the worker. Deterministic:
+ * a natural lead per kind, the executor's own detail and reason verbatim, and
+ * a short ask. `ESCALATION_LABELS` stays for replan notes, events and the run
+ * Contracts UI — the question is the only thing reworded.
+ */
+const ESCALATION_ASK: Record<EscalationKind, { lead: (key: string) => string; ask: string }> = {
+  schema_change: {
+    lead: (key) => `"${key}" needs a schema change to continue.`,
+    ask: "How should we handle the schema change?",
+  },
+  new_dependency: {
+    lead: (key) => `"${key}" needs a dependency that is not in scope yet.`,
+    ask: "Should we allow it?",
+  },
+  security: {
+    lead: (key) => `"${key}" is blocked on a security decision.`,
+    ask: "How should we handle this?",
+  },
+  out_of_scope: {
+    lead: (key) => `"${key}" needs to touch a file outside its scope.`,
+    ask: "How should we handle the scope?",
+  },
+  ambiguous: {
+    lead: (key) => `"${key}" needs a product decision before it can continue.`,
+    ask: "Which outcome do you want?",
+  },
+};
+
+export function escalationQuestion(subtaskKey: string, escalation: Escalation): string {
+  const { lead, ask } = ESCALATION_ASK[escalation.kind];
+  const context = [escalation.detail, escalation.reason]
+    .map((part) => (part ?? "").trim())
+    .filter(Boolean)
+    .join(" ");
+  return [lead(subtaskKey), context, ask].filter(Boolean).join(" ");
+}
+
 // ---------------------------------------------------------------------------
 // Defaults (back-compat: plans without a contract still work)
 // ---------------------------------------------------------------------------
@@ -331,7 +369,7 @@ function fromVerification(
   if (ran.length === 0) {
     // A step skipped for an environment reason (missing node_modules /
     // type packages) says so, instead of claiming there is no script.
-    const envSkip = matching.find((check) => /^Skipped \(environment\)/.test(check.details ?? ""));
+    const envSkip = matching.find((check) => (check.details ?? "").startsWith("Skipped (environment)"));
     return {
       gateId: gate.id,
       status: "skipped",
@@ -553,20 +591,17 @@ export function routeEscalation(
     route: "replan",
     note: `Escalation from subtask ${input.subtaskKey}: ${what}: ${escalation.reason}. CTO decision: ${decision}`,
   });
-  const userQuestion = `Subtask "${input.subtaskKey}" stopped: ${what}. ${escalation.reason}`;
+  const question = escalationQuestion(input.subtaskKey, escalation);
 
-  if (escalation.kind === "ambiguous") {
-    return ask(`${userQuestion} Which outcome do you want?`, escalation.options);
-  }
-  if (escalation.kind === "security") {
-    return ask(`${userQuestion} How should the team proceed?`, escalation.options);
+  if (escalation.kind === "ambiguous" || escalation.kind === "security") {
+    return ask(question, escalation.options);
   }
   if (input.repeated || input.replansLeft <= 0) {
-    return ask(`${userQuestion} The CTO could not resolve it with a new plan. How should the team proceed?`, escalation.options);
+    return ask(`The CTO couldn't resolve this with a new plan. ${question}`, escalation.options);
   }
   if (escalation.kind === "new_dependency") {
     if (input.permissionMode === "supervised" || !input.permissionMode) {
-      return ask(`${userQuestion} Allow the new dependency?`, [
+      return ask(question, [
         "Allow the dependency",
         "Do it without a new dependency",
       ]);

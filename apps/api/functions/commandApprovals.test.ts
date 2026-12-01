@@ -70,6 +70,71 @@ describe("commandApprovals.request", () => {
   });
 });
 
+describe("commandApprovals.requestNativeWrite", () => {
+  test("each supervised write request gets its own tool_call approval and keeps the lease", async () => {
+    const { t, taskId, projectId } = await setup();
+    const request = {
+      taskId,
+      projectId,
+      workerId: "w1",
+      subtaskKey: "s1",
+      filePath: "src/new.ts",
+      operation: "edit" as const,
+    };
+    const first = await t.mutation(internal.commandApprovals.requestNativeWrite, request);
+    const retry = await t.mutation(internal.commandApprovals.requestNativeWrite, request);
+    expect(first.status).toBe("pending");
+    expect(retry.approvalId).not.toBe(first.approvalId);
+    const row = await t.run((ctx) => ctx.db.get(first.approvalId));
+    expect(row).toMatchObject({
+      kind: "tool_call",
+      status: "pending",
+      payload: { filePath: "src/new.ts", operation: "edit", inlineToolCall: true },
+      subtaskKey: "s1",
+    });
+    const task = await t.run((ctx) => ctx.db.get(taskId));
+    expect(task).toMatchObject({ status: "running", workerId: "w1" });
+  });
+
+  test("auto_edits records an auditable auto grant while supervised rejects stale ownership", async () => {
+    const automatic = await setup("auto_edits");
+    const auto = await automatic.t.mutation(internal.commandApprovals.requestNativeWrite, {
+      taskId: automatic.taskId,
+      projectId: automatic.projectId,
+      workerId: "w1",
+      filePath: "src/new.ts",
+      operation: "edit",
+    });
+    expect(auto.status).toBe("auto");
+    expect(await automatic.t.run((ctx) => ctx.db.get(auto.approvalId))).toMatchObject({ kind: "tool_call", status: "approved", decidedBy: "auto" });
+
+    const supervised = await setup();
+    await expect(supervised.t.mutation(internal.commandApprovals.requestNativeWrite, {
+      taskId: supervised.taskId,
+      projectId: supervised.projectId,
+      workerId: "displaced-worker",
+      filePath: "src/new.ts",
+      operation: "edit",
+    })).rejects.toThrow(/Lease lost/);
+  });
+
+  test("approval and rejection resolve the inline request without changing task state", async () => {
+    const { t, taskId, projectId } = await setup();
+    const allowed = await t.mutation(internal.commandApprovals.requestNativeWrite, {
+      taskId, projectId, workerId: "w1", filePath: "src/a.ts", operation: "edit",
+    });
+    await t.mutation(api.approvals.approve, { approvalId: allowed.approvalId });
+    expect(await t.query(internal.commandApprovals.get, { approvalId: allowed.approvalId })).toMatchObject({ status: "approved", decision: "allow" });
+
+    const denied = await t.mutation(internal.commandApprovals.requestNativeWrite, {
+      taskId, projectId, workerId: "w1", filePath: "src/b.ts", operation: "delete",
+    });
+    await t.mutation(api.approvals.reject, { approvalId: denied.approvalId });
+    expect(await t.query(internal.commandApprovals.get, { approvalId: denied.approvalId })).toMatchObject({ status: "rejected", decision: "deny" });
+    expect(await t.run((ctx) => ctx.db.get(taskId))).toMatchObject({ status: "running", workerId: "w1" });
+  });
+});
+
 describe("commandApprovals.respond", () => {
   test("always stores a project rule; the next matching command auto-approves", async () => {
     const { t, projectId, request } = await setup();

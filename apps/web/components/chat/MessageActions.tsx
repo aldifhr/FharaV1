@@ -1,7 +1,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@fhara/runtime/react";
-import { Brain, Check, Copy, MoreHorizontal, PanelRightOpen, Pin, PinOff, Plus, Reply, ShieldCheck } from "lucide-react";
+import { Brain, Check, Copy, MoreHorizontal, PanelRightOpen, Pencil, Pin, PinOff, Plus, Reply, ShieldCheck } from "lucide-react";
 import { api } from "@fhara/runtime/api";
 import { useToast } from "../Toasts";
 
@@ -46,6 +46,7 @@ export function MessageActions({
   onTogglePin,
   onOpenTask,
   onReply,
+  onEditDraft,
   onSecondOpinion,
   personal = false,
   inline = false,
@@ -54,6 +55,8 @@ export function MessageActions({
   /** Personal chat message: Remember saves to the agent's memory (plan 039 D7). */
   personal?: boolean;
   onReply?: () => void;
+  /** Put this message's text back into the composer as a new turn (plan 043). */
+  onEditDraft?: () => void;
   /** Agent replies only: ask the Reviewer for a second opinion. */
   onSecondOpinion?: () => void;
   pinned: boolean;
@@ -151,6 +154,11 @@ export function MessageActions({
           {onReply && (
             <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); onReply(); }}>
               <Reply size={15} className="text-ink-3" /> Reply
+            </button>
+          )}
+          {onEditDraft && (
+            <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); onEditDraft(); }}>
+              <Pencil size={15} className="text-ink-3" /> Edit prompt
             </button>
           )}
           {messageId && content?.trim() && (

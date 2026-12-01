@@ -1,32 +1,19 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Command as CommandPrimitive } from "cmdk";
-import { usePathname, useRouter } from "@/lib/spaRouter";
+import { useRouter } from "@/lib/spaRouter";
 import { useQuery } from "@fhara/runtime/react";
-import {
-  FolderKanban,
-  FolderPlus,
-  Inbox,
-  ListPlus,
-  MessageSquare,
-  Moon,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Settings as SettingsIcon,
-  Sun,
-} from "lucide-react";
+import { FolderPlus, ListPlus, MessageSquare, Moon, Settings as SettingsIcon, Sun } from "lucide-react";
 import { api } from "@fhara/runtime/api";
 import AgentAvatar from "./AgentAvatar";
 import { agentName, roleLabel } from "@/lib/agentRoles";
 import { newTaskHref, recentThreads } from "@/lib/commandMenu";
 import { projectHref } from "@/lib/threadTree";
 import { requestThread } from "@/lib/pendingThread";
-import { useUiPref } from "@/lib/uiPrefs";
-import { DESKTOP_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
+
 import { useNewProject } from "./NewProject";
 import { NAV_ITEMS as SETTINGS_TABS, useSettings } from "./Settings";
 import { useTheme } from "./ui/use-theme";
-import { sidebarNavLinks, type NavLink } from "./sidebar/navLinks";
 import type { NavIcon } from "./sidebar/SidebarNav";
 import { useAllThreads } from "./sidebar/useAllThreads";
 import {
@@ -66,13 +53,12 @@ function EntryGroup({ heading, entries }: { heading: string; entries: Entry[] })
 }
 
 /**
- * ⌘K (dashboard restyle F6): actions, the sidebar's destinations by group,
- * recent threads, settings tabs while typing, and the global search
- * (`api.search.global`) for projects, tasks and agents.
+ * ⌘K: actions, recent threads, settings tabs while typing, and the global
+ * search (`api.search.global`) for projects, tasks and agents. Navigation
+ * lives in the sidebar, so the menu does not repeat its destinations.
  */
 export default function CommandMenu({ open, onClose, projectId }: { open: boolean; onClose: () => void; projectId?: string }) {
   const router = useRouter();
-  const pathname = usePathname();
   const [q, setQ] = useState("");
   useEffect(() => {
     if (!open) setQ("");
@@ -84,8 +70,6 @@ export default function CommandMenu({ open, onClose, projectId }: { open: boolea
   const { openNewProject } = useNewProject();
   const { openSettings } = useSettings();
   const { theme, toggleTheme } = useTheme();
-  const isDesktop = useMediaQuery(DESKTOP_QUERY, true);
-  const [collapsed, setCollapsed] = useUiPref("sidebarCollapsed");
 
   const go = (href: string) => () => {
     onClose();
@@ -119,32 +103,13 @@ export default function CommandMenu({ open, onClose, projectId }: { open: boolea
     { key: "settings", label: "Open settings", icon: SettingsIcon, keywords: "preferences", run: act(() => openSettings(projectId)) },
     {
       key: "theme",
-      label: theme === "dark" ? "Switch to light theme" : "Switch to dark theme",
+      label: theme === "dark" ? "Switch to a light theme" : "Switch to the dark theme",
       icon: theme === "dark" ? Sun : Moon,
-      keywords: "toggle theme appearance dark light mode",
+      keywords: "toggle theme appearance dark light paper sky graphite mode palette",
       run: act(toggleTheme),
     },
-    ...(isDesktop
-      ? [{
-          key: "sidebar",
-          label: collapsed ? "Expand sidebar" : "Collapse sidebar",
-          icon: collapsed ? PanelLeftOpen : PanelLeftClose,
-          keywords: "toggle sidebar rail",
-          run: act(() => setCollapsed(!collapsed)),
-        }]
-      : []),
   ];
 
-  const { build, development, observe } = sidebarNavLinks({ pathname: pathname ?? "", projectId });
-  const fromLinks = (links: NavLink[]): Entry[] =>
-    links.map((l) => ({ key: l.label, label: l.label, icon: l.icon, run: l.href ? go(l.href) : act(() => l.onClick?.()) }));
-  const work: Entry[] = [
-    { key: "projects", label: "Projects", icon: FolderKanban, run: go("/") },
-  ];
-  const observeEntries: Entry[] = [
-    { key: "inbox", label: "Inbox", icon: Inbox, keywords: "needs you approvals", run: go("/inbox") },
-    ...fromLinks(observe),
-  ];
   const recentEntries: Entry[] = recent.map((t) => ({
     key: t.id,
     label: t.title,
@@ -209,7 +174,7 @@ export default function CommandMenu({ open, onClose, projectId }: { open: boolea
       open={open}
       onOpenChange={onClose}
       title="Command menu"
-      description="Run an action, go to a page, or search projects, tasks, and agents"
+      description="Run an action, jump to a recent thread, or search projects, tasks, and agents"
       className="w-[min(560px,calc(100vw-32px))] max-w-full p-2 sm:max-w-[560px]"
     >
       <CommandPrimitive
@@ -226,10 +191,6 @@ export default function CommandMenu({ open, onClose, projectId }: { open: boolea
           {typed ? searchGroups : null}
           <EntryGroup heading="Actions" entries={actions} />
           <EntryGroup heading="Recent threads" entries={recentEntries} />
-          <EntryGroup heading="Work" entries={work} />
-          <EntryGroup heading="Build" entries={fromLinks(build)} />
-          <EntryGroup heading="Development" entries={fromLinks(development)} />
-          <EntryGroup heading="Observe" entries={observeEntries} />
           <EntryGroup heading="Settings" entries={settingsEntries} />
         </CommandList>
       </CommandPrimitive>

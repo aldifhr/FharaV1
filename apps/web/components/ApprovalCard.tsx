@@ -39,6 +39,7 @@ const KIND_LABEL: Record<string, string> = {
   run_unconfined: "Run without the sandbox",
   merge_pr: "Merge PR",
   plan: "Review plan",
+  tool_call: "Native tool call",
 };
 
 type Handler = (approvalId: string) => unknown;

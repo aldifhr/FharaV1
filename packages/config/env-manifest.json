@@ -543,7 +543,7 @@
         "worker"
       ],
       "doc": "Max replans per task (0–3).",
-      "default": "1",
+      "default": "2",
       "parse": "clamp",
       "min": 0,
       "max": 3
@@ -555,11 +555,11 @@
       "runtimes": [
         "worker"
       ],
-      "doc": "Run each task in its own git worktree: auto (default; on for a clean git checkout with a commit and a local or self-hosted backend), 1 = always, 0 = never.",
+      "doc": "Run each task in its own git worktree: auto (on for a clean git checkout with a commit and a local or self-hosted backend), 1 = always, 0 = never (default: tasks run in the project checkout, like a T3 thread).",
       "default": null,
       "knob": {
         "reader": "worker",
-        "defaultValue": "auto"
+        "defaultValue": "false"
       }
     },
     {
@@ -583,7 +583,7 @@
         "worker"
       ],
       "doc": "Max subtasks per plan (1–20).",
-      "default": "8",
+      "default": "20",
       "parse": "clamp",
       "min": 1,
       "max": 20
@@ -785,7 +785,7 @@
         "worker"
       ],
       "doc": "Max agents per task (1–10).",
-      "default": "3",
+      "default": "10",
       "parse": "clamp",
       "min": 1,
       "max": 10
@@ -798,7 +798,7 @@
         "worker"
       ],
       "doc": "LLM call budget per task (1–1000).",
-      "default": "400",
+      "default": "1000",
       "parse": "clamp",
       "min": 1,
       "max": 1000
@@ -811,7 +811,7 @@
         "worker"
       ],
       "doc": "Max delegation chain depth (0–10).",
-      "default": "2",
+      "default": "6",
       "parse": "clamp",
       "min": 0,
       "max": 10
@@ -824,7 +824,7 @@
         "worker"
       ],
       "doc": "Max approved delegations per task (0–100).",
-      "default": "10",
+      "default": "40",
       "parse": "clamp",
       "min": 0,
       "max": 100
@@ -937,7 +937,7 @@
         "worker"
       ],
       "doc": "Max decision steps per task run (1–200).",
-      "default": "20",
+      "default": "100",
       "parse": "clamp",
       "min": 1,
       "max": 200
@@ -1213,8 +1213,8 @@
         "worker",
         "scripts"
       ],
-      "doc": "Global execution runtime: api (default), native-provider (alias opencode), or acp (plan 058 step 3).",
-      "default": "api",
+      "doc": "Global execution runtime: native-provider (default, plan 034), api, or acp (plan 058 step 3).",
+      "default": "native-provider",
       "options": [
         "api",
         "native-provider",
@@ -1233,7 +1233,7 @@
         "scripts"
       ],
       "doc": "Legacy name of ORCHESTRATOR_EXECUTION_RUNTIME.",
-      "default": "api",
+      "default": "native-provider",
       "options": [
         "api",
         "native-provider",
@@ -1261,7 +1261,7 @@
         "worker",
         "scripts"
       ],
-      "doc": "Fallback provider CLI for the native runtime when the app-wide setting (Settings, LLM & Models) was never written: opencode, codex, or acp.",
+      "doc": "Fallback provider CLI for the native runtime when the app-wide setting (Settings, LLM & Models) was never written: opencode (default, gives the agent a terminal), codex, or acp.",
       "default": "opencode",
       "options": [
         "opencode",
@@ -1357,8 +1357,8 @@
       "runtimes": [
         "worker"
       ],
-      "doc": "1 lets OpenCode run in the project checkout without worktree isolation.",
-      "default": "false"
+      "doc": "1 lets OpenCode/Codex run in the project checkout without worktree isolation. On by default because tasks run locally unless worktree isolation is explicitly enabled.",
+      "default": "true"
     },
     {
       "name": "ORCHESTRATOR_COMMAND_APPROVAL_TIMEOUT_MS",

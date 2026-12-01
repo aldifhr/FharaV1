@@ -5,12 +5,11 @@
  * `git push` / `git remote` and had no edit rule at all, so an OpenCode run
  * could edit any file in the worktree and read credential files with
  * `cat`. `buildOpencodePolicy` derives the rules for ONE run from the
- * agent's role permissions (apps/api/functions/lib/roles.ts) and the subtask's
- * ownership scope (`allowedPaths`):
+ * agent's role permissions (apps/api/functions/lib/roles.ts):
  *
  *  - `edit` (OpenCode's write/edit/patch tools): denied unless the subtask
- *    mutates, the role may write, and the path is inside `allowedPaths`
- *    (and inside the role's own write globs for a path-scoped role).
+ *    mutates and the role may write. Plan `allowedPaths` are context hints,
+ *    not a second write gate; path-scoped role permissions still apply.
  *  - `read`: allowed in the worktree except credential-shaped files.
  *  - `bash`: none → deny all; verify → only test/typecheck/build/read-only
  *    git; allowlist → allowed, minus credential and exfil commands.
@@ -146,7 +145,7 @@ export const VERIFY_BASH_PATTERNS: readonly string[] = [
 export interface BuildOpencodePolicyInput {
   /** The role's enforced permissions (rolePolicy.permissionsForAgent). */
   permissions: RolePermissions;
-  /** Subtask ownership scope; empty/undefined = the whole worktree. */
+  /** Plan context hint only; role write permissions remain authoritative. */
   allowedPaths?: readonly string[];
   /** Whether the subtask kind may change files at all (code_change/shell). */
   mutating: boolean;
@@ -169,26 +168,13 @@ function scopeGlobs(scope: string): string[] {
   return [clean, `${clean}/*`];
 }
 
-/** The `edit` rule map: deny by default, allow only the scoped globs. */
+/** The `edit` rule map: deny by default, allow only the role's write globs. */
 function editRules(input: BuildOpencodePolicyInput): OpencodeRuleMap {
   const rules: OpencodeRuleMap = { "*": "deny" };
   const write = input.permissions.write;
   if (input.mutating && write !== false) {
-    const ownership = input.allowedPaths && input.allowedPaths.length > 0 ? [...input.allowedPaths] : null;
     const roleGlobs = Array.isArray(write) ? (write as readonly string[]) : null;
-    let globs: string[];
-    if (ownership && roleGlobs) {
-      // Both apply: allow the ownership scope, and the staging gate (the
-      // second line, agentExecutor) still reverts anything outside the
-      // role's own globs. OpenCode cannot intersect two glob sets.
-      globs = ownership.flatMap(scopeGlobs);
-    } else if (ownership) {
-      globs = ownership.flatMap(scopeGlobs);
-    } else if (roleGlobs) {
-      globs = roleGlobs.flatMap(scopeGlobs);
-    } else {
-      globs = ["*"];
-    }
+    const globs = roleGlobs ? roleGlobs.flatMap(scopeGlobs) : ["*"];
     for (const glob of globs) rules[glob] = "allow";
   }
   for (const glob of SENSITIVE_PATH_GLOBS) rules[glob] = "deny";

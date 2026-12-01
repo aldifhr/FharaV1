@@ -27,6 +27,8 @@ export interface QaCheck {
   preExisting?: string[];
   /** Label for visual regression comparison (optional). */
   visualLabel?: string;
+  /** Present only for an assertion explicitly linked by the accepted plan. */
+  requirementId?: string;
 }
 
 export interface QaReport {
@@ -53,4 +55,5 @@ export interface QaCheckRecord {
   details?: string;
   filePath?: string;
   preExisting?: string[];
+  requirementId?: string;
 }

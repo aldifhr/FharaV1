@@ -52,6 +52,8 @@ export interface ExecutionPlan {
    * `requirementIds`; the coverage check before "done" reads them.
    */
   requirements?: Requirement[];
+  /** Plan 068: bounded questions whose answers are required before execution. */
+  needsClarification?: Array<{ question: string; options?: string[] }>;
   /**
    * O1: architecture-level decision flagged by the planner (or the
    * deterministic backstop). When set, an `arch-decision` node routed to

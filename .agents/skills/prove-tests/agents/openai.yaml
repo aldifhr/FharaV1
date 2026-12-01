@@ -1,0 +1,4 @@
+interface:
+  display_name: "Prove Tests"
+  short_description: "Check a change for unused code and tests that don't prove it"
+  default_prompt: "Use $prove-tests to check this branch's change for unused code and weak tests."

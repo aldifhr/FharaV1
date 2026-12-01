@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@fhara/runtime/react";
 import { api } from "@fhara/runtime/api";
-import { Link } from "@/lib/spaRouter";
+import { Link, useSearchParams } from "@/lib/spaRouter";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -22,6 +22,7 @@ import { StatusTag } from "@/components/ui/status-tag";
 import { roleLabel } from "@/lib/agentRoles";
 import { useToast } from "@/components/Toasts";
 import McpDraftsSection from "@/components/inbox/McpDraftsSection";
+import ApprovalDiffPreview from "@/components/inbox/ApprovalDiffPreview";
 import { projectHref } from "@/lib/threadTree";
 import { requestThread } from "@/lib/pendingThread";
 
@@ -140,7 +141,11 @@ function Row({
  * are never counted as waiting.
  */
 export default function InboxPage() {
-  const inbox = useQuery(api.inbox.list, {});
+  // The sidebar opens this scoped to the project the rail has open.
+  const projectId = useSearchParams().get("project") ?? undefined;
+  const projects = useQuery(api.projects.list, {}) as { _id: string; name: string }[] | undefined;
+  const projectName = projectId ? (projects ?? []).find((p) => p._id === projectId)?.name : undefined;
+  const inbox = useQuery(api.inbox.list, projectId ? { projectId: projectId as never } : {});
   const approve = useMutation(api.approvals.approve);
   const reject = useMutation(api.approvals.reject);
   const respond = useMutation(api.commandApprovals.respond);
@@ -248,7 +253,7 @@ export default function InboxPage() {
   return (
     <AppShell maxWidth="max-w-[1100px]">
           <PageHeader
-            eyebrow="Across all projects"
+            eyebrow={projectName ?? "Across all projects"}
             title="Inbox"
             leading={
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-field border border-line bg-panel text-ink-2">
@@ -342,6 +347,9 @@ export default function InboxPage() {
                               <pre aria-label="Requested command" className="mt-2 overflow-x-auto whitespace-pre-wrap break-all rounded-field border border-line bg-inset px-3 py-1.5 font-mono text-[12px] text-ink">
                                 {command}
                               </pre>
+                            )}
+                            {a.kind === "apply_changes" && (
+                              <ApprovalDiffPreview taskId={a.taskId} payload={a.payload} />
                             )}
                           </div>
                           <div className="flex shrink-0 flex-wrap items-center gap-2">

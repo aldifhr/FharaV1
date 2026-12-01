@@ -17,6 +17,7 @@ test("scopeOf maps a path to the workspace that owns it", () => {
 test("selectChecks: a worker edit typechecks and tests the worker, nothing else", () => {
   assert.deepEqual(selectChecks({ changed: ["packages/worker/src/tools/sandbox.ts"] }).checks, [
     "guards",
+    "lint",
     "workerTypecheck",
     "workerTest",
   ]);
@@ -26,12 +27,12 @@ test("selectChecks: a shared contract folds the per-workspace typechecks into on
   const { checks } = selectChecks({
     changed: ["packages/contracts/src/model.ts", "apps/web/lib/taskStatus.ts"],
   });
-  assert.deepEqual(checks, ["guards", "typecheckAll", "apiTest", "workerTest", "webTest"]);
+  assert.deepEqual(checks, ["guards", "lint", "typecheckAll", "apiTest", "workerTest", "webTest"]);
 });
 
 test("selectChecks: a doc change only runs the tree-wide guards", () => {
   const { checks } = selectChecks({ changed: ["docs/worktree-isolation.md"] });
-  assert.deepEqual(checks, ["guards"]);
+  assert.deepEqual(checks, ["guards", "lint"]);
 });
 
 test("selectChecks: a new module or a dependency edit needs knip", () => {
@@ -40,10 +41,11 @@ test("selectChecks: a new module or a dependency edit needs knip", () => {
       changed: ["packages/worker/src/tools/newThing.ts"],
       added: ["packages/worker/src/tools/newThing.ts"],
     }).checks,
-    ["guards", "knip", "workerTypecheck", "workerTest"],
+    ["guards", "lint", "knip", "workerTypecheck", "workerTest"],
   );
   assert.deepEqual(selectChecks({ changed: ["apps/web/package.json"] }).checks, [
     "guards",
+    "lint",
     "knip",
     "webTypecheck",
     "webTest",

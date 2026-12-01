@@ -207,7 +207,7 @@ export function wrapCommand(
   command: string,
   args: string[],
   cwd: string,
-  options: { unconfined?: boolean; env?: EnvSource } = {}
+  options: { unconfined?: boolean; env?: EnvSource; chdir?: string; writableRoot?: string } = {}
 ): WrappedCommand {
   const status = sandboxStatus(options.env);
   if (options.unconfined) return { kind: "unconfined", command, args, status, reason: "approved" };
@@ -219,9 +219,9 @@ export function wrapCommand(
       message: `${SANDBOX_UNAVAILABLE}: bwrap is not usable on this worker, so the command was not run (set SANDBOX_MODE=off to run commands without the sandbox)`,
     };
   }
-  const policy: SandboxPolicy = { mode: status.mode as SandboxPolicy["mode"], writableRoots: writableRootsFor(cwd, options.env) };
+  const policy: SandboxPolicy = { mode: status.mode as SandboxPolicy["mode"], writableRoots: writableRootsFor(options.writableRoot ?? cwd, options.env) };
   const profile = bwrapProfileArgs(policy, status.support === "partial" ? "partial" : "full");
-  return { kind: "sandboxed", command: "bwrap", args: [...profile, "--chdir", cwd, "--", command, ...args], status };
+  return { kind: "sandboxed", command: "bwrap", args: [...profile, "--chdir", options.chdir ?? cwd, "--", command, ...args], status };
 }
 
 /** True when command output carries a sandbox denial signature. */

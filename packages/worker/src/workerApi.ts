@@ -257,16 +257,25 @@ export class WorkerApi {
     );
   }
 
+  async requestNativeWriteApproval(
+    input: ActionInput<typeof api.worker.requestNativeWriteApproval>
+  ): Promise<FunctionReturnType<typeof api.worker.requestNativeWriteApproval>> {
+    return await this.client.action(
+      api.worker.requestNativeWriteApproval,
+      this.args({ workerId: this.workerId, ...this.masked(input) })
+    );
+  }
+
   async getCommandApproval(
     input: ActionInput<typeof api.worker.getCommandApproval>
   ): Promise<FunctionReturnType<typeof api.worker.getCommandApproval>> {
-    return await this.client.action(api.worker.getCommandApproval, this.args(input));
+    return await this.client.action(api.worker.getCommandApproval, this.args({ workerId: this.workerId, ...input }));
   }
 
   async cancelCommandApproval(
     input: ActionInput<typeof api.worker.cancelCommandApproval>
   ): Promise<FunctionReturnType<typeof api.worker.cancelCommandApproval>> {
-    return await this.client.action(api.worker.cancelCommandApproval, this.args(input));
+    return await this.client.action(api.worker.cancelCommandApproval, this.args({ workerId: this.workerId, ...input }));
   }
 
   // ─── Options review (show_options) ──────────────────────────────────────

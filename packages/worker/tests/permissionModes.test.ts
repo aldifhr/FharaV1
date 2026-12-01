@@ -43,10 +43,11 @@ describe("autoApprovalDecision", () => {
     expect(autoApprovalDecision("full_access", "apply_changes", { deletes: 50 }).auto).toBe(true);
   });
 
-  it("existing tasks and projects default to supervised", () => {
+  it("new tasks default to full access; existing unstamped tasks stay supervised (plan 034)", () => {
     expect(normalizePermissionMode(undefined)).toBe("supervised");
     expect(normalizePermissionMode("bogus")).toBe("supervised");
-    expect(projectDefaultPermissionMode({})).toBe("supervised");
+    expect(projectDefaultPermissionMode({})).toBe("full_access");
+    expect(projectDefaultPermissionMode({ defaultPermissionMode: "supervised" })).toBe("supervised");
     expect(projectDefaultPermissionMode({ defaultPermissionMode: "auto_edits" })).toBe("auto_edits");
     // Legacy project-level auto switch maps to full access.
     expect(projectDefaultPermissionMode({ approvalMode: "auto" })).toBe("full_access");
@@ -109,7 +110,7 @@ describe("verification fix under a permission mode", () => {
     expect(calls.applyStaged).toHaveLength(1);
   });
 
-  it("supervised (and pre-020 tasks): the verify fix still pauses for approval", async () => {
+  it("explicit supervised and pre-020 tasks: the verify fix still pauses for approval", async () => {
     for (const mode of ["supervised", undefined]) {
       const { ctx, calls, fixSubtask } = makeCtx(mode);
       const result = await applyOrRequestFixApproval(ctx, fixSubtask, "verification");

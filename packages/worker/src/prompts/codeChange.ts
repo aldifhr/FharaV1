@@ -68,11 +68,15 @@ export const NO_TARGET_RULE =
  * "fixed" by hiding it, stray placeholder comments.
  */
 export const IMPLEMENTATION_RULES: readonly string[] = [
+  "- The workspace root IS the project. A project name in the request or contract is a label, not a directory: scaffold directly into the workspace root (package.json, index.html, src/main.*) and never create a project-named wrapper folder unless the user explicitly asks for a subfolder. Every path you emit is workspace-relative.",
   "- If you create a component, also edit the file that renders it (the existing page / layout / entry point that should use it); an unused component is not done.",
   "- When a typecheck error involves a library API, read the library's installed type definitions (node_modules/<pkg>/package.json \"types\" entry, node_modules/<pkg>/dist/*.d.ts) before retrying. Do not guess props or signatures.",
   "- Never fix a hydration warning by gating render on a mounted flag, calling setState in an effect to defer rendering, or putting suppressHydrationWarning on wrappers. Find the real server/client mismatch (time, randomness, locale, window/localStorage reads during render, invalid HTML nesting) and fix it; if it is not caused by this change, report it as pre-existing in findings instead.",
   "- Do not leave placeholder comments (\"TODO: implement\", \"... existing code ...\", \"rest unchanged\") in the files you return.",
   NO_TARGET_RULE,
+  // Plan 062: a user-named asset is a requirement, not an invented dependency.
+  // The implementer must edit the CSS/markup instead of declining the task.
+  '- A font, icon set or other visual asset the user names explicitly is part of the request: implement it now in the project\'s own CSS or markup (font-family / @font-face or the equivalent import, with a sensible fallback). Put any assumption about the source or license in "findings"; do NOT return {"files":[]} or escalate only because no download URL or license text was found. Escalate only when the user asked for a specific local/licensed file or an approval you do not have.',
 ];
 
 /** System message of the cheap repair retry. */
@@ -104,12 +108,6 @@ export function contractLines(
   }
   return lines.length > 0 ? ["Contract for this subtask:", ...lines] : [];
 }
-
-/** Escalation rules shared by every implement prompt (plan 022). */
-export const ESCALATION_RULES: readonly string[] = [
-  "- STOP and escalate instead of expanding scope when the change needs: a schema/migration change, a new dependency, a security-sensitive choice (auth, secrets, permissions, crypto), a file outside your declared ownership, or a decision on an ambiguous requirement with materially different outcomes.",
-  '  To escalate, return {"files":[],"escalation":{"kind":"schema_change"|"new_dependency"|"security"|"out_of_scope"|"ambiguous","reason":"one sentence","detail":"the file or package","options":["outcome A","outcome B"]}} and nothing else. Do not stage a partial change.',
-];
 
 export function codeChangePrompt(input: {
   command: string;
@@ -157,15 +155,14 @@ export function codeChangePrompt(input: {
       "- If no files need changing, return exactly {\"files\":[]}.",
       "",
       "Rules:",
-      ...(subtask.allowedPaths && subtask.allowedPaths.length > 0
-        ? [`- Declared ownership for this subtask: ${subtask.allowedPaths.join(", ")}. Only modify files inside it.`]
-        : []),
+      // Plan 065: scope is a plan hint, not a gate. The tool-call approval
+      // gate decides writes; telling the agent it owns fewer files made it
+      // refuse valid changes and ask for permission round after round.
       "- Only relative paths inside the workspace.",
       "- Preserve unrelated behavior and code.",
       "- Do not touch lockfiles, secrets, .env files, or node_modules.",
       "- Keep the change minimal and focused on the task.",
       ...IMPLEMENTATION_RULES,
-      ...ESCALATION_RULES,
       "- Type definitions you need but do not see above: reply with only their paths (e.g. node_modules/<pkg>/dist/index.d.ts) and they will be provided; do not guess the API.",
       "",
       ...COMPLETION_CONTRACT_LINES,

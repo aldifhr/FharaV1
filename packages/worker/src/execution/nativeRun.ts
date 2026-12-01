@@ -42,6 +42,7 @@ export interface NativeRunRequest {
   onEvent?: EventSink;
   onChunk?: (delta: string) => Promise<void>;
   onMessage?: (text: string) => Promise<void>;
+  requestWriteApproval?: (input: { filePath: string; operation: "edit" | "delete" }) => Promise<{ allowed: boolean; reason: string }>;
 }
 
 export interface NativeDriverAvailability {
@@ -99,6 +100,7 @@ export async function runNativeDriver(input: NativeRunRequest): Promise<NativeRu
       onEvent: input.onEvent,
       onChunk: input.onChunk,
       onMessage: input.onMessage,
+      requestWriteApproval: input.requestWriteApproval,
     });
   }
   return runNativeProvider({

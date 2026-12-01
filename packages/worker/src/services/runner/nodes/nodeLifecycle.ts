@@ -18,7 +18,7 @@ import { nextPendingSubtask, pullTaskBrief, recordBriefAfterNode } from "../brie
 import { buildChangesCard, postStageCard } from "../cards";
 import { ACTIVITY_STARTING, ACTIVITY_THINKING, createActivityReporter, describeActivity } from "../activity";
 import { LiveOutputCoalescer } from "../liveOutput";
-import { waitForCommandApproval } from "../commandApproval";
+import { waitForApprovalDecision, waitForCommandApproval } from "../commandApproval";
 import { prepareContinuation } from "../continuation";
 import { dispatchSystemLine, postSystemLine } from "../systemLines";
 import type { RunContext } from "../types";
@@ -354,6 +354,29 @@ export async function runNode(
           holdClock: runInfo?.holdClock, // a human wait: the subtask timeout and stall clocks stop
         }
       )),
+    requestNativeWriteApproval: (request) => cont.gate(
+      { command: `native_${request.operation}`, args: [request.filePath] },
+      async () => {
+      const started = await deps.api.requestNativeWriteApproval({
+        taskId: String(taskId),
+        projectId: String(project._id),
+        subtaskKey: node.id,
+        ...(executionId ? { executionId: String(executionId) } : {}),
+        requestedByAgentId: String(agent._id),
+        filePath: request.filePath,
+        operation: request.operation,
+      });
+      if (started.status === "auto") return { allowed: true, via: "auto", reason: started.reason };
+      const activity = { command: `${request.operation} ${request.filePath}`, args: [] };
+      reportActivity(describeActivity("command.waiting_approval", activity));
+      return await waitForApprovalDecision(deps.api, started.approvalId, {
+        signal: combineSignals(signal, input.taskAbort?.signal),
+        onPending: () => reportActivity(describeActivity("command.waiting_approval", activity)),
+        onWaiting: beat,
+        holdClock: runInfo?.holdClock,
+      });
+      }
+    ),
     // Options review: the subtask waits in-process for the user's pick
     // (lease kept, clocks held), like a command approval.
     showOptions: (args) =>

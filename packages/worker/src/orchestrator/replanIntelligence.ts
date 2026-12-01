@@ -10,8 +10,9 @@
  *  - preserveFrozen     Preservation Guard: frozen nodes restored verbatim in
  *                       the new plan whatever the planner wrote for them
  *  - checkReplanQuality reject a repeated failed strategy, a dropped frozen
- *                       node, a cycle, a dangling dependency (hard); a changed
- *                       node without replanReasoning (soft)
+ *                       node, a cycle, a dangling dependency or a plan with
+ *                       no effective change (hard); a changed node without
+ *                       replanReasoning (soft)
  *  - diffPlans          added / removed / modified / preserved + reasoning
  */
 import type { ExecutionPlan, PlanSubtask } from "@/types";
@@ -179,6 +180,7 @@ export type ReplanViolationCode =
   | "dropped_frozen_node"
   | "dependency_cycle"
   | "dangling_dependency"
+  | "no_effective_change"
   | "missing_reasoning";
 
 export interface ReplanViolation {
@@ -219,6 +221,23 @@ export function checkReplanQuality(input: {
         message: `frozen completed node "${key}" was dropped; keep it exactly as-is (it is never re-run)`,
       });
     }
+  }
+
+  // Plan 061: a replan that keeps every subtask and its contract fields
+  // cannot fix anything. Reject it here instead of letting it consume a
+  // planning iteration and execute the identical no-op again. `order` and
+  // `replanReasoning` are deliberately not contract fields.
+  const unchanged =
+    next.subtasks.length === previous.subtasks.length &&
+    next.subtasks.every((subtask) => {
+      const original = oldByKey.get(subtask.key);
+      return original !== undefined && changedFields(original, subtask).length === 0;
+    });
+  if (unchanged) {
+    violations.push({
+      code: "no_effective_change",
+      message: "the replan kept every subtask unchanged; change the approach, scope or split the failed node",
+    });
   }
 
   for (const failedKey of input.failedKeys) {

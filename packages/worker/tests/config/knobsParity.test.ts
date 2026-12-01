@@ -28,7 +28,7 @@ const OLD_SETTING_KNOBS = {
   // Worktrees
   FHARA_WORKTREE_RETENTION_HOURS: { type: "int", defaultValue: "72", reader: "api", min: 1, max: 720 },
   // L3: tristate, auto by default (was a bool, off).
-  ORCHESTRATOR_WORKTREE_ISOLATION: { type: "enum", defaultValue: "auto", reader: "worker", options: ["auto", "true", "false"] },
+  ORCHESTRATOR_WORKTREE_ISOLATION: { type: "enum", defaultValue: "false", reader: "worker", options: ["auto", "true", "false"] },
   // Snapshots
   CONTEXT_SNAPSHOTS: { type: "bool", defaultValue: "true", reader: "both" },
   FHARA_SNAPSHOT_RETENTION_DAYS: { type: "int", defaultValue: "14", reader: "api", min: 1, max: 365 },

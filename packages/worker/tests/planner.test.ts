@@ -388,6 +388,22 @@ describe("planner prompt modes (plan 013 step 6)", () => {
   });
 });
 
+describe("planner project-name grounding", () => {
+  it("tells the planner that the workspace root is the project, not a folder to create", () => {
+    const command = "create vite react apps for DemoApp";
+    const prompt = buildPlanningPrompt({
+      command,
+      classification: classifyCommand(command),
+      agents: [frontend],
+      policy,
+    });
+    expect(prompt).toContain("The workspace root IS the project");
+    expect(prompt).toContain("a LABEL, not a directory");
+    expect(prompt).toContain("workspace-relative");
+    expect(prompt).toContain("Only name a subdirectory when the user explicitly asks for one");
+  });
+});
+
 describe("planner workspace layout grounding (e2e ULTRA)", () => {
   it("lists real workspace paths and puts them in the planning prompt", async () => {
     const root = await fsp.mkdtemp(nodePath.join(os.tmpdir(), "layout-"));

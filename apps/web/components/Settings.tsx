@@ -6,7 +6,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   SlidersHorizontal,
   Palette,
-  MessageSquare,
   GitPullRequest,
   Keyboard,
   Mic,
@@ -32,6 +31,7 @@ import {
   Moon,
   Sun,
   Monitor,
+  Droplet,
   Sparkles,
 } from "lucide-react";
 import LlmSettingsSection from "./LlmSettings";
@@ -100,17 +100,6 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function BudgetField() {
-  return (
-    <section className="rounded-xl border border-line bg-canvas p-3">
-      <p className="text-[13px] font-semibold">Usage budget</p>
-      <p className="mt-0.5 text-[11px] text-ink-3">
-        Task LLM budgets are configured on the server. This device has no usage meter to configure.
-      </p>
-    </section>
-  );
-}
-
 /**
  * Escape inside Settings closes an open menu, popover, listbox or nested
  * dialog first; only a bare Escape closes the whole modal.
@@ -130,12 +119,11 @@ export const NAV_ITEMS: { id: string; label: string; icon: typeof SlidersHorizon
   { id: "diffs", label: "Diffs & pull requests", icon: GitPullRequest },
   { id: "keybindings", label: "Keybindings", icon: Keyboard },
   { id: "voice", label: "Voice", icon: Mic },
-  { id: "snapshots", label: "SnapShots", icon: Camera },
+  { id: "snapshots", label: "Snapshots", icon: Camera },
   // Agents group
   { id: "providers", label: "Providers", icon: Cpu, group: "Agents" },
   { id: "models", label: "LLM & Models", icon: Sparkles, group: "Agents" },
   { id: "threads", label: "Tasks", icon: ListFilter, group: "Agents" },
-  { id: "chat", label: "Chat", icon: MessageSquare, group: "Agents" },
   { id: "browser", label: "Browser", icon: Globe, group: "Agents" },
   { id: "devices", label: "Devices", icon: Laptop, group: "Agents" },
   { id: "scheduled", label: "Scheduled tasks", icon: CalendarClock, group: "Agents" },
@@ -292,7 +280,7 @@ function SettingsModal({
 
   return createPortal(
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/70 backdrop-blur-[2px]">
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-3 backdrop-blur-[2px] sm:p-6">
         <div className="absolute inset-0" onClick={onClose} />
 
         <motion.div
@@ -394,13 +382,14 @@ function SettingsModal({
               ) : active === "appearance" ? (
                 <>
                   <section className="rounded-xl border border-line bg-canvas p-3">
-                    <h2 className="text-[13px] font-semibold">Theme mode</h2>
-                    <p className="mt-0.5 text-[11px] text-ink-3">Choose dark, light, or follow device appearance.</p>
-                    <div className="mt-2 grid grid-cols-3 gap-1.5">
+                    <h2 className="text-[13px] font-semibold">Theme</h2>
+                    <p className="mt-0.5 text-[11px] text-ink-3">Paper and Sky are light palettes; Graphite is the dark one. System follows the device appearance.</p>
+                    <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                       {(
                         [
-                          { value: "light", label: "Light", icon: Sun },
-                          { value: "dark", label: "Dark", icon: Moon },
+                          { value: "light", label: "Paper", icon: Sun },
+                          { value: "sky", label: "Sky", icon: Droplet },
+                          { value: "dark", label: "Graphite", icon: Moon },
                           { value: "system", label: "System", icon: Monitor },
                         ] as const
                       ).map(({ value, label, icon: Icon }) => {
@@ -455,43 +444,7 @@ function SettingsModal({
                   </section>
                 </>
               ) : active === "general" ? (
-                <>
-                  <BudgetField />
-                  <TimeZoneField />
-                </>
-              ) : active === "chat" ? (
-                <section>
-                  <h3 className="text-[14px] font-semibold text-ink mb-2.5">Chat</h3>
-                  <div className="rounded-xl border border-line bg-canvas divide-y divide-line overflow-hidden">
-                    <div className="flex items-center justify-between gap-6 px-4 py-3.5">
-                      <span className="min-w-0">
-                        <span className="block text-[13px] font-medium text-ink">Grounded chat</span>
-                        <span className="block text-[11.5px] leading-relaxed text-ink-3 mt-0.5">
-                          Agents can read the repo to answer with facts, not guesses. Requires an online worker.
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-[12px] text-ink-3">Fixed · on when a worker is online</span>
-                    </div>
-                    <div className="flex items-center justify-between gap-6 px-4 py-3.5">
-                      <span className="min-w-0">
-                        <span className="block text-[13px] font-medium text-ink">Reply style</span>
-                        <span className="block text-[11.5px] leading-relaxed text-ink-3 mt-0.5">
-                          How chat replies are rendered: markdown, code blocks, and streaming.
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-[12px] text-ink-3">Fixed · Markdown</span>
-                    </div>
-                    <div className="flex items-center justify-between gap-6 px-4 py-3.5">
-                      <span className="min-w-0">
-                        <span className="block text-[13px] font-medium text-ink">Mentions</span>
-                        <span className="block text-[11.5px] leading-relaxed text-ink-3 mt-0.5">
-                          @mention a teammate to route the reply to that role.
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-[12px] text-ink-3">Fixed · Role-based</span>
-                    </div>
-                  </div>
-                </section>
+                <TimeZoneField />
               ) : (
                 <ActiveTab id={active} projectId={projectId} />
               )}

@@ -31,6 +31,8 @@ export interface PlanningPromptInput {
   timeLine?: string;
   /** P1a: chat's routing decision for this task (a prior; orchestrator/planningHint.ts). */
   routingHint?: RoutingHintFacts | null;
+  /** Plan 068: answers the user already gave to clarification questions. */
+  userAnswers?: string[];
 }
 
 /**
@@ -47,6 +49,7 @@ export function planningPromptParts(input: PlanningPromptInput): PlanningPromptP
   // requirements) follows it; the time line is the volatile tail.
   const stable = lines([
     "You plan work for a team of specialist roles in Fhara. You do not do the work.",
+    "Write the goal, subtask titles and descriptions in English, regardless of the language of the user's request. Never write them in another language.",
     ...(input.sharedInstructions
       ? [`Durable shared instructions for this project (must follow): ${input.sharedInstructions}`]
       : []),
@@ -59,6 +62,7 @@ export function planningPromptParts(input: PlanningPromptInput): PlanningPromptP
     "Dependent subtasks must declare dependencies on the earlier subtask keys they wait for.",
     "Role collaboration patterns:",
     "- Lead is for project-context conversations only. Never assign Lead an execution subtask, DAG planning, dispatch, scheduling, implementation, review or QA; the CTO owns planning and technical direction, the Scheduler only executes it.",
+    "- Growth (growth-marketing): acquisition, activation, retention, funnel analytics and measurable experiment design. Read-only analysis in an analysis/research subtask; Frontend and Backend implement the chosen change.",
     "- When design, visual layout, or pricing directions are needed:",
     "  Designer (ui-ux-design) drafts layout options / proposals (Option A vs Option B) as an analysis subtask. The Designer never writes files; Frontend implements the chosen one.",
     "- QA (code-review, security-audit) also runs independent code review of implementation diffs and security audits. Read-only.",
@@ -80,18 +84,25 @@ export function planningPromptParts(input: PlanningPromptInput): PlanningPromptP
     `- 1 to ${policy.maxSubtasks} subtasks.`,
     "- Each subtask: key (lowercase slug), title, description, kind, capability, dependencies (keys), order, requirementIds.",
     "- Each subtask also carries a CONTRACT: objective (ONE concrete outcome), constraints (what must not change), deliverable (what it hands back), and acceptance: a list of gates {id, criterion, check, target?}.",
+    "- For browser QA nodes serving explicit behavioral requirements, include qaAssertions with at most 5 entries. Each entry has requirementId and exactly ONE operator: visibleText (short exact visible phrase), selector (CSS selector for a visible element, with optional minCount 1-20), or packageName (a dependency that must be both declared and installed under node_modules). Use selector with minCount=3 and an aria-hidden attribute for a request for three decorative SVG icons; use packageName for an install request. Never use generic page text as evidence. If no deterministic operator can prove the requirement, leave assertions out so coverage reports the gap instead of claiming a pass.",
     "  check is one of: typecheck, test, file_exists (target = a workspace path a code_change CREATES or CHANGES in this run — an untouched file that already existed fails it — or, for a read-only kind, a path that must exist; existence ONLY: it cannot prove the path's content, so gate \"the README now documents X\" on review with target \"output\", never on file_exists), command (target = a package script such as lint or build), review (QA verdict; target \"output\" = the subtask's own answer is non-empty, \"output:sources\" = it cites files/URLs), manual (a person checks it; optional).",
     "  Every code_change needs at least one gate (usually typecheck + test). Research gates: the answer is non-empty and cites sources. Omit acceptance only when the defaults for the kind fit.",
+    "Plan 068: when a subjective request (for example a redesign) has no testable acceptance criteria, do not invent them and do not emit subtasks. Return top-level \"needsClarification\" with at most 3 entries {question, options?}. Each question must be short and concrete; options are 2-4 suggested criteria, with the first prefixed \"(Recommended)\" like T3 Code's suggested action. Suggestions are never applied without the user's pick. Use this ONLY when no deterministic assertion can prove the outcome; a named file, icon, install request or explicit layout token is specific enough and must be planned. If the answers are already listed under \"User acceptance criteria\" below, treat them as binding constraints, never ask again, and plan normally.",
     // Plan 063: a stated deadline rides on the plan; an invented one must not.
     "If the user's request states an explicit deadline or due date, add top-level \"due\" as an ISO date (YYYY-MM-DD). Omit it when unstated — never invent one.",
     "- The scope of a subtask is its allowedPaths. Executors stop and escalate (instead of expanding scope) on a schema change, a new dependency, a security-sensitive choice, a file outside scope, or an ambiguous requirement — so list schema files and package.json explicitly in allowedPaths when the change needs them.",
     "- code_change subtasks must declare allowedPaths: the tightest workspace-relative file/directory scope they may modify (e.g. [\"apps/web\"]). Omit only when the scope is genuinely unknown; the executor refuses files outside the declared scope.",
     "- kind is one of: analysis, code_change, review, qa, research, audit, shell.",
-    "- kind shell is ONLY for git read-only commands. File creation/write and",
-    "  running tests/build must use code_change, never shell.",
+    "- kind shell runs one exact-argv command: git read-only, package installs",
+    "  and toolchain setup. Its capability MUST be one the owning role actually",
+    "  declares (for example frontend-development, backend-development or",
+    "  devops). Never emit the literal 'shell-execution' unless the team list",
+    "  shows an agent that declares it. File creation/write uses code_change.",
     "- Framework requests (React/Vue/Next.js) MUST scaffold a real project:",
     "  package.json, vite/next config, index.html, src/main + src/App (or equivalent).",
     "  Never return a single index.html with CDN <script> tags as a 'migration'.",
+    "- The workspace root IS the project. A project name in the user's request is a LABEL, not a directory: never create a subdirectory named after the project (for example DemoApp/ when the user says 'app for DemoApp').",
+    "- Every path in objective, constraints, allowedPaths and acceptance targets is workspace-relative (package.json, index.html, src/main.*). Never prefix it with the project name. Only name a subdirectory when the user explicitly asks for one.",
     "- Dependencies must reference earlier subtasks and must not form cycles.",
     // Plan 013 step 6: the prompt follows reviewMode/qaMode like the
     // hints layer does, instead of mandating a review for every change.
@@ -124,7 +135,7 @@ export function planningPromptParts(input: PlanningPromptInput): PlanningPromptP
     "- EXECUTOR DECISION: name the role that should do the main work and the capability it needs in executor: {role, capability, reason}. The system validates this against the agent registry; an unknown or unavailable role is refused with a recorded reason. Set answerSelf=true only when the CTO should answer directly without delegating.",
     "- Keep the plan minimal; do not add decorative steps.",
     "",
-    'Schema: {"goal":"...","strategy":"single"|"dag","requiresApproval":true,"maxConcurrency":1,"requirements":[{"id":"r1","text":"...","quote":"..."}],"executor":{"role":"frontend","capability":"frontend-development","reason":"UI work"},"architecture":{"needed":false,"reasons":[],"question":"","gatedKeys":[]},"subtasks":[{"key":"implement","requirementIds":["r1"],"title":"...","description":"...","kind":"code_change","capability":"frontend-development","dependencies":[],"order":0,"allowedPaths":["apps/web"],"objective":"...","constraints":["..."],"deliverable":"...","acceptance":[{"id":"typecheck","criterion":"Typecheck passes","check":"typecheck"},{"id":"tests","criterion":"Relevant tests pass","check":"test"}]}]}',
+    'Schema: {"goal":"...","strategy":"single"|"dag","requiresApproval":true,"maxConcurrency":1,"requirements":[{"id":"r1","text":"...","quote":"..."}],"needsClarification":[{"question":"Which layout should the footer use?","options":["(Recommended) Three columns with links and newsletter","Two columns","Single centred row"]}],"executor":{"role":"frontend","capability":"frontend-development","reason":"UI work"},"architecture":{"needed":false,"reasons":[],"question":"","gatedKeys":[]},"subtasks":[{"key":"implement","requirementIds":["r1"],"title":"...","description":"...","kind":"code_change","capability":"frontend-development","dependencies":[],"order":0,"allowedPaths":["apps/web"],"objective":"...","constraints":["..."],"deliverable":"...","acceptance":[{"id":"typecheck","criterion":"Typecheck passes","check":"typecheck"},{"id":"tests","criterion":"Relevant tests pass","check":"test"}]}]}',
   ]);
   const task = lines([
     ...(input.workspaceLayout && input.workspaceLayout.length > 0
@@ -141,6 +152,12 @@ export function planningPromptParts(input: PlanningPromptInput): PlanningPromptP
       : []),
     "",
     `User task: ${command}`,
+    ...(input.userAnswers && input.userAnswers.length > 0
+      ? [
+          "User acceptance criteria (already answered; binding, do not ask for these again):",
+          ...input.userAnswers.map((answer, index) => `${index + 1}. ${answer}`),
+        ]
+      : []),
     `Classification: ${classification.kind} (${classification.reasons.join("; ")})`,
     `Suggested capabilities: ${classification.suggestedCapabilities.join(", ")}`,
     ...routingHintPromptLines(input.routingHint),
@@ -236,7 +253,7 @@ export function planningPrompt(input: PlanningPromptInput): string {
 /** Instructions carried by the nodes the planner adds itself (hints, heuristic plans). */
 export const PLAN_NODE_INSTRUCTIONS = {
   archDecision:
-    "Architecture decision (CTO). Decide only the architecture question below for this plan: the approach, the constraints the implementing roles must follow, and the main risk, in 2-3 plain sentences. Do not plan, implement or review the work. End with exactly one line: \"Decision: go\" (the plan may proceed), \"Decision: revise\" (the plan must change; say how), or \"Decision: stop\" (the work must not be done; say why).",
+    "Architecture decision (CTO). Decide only the architecture question below for this plan: the approach, the constraints the implementing roles must follow, and the main risk, in 2-3 plain sentences. Do not plan, implement or review the work. Base the constraints only on the user's request and the plan: do not invent requirements the user did not ask for, in particular authentication, authorization or per-user identity for a temporary local JSON store. If such a requirement is genuinely needed, name it explicitly and use \"Decision: revise\" so the plan is amended, instead of imposing it on the implementer. End with exactly one line: \"Decision: go\" (the plan may proceed), \"Decision: revise\" (the plan must change; say how), or \"Decision: stop\" (the work must not be done; say why).",
   review:
     "The QA reviewer must inspect the completed implementation diff and either approve it or request revision. Check code quality, security, regression risk, performance, contract compatibility, project conventions, duplication, scalability, maintainability, and whether architectural changes are justified. Do NOT run verification commands (tsc, lint, test, build) — those are executed by the runtime verification loop, not by the reviewer (read-only). For every finding, identify the root cause, define the smallest durable fix, and direct the implementer agent to coordinate the remediation when it spans agents or subsystems.",
   qaVisual:

@@ -27,7 +27,8 @@ import { AUTO_REVIEW_TTL_MS, autoReviewFloor, describeReviewVerdict, parseAutoRe
 import { recordAudit } from "./lib/recordAudit";
 import { holdsTaskLease } from "./orchestration";
 import { signalApprovalDecision, supersedePendingCommandApprovals } from "./taskSignals";
-import { autoReviewApplies, normalizePermissionMode } from "./lib/permissionModes";
+import { autoApprovalDecision, autoReviewApplies, normalizePermissionMode } from "./lib/permissionModes";
+import { normalizeOwnershipEntry } from "./lib/ownershipPaths";
 import {
   addCommandAllowExact,
   addCommandAllowRule,
@@ -47,6 +48,99 @@ const LEASE_LOST = "Lease lost: this task is no longer owned by this worker";
 export const USER_REPLIED_NOTE = "user replied instead";
 
 export const decisionValidator = v.union(v.literal("allow"), v.literal("always"), v.literal("always_exact"), v.literal("deny"));
+
+export const nativeWriteApprovalArgs = {
+  taskId: v.id("tasks"),
+  projectId: v.id("projects"),
+  subtaskKey: v.optional(v.string()),
+  executionId: v.optional(v.id("executions")),
+  requestedByAgentId: v.optional(v.id("agents")),
+  filePath: v.string(),
+  operation: v.union(v.literal("edit"), v.literal("delete")),
+  workerId: v.optional(v.string()),
+};
+
+/** A pre-tool write permission. It keeps the task running while the worker waits. */
+export const requestNativeWrite = internalMutation({
+  args: nativeWriteApprovalArgs,
+  handler: async (ctx, args): Promise<{ status: "auto" | "pending"; approvalId: Id<"approvals">; reason: string }> => {
+    const task = await ctx.db.get(args.taskId);
+    if (!task || task.projectId !== args.projectId) throw new Error("Task not found");
+    if (TERMINAL.has(task.status)) throw new Error(`Task is already ${task.status}`);
+    if (!(await holdsTaskLease(ctx, args.taskId, args.workerId))) throw new Error(LEASE_LOST);
+    const filePath = normalizeOwnershipEntry(args.filePath);
+    if (!filePath || filePath.length > 200) throw new Error("Invalid workspace-relative file path");
+
+    const now = Date.now();
+    const payload = { filePath, inlineToolCall: true, operation: args.operation };
+    const summary = `Allow native agent to ${args.operation} ${filePath}`.slice(0, 300);
+    const mode = normalizePermissionMode(task.permissionMode);
+    const risk = { deletes: args.operation === "delete" ? 1 : 0 };
+    const decision = autoApprovalDecision(mode, "apply_changes", risk);
+
+    if (decision.auto) {
+      const approvalId = await ctx.db.insert("approvals", {
+        taskId: args.taskId,
+        projectId: args.projectId,
+        kind: "tool_call",
+        summary,
+        payload,
+        requestedByAgentId: args.requestedByAgentId,
+        executionId: args.executionId,
+        subtaskKey: args.subtaskKey,
+        planVersion: task.planVersion,
+        status: "approved",
+        resolvedAt: now,
+        decidedBy: "auto",
+        history: [{ at: now, status: "approved", by: "auto", mode, reason: decision.reason }],
+      });
+      await appendTaskEvent(ctx, {
+        taskId: args.taskId,
+        projectId: args.projectId,
+        type: "approval.auto_approved",
+        payload: { kind: "tool_call", tool: "native_file_write", summary, subtaskKey: args.subtaskKey, mode, reason: decision.reason },
+        executionId: args.executionId,
+        subtaskKey: args.subtaskKey,
+        level: "info",
+      });
+      await recordAudit(ctx, {
+        actor: "permission-mode",
+        tool: "native_file_write",
+        action: "approval.auto_approve",
+        decision: "allowed",
+        target: filePath,
+        projectId: args.projectId,
+        taskId: args.taskId,
+        details: { mode, reason: decision.reason, approvalId, operation: args.operation },
+      });
+      return { status: "auto", approvalId, reason: decision.reason };
+    }
+
+    const approvalId = await ctx.db.insert("approvals", {
+      taskId: args.taskId,
+      projectId: args.projectId,
+      kind: "tool_call",
+      summary,
+      payload,
+      requestedByAgentId: args.requestedByAgentId,
+      executionId: args.executionId,
+      subtaskKey: args.subtaskKey,
+      planVersion: task.planVersion,
+      status: "pending",
+      history: [{ at: now, status: "pending", mode, reason: decision.reason }],
+    });
+    await appendTaskEvent(ctx, {
+      taskId: args.taskId,
+      projectId: args.projectId,
+      type: "approval.requested",
+      payload: { kind: "tool_call", tool: "native_file_write", target: filePath, operation: args.operation, summary, subtaskKey: args.subtaskKey, inline: true, approvalId },
+      executionId: args.executionId,
+      subtaskKey: args.subtaskKey,
+      level: "warn",
+    });
+    return { status: "pending", approvalId, reason: decision.reason };
+  },
+});
 
 /**
  * Worker → backend: ask for one command. Returns `auto` (approved row
@@ -501,7 +595,7 @@ export const ack = internalMutation({
 
 /** Worker poll: the row's state plus the task status (pause / stop). */
 export const get = internalQuery({
-  args: { approvalId: v.id("approvals") },
+  args: { approvalId: v.id("approvals"), workerId: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.approvalId);
     if (!row) return null;
@@ -511,16 +605,18 @@ export const get = internalQuery({
       decision: row.decision ?? null,
       note: row.note ?? null,
       taskStatus: task?.status ?? null,
+      leaseValid: Boolean(task && args.workerId && task.workerId === args.workerId && (task.leaseExpiresAt ?? 0) >= Date.now()),
     };
   },
 });
 
 /** Worker: close a wait it gave up on (pause, stop, timeout). Idempotent. */
 export const cancel = internalMutation({
-  args: { approvalId: v.id("approvals"), reason: v.string() },
+  args: { approvalId: v.id("approvals"), reason: v.string(), workerId: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.approvalId);
     if (!row || row.status !== "pending") return { applied: false };
+    if (args.workerId && !(await holdsTaskLease(ctx, row.taskId, args.workerId))) return { applied: false };
     const now = Date.now();
     await ctx.db.patch(args.approvalId, {
       status: "cancelled",
@@ -539,6 +635,46 @@ export const cancel = internalMutation({
     return { applied: true };
   },
 });
+
+/** Resolve a native filesystem permission in place; the live worker owns the lease. */
+export async function resolveNativeWriteApproval(
+  ctx: MutationCtx,
+  approval: Doc<"approvals">,
+  decision: "allow" | "deny"
+): Promise<void> {
+  const payload = approval.payload as { inlineToolCall?: unknown } | undefined;
+  if (approval.kind !== "tool_call" || payload?.inlineToolCall !== true) {
+    throw new Error("Not a native tool permission approval");
+  }
+  if (approval.status !== "pending") throw new Error(`Approval already ${approval.status}`);
+  const now = Date.now();
+  const status = decision === "allow" ? "approved" : "rejected";
+  await ctx.db.patch(approval._id, {
+    status,
+    resolvedAt: now,
+    decidedBy: "user",
+    decision,
+    history: [...(approval.history ?? []), { at: now, status, decision, by: "user" }],
+  });
+  await appendTaskEvent(ctx, {
+    taskId: approval.taskId,
+    projectId: approval.projectId,
+    type: decision === "allow" ? "approval.approved" : "approval.rejected",
+    payload: { kind: approval.kind, summary: approval.summary, inline: true },
+    subtaskKey: approval.subtaskKey,
+    executionId: approval.executionId,
+    level: decision === "allow" ? "info" : "warn",
+  });
+  await recordAudit(ctx, {
+    tool: "native_file_write",
+    action: decision === "allow" ? "approval.approve" : "approval.reject",
+    decision: decision === "allow" ? "allowed" : "denied",
+    target: approval.summary,
+    projectId: approval.projectId,
+    taskId: approval.taskId,
+    details: { kind: approval.kind, inlineToolCall: true },
+  });
+}
 
 /**
  * Resolve one approval with a decision. Shared by `respond`, the legacy

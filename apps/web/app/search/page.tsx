@@ -14,31 +14,31 @@ export default function SearchPage() {
   return (
     <AppShell maxWidth="max-w-2xl" mainClassName="p-6 max-[979px]:p-4">
           <h1 className="text-xl font-semibold">Search</h1>
-          <p className="mt-1 text-sm text-gray-500">Search projects, tasks, and agents across projects.</p>
+          <p className="mt-1 text-[13px] text-ink-3">Search projects, tasks, and agents across projects.</p>
           <input
             autoFocus
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search for a project, task, or agent…"
-            className="mt-4 w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-[#6252d8] focus:ring-2 focus:ring-[#e5e1ff] dark:border-gray-700 dark:bg-gray-900"
+            className="mt-4 w-full rounded-card border border-line bg-panel px-3 py-2.5 text-[13px] text-ink outline-none placeholder:text-ink-3 focus-visible:border-line-strong"
           />
 
-          {!q.trim() && <p className="mt-8 text-sm text-gray-400">Start typing to search.</p>}
+          {!q.trim() && <p className="mt-8 text-[13px] text-ink-3">Start typing to search.</p>}
 
-          {q.trim() && results === undefined && <p className="mt-8 text-sm text-gray-400">Searching…</p>}
+          {q.trim() && results === undefined && <p className="mt-8 text-[13px] text-ink-3">Searching…</p>}
 
           {q.trim() && results && results.projects.length + results.tasks.length + results.agents.length === 0 && (
-            <p className="mt-8 text-sm text-gray-400">No results for “{q}”.</p>
+            <p className="mt-8 text-[13px] text-ink-3">No results for “{q}”.</p>
           )}
 
           {results && results.projects.length > 0 && (
             <section className="mt-6">
-              <h2 className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Project</h2>
+              <h2 className="text-caption">Project</h2>
               <div className="mt-2 grid gap-2">
                 {results.projects.map((p) => (
-                  <Link key={p._id} href={`/project/${p._id}`} className="rounded-xl border border-gray-200 p-3 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-900">
+                  <Link key={p._id} href={`/project/${p._id}`} className="rounded-card border border-line bg-panel p-3 transition-colors hover:bg-hover">
                     <p className="font-medium">{p.name}</p>
-                    <p className="text-xs text-gray-500">{p.workspacePath}</p>
+                    <p className="text-[12px] text-ink-3">{p.workspacePath}</p>
                   </Link>
                 ))}
               </div>
@@ -47,12 +47,12 @@ export default function SearchPage() {
 
           {results && results.tasks.length > 0 && (
             <section className="mt-6">
-              <h2 className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Task</h2>
+              <h2 className="text-caption">Task</h2>
               <div className="mt-2 grid gap-2">
                 {results.tasks.map((t) => (
-                  <Link key={t._id} href={`/project/${t.projectId}`} className="rounded-xl border border-gray-200 p-3 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-900">
+                  <Link key={t._id} href={`/project/${t.projectId}`} className="rounded-card border border-line bg-panel p-3 transition-colors hover:bg-hover">
                     <p className="font-medium">{t.title}</p>
-                    <p className="text-xs text-gray-500">{t.projectName} · {t.status}</p>
+                    <p className="text-[12px] text-ink-3">{t.projectName} · {t.status}</p>
                   </Link>
                 ))}
               </div>
@@ -61,14 +61,14 @@ export default function SearchPage() {
 
           {results && results.agents.length > 0 && (
             <section className="mt-6">
-              <h2 className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Agent</h2>
+              <h2 className="text-caption">Agent</h2>
               <div className="mt-2 grid gap-2">
                 {results.agents.map((a) => (
-                  <div key={a._id} className="flex items-center gap-3 rounded-xl border border-gray-200 p-3 dark:border-gray-800">
+                  <div key={a._id} className="flex items-center gap-3 rounded-card border border-line bg-panel p-3">
                     <AgentAvatar name={agentName(a)} size={32} status={a.status} avatarParams={a.avatarParams} />
                     <div className="min-w-0">
                       <p className="font-medium">{agentName(a)}</p>
-                      <p className="text-xs text-gray-500">{agentRoleText(a) ? `${agentRoleText(a)} · ${a.status}` : a.status}</p>
+                      <p className="text-[12px] text-ink-3">{agentRoleText(a) ? `${agentRoleText(a)} · ${a.status}` : a.status}</p>
                     </div>
                   </div>
                 ))}

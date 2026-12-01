@@ -10,7 +10,7 @@ import {
 import type { TokenUsageFn } from "@/types/llm";
 import { providerHealth } from "@/llm/health";
 import type { TaskLlmResolver } from "@/llm/resolver";
-import { CAPABILITY, type AgentDefinition, type Classification, type ExecutionPlan } from "@/types";
+import { CAPABILITY, type AgentDefinition, type Classification, type ExecutionPlan, type SharedTaskContext } from "@/types";
 import { capabilitiesOf, describeCapabilities, isAgentEnabled } from "./capabilities";
 import { qaWarranted } from "./qaWarrant";
 import { verificationPlan } from "./verificationPlan";
@@ -19,7 +19,7 @@ import { validatePlan } from "./planValidator";
 import { extractJson } from "@/utils/json";
 import { parseCtoDecision, type CtoDecision } from "./ctoDecision";
 import { planningPrompt, PLAN_NODE_INSTRUCTIONS } from "@/prompts/planner";
-import { ensureRoutable, gateArchitecture } from "./planRouting";
+import { ensureRoutable, gateArchitecture, normalizePlannerCapabilities } from "./planRouting";
 import type { RoutingHint } from "./planningHint";
 import { conversationReplyCapability, pickPlannerModelSource, UNROUTED_CONVERSATION_CAPABILITY } from "./plannerAgent";
 import { researchFanoutPlan, researchFanoutRequest } from "@/prompts/research";
@@ -41,13 +41,9 @@ export interface PlannerInput {
   command: string;
   classification: Classification;
   agents: AgentDefinition[];
-  /**
-   * Inert (plan 029): getRunContext no longer delivers a planner fallback, and
-   * pickPlannerModelSource reads only the run's own CTO. Kept until the
-   * leftover plumbing is removed in one change.
-   */
+  /** Inert (plan 029): the planner's only model source is the run's own CTO. */
   plannerAgent?: AgentDefinition | null;
-  /** Inert, as above: only the run's own CTO plans now. */
+  /** Inert, as above. */
   plannerFallbackReason?: string | null;
   policy: ExecutionPolicy;
   feedback?: string;
@@ -103,8 +99,8 @@ export interface PlannerInput {
   requirements?: Requirement[];
   /** P1a: chat's routing decision (tasks.routingHint), a prior for the plan (orchestrator/planningHint.ts). */
   routingHint?: RoutingHint | null;
+  sharedContext?: SharedTaskContext;
 }
-
 export interface PlannerResult {
   plan: ExecutionPlan;
   createdBy: "orchestrator" | "fallback";
@@ -260,7 +256,13 @@ export async function createPlan(input: PlannerInput): Promise<PlannerResult> {
           routingKind: input.routingHint?.kind,
           hasQaUrl: input.hasQaUrl,
         });
-        const routed = ensureRoutable(hinted, input.agents);
+        const normalized = normalizePlannerCapabilities(
+          hinted,
+          input.agents,
+          input.classification.suggestedCapabilities[0],
+          notes,
+        );
+        const routed = ensureRoutable(normalized, input.agents);
         if (routed) {
           const plan = withRequirements(withDefaultContracts(gateArchitecture(regateQa(routed.plan, input), input, notes)), input, parsed);
           return {
@@ -288,8 +290,6 @@ export async function createPlan(input: PlannerInput): Promise<PlannerResult> {
       );
     }
   } else {
-    // An LLM connection alone is not a planning authority: without an agent to
-    // run the call on, there is nobody to plan, and the task fails here.
     throw new Error(
       `No planner model source: the project team has no enabled CTO. Planning runs on the CTO's model chain; an enabled CTO agent is required.`
     );
@@ -384,13 +384,13 @@ function splitForComplexity(plan: ExecutionPlan, input: PlannerInput, notes: str
 }
 
 export { pickOrchestrator, pickPlanner } from "./plannerAgent";
-
 /** Builds the (persona-free) planning prompt. Exported for prompt-shape tests. */
 export function buildPlanningPrompt(input: PlannerInput): string {
   return planningPrompt({
     ...input,
     capabilityList: describeCapabilities(input.agents),
     requirements: input.requirements?.map((requirement) => ({ id: requirement.id, text: requirement.text })),
+    userAnswers: (input.sharedContext?.decisions ?? []).filter((decision) => decision.decision === "user_answer" && decision.reason).map((decision) => decision.reason),
   });
 }
 

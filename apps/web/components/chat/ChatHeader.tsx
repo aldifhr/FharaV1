@@ -1,12 +1,10 @@
 
-import { Bell, History, Menu, MoreHorizontal, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
+import { History, Info, Menu, MoreHorizontal, Pencil, PinOff, Trash2 } from "lucide-react";
 import { useQuery } from "@fhara/runtime/react";
 import { api } from "@fhara/runtime/api";
-import { useState } from "react";
 import InitialAvatar from "../InitialAvatar";
 import OpenInMenu from "./OpenInMenu";
 import ProjectAvatar from "../shell/ProjectAvatar";
-import { PageHeader } from "../ui/page-header";
 import { iconButtonClass, popoverClass, usePopover } from "../shell/usePopover";
 import { agentName, roleLabel } from "@/lib/agentRoles";
 import { teamStatusLabel, type StatusMap } from "@/lib/teamStatus";
@@ -15,14 +13,6 @@ import { formatTokens } from "@/lib/runFormat";
 import type { AgentRef as Agent } from "@/lib/types";
 
 export type ChatTab = "chat" | "tasks" | "files";
-
-export type HeaderNotification = {
-  key: string;
-  title: string;
-  meta: string;
-  approvalId?: string;
-  taskId?: string;
-};
 
 type PinnedMessage = { _id: string; content: string; authorType: string; agentId?: string; taskId?: string; _creationTime: number };
 
@@ -42,7 +32,6 @@ function appLabel(project: { devUrl?: string; workspacePath?: string } | null | 
 
 export default function ChatHeader({
   project,
-  conversation,
   agents,
   status,
   tab,
@@ -53,9 +42,6 @@ export default function ChatHeader({
   pins,
   onJumpToPin,
   onUnpin,
-  notifications,
-  onApprove,
-  onReject,
   onOpenAgent,
   onManage,
   onClearChat,
@@ -63,8 +49,6 @@ export default function ChatHeader({
   formatTime,
 }: {
   project: { _id?: string; name?: string; devUrl?: string; workspacePath?: string } | null | undefined;
-  /** The project's active conversation; only its id is shown (copy affordance). */
-  conversation?: { _id: string; title?: string } | null;
   agents: Agent[];
   status?: StatusMap;
   tab: ChatTab;
@@ -75,23 +59,19 @@ export default function ChatHeader({
   pins: PinnedMessage[] | undefined;
   onJumpToPin: (message: PinnedMessage) => void;
   onUnpin: (messageId: string) => void;
-  notifications: HeaderNotification[];
-  onApprove: (approvalId: string) => Promise<unknown>;
-  onReject: (approvalId: string) => Promise<unknown>;
   onOpenAgent?: (agentId: string) => void;
   onManage: () => void;
   onClearChat: () => void;
   onOpenDrawer: () => void;
   formatTime: (ms: number) => string;
 }) {
-  const pinPop = usePopover();
-  const bellPop = usePopover();
+  const infoPop = usePopover();
+  const rosterPop = usePopover<HTMLSpanElement>();
   const morePop = usePopover();
-  const ctxPop = usePopover();
-  const [acting, setActing] = useState<string | null>(null);
-  const [confirmReject, setConfirmReject] = useState<string | null>(null);
   const app = appLabel(project);
-  const stacked = agents.slice(0, 5);
+  const headerMeta = app && app !== project?.name ? app : `${agents.length} teammates`;
+  const stacked = agents.slice(0, 3);
+  const extraAgents = Math.max(0, agents.length - stacked.length);
   const pinCount = pins?.length ?? 0;
   const agentRole = (id?: string) => roleLabel(agents.find((a) => a._id === id)?.role);
   // Plan 064: total context (prompt tokens over the project's snapshots) for
@@ -101,18 +81,8 @@ export default function ChatHeader({
     project?._id ? { projectId: project._id as any } : "skip"
   );
 
-  const act = async (approvalId: string, run: (id: string) => Promise<unknown>) => {
-    setActing(approvalId);
-    setConfirmReject(null);
-    try {
-      await run(approvalId);
-    } finally {
-      setActing(null);
-    }
-  };
-
   const tabs = (
-    <div role="tablist" aria-label="Workspace view" className="flex items-center rounded-xl bg-hover p-1">
+    <div role="tablist" aria-label="Workspace view" className="flex h-full items-center gap-7">
       {(["chat", "tasks", "files"] as const).map((t) => (
         <button
           key={t}
@@ -120,8 +90,8 @@ export default function ChatHeader({
           role="tab"
           aria-selected={tab === t}
           onClick={() => onTab(t)}
-          className={`flex-1 rounded-lg px-3.5 py-1.5 text-[14px] capitalize outline-none transition focus-visible:ring-2 focus-visible:ring-ink/30 ${
-            tab === t ? "bg-panel font-medium text-ink shadow-[0_1px_2px_rgba(20,20,40,0.08)]" : "text-ink-2 hover:text-ink"
+          className={`relative flex h-full items-center text-[14px] capitalize outline-none transition focus-visible:ring-2 focus-visible:ring-ink/30 ${
+            tab === t ? "font-medium text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-brand" : "text-ink-2 hover:text-ink"
           }`}
         >
           {t}
@@ -133,215 +103,153 @@ export default function ChatHeader({
 
   return (
     <header className="shrink-0 border-b border-line bg-panel pt-[env(safe-area-inset-top)]">
-      <div className="flex h-[72px] items-center gap-3 px-4 sm:px-6">
+      {/* Same column as the transcript and the composer, so the project name
+          lines up with the messages under it on a wide window. */}
+      <div className="mx-auto flex h-[72px] w-full max-w-[960px] items-center gap-4 px-5 sm:px-8">
         <button type="button" onClick={onOpenDrawer} aria-label="Open projects and team" className={`${iconButtonClass} -ml-1 min-[980px]:hidden`}>
           <Menu size={18} />
         </button>
-        <PageHeader
-          variant="bar"
-          className="min-w-0"
-          leading={<ProjectAvatar name={project?.name ?? "•"} size={34} />}
-          title={<span className="min-w-0 shrink truncate">{project?.name ?? "Project"}</span>}
-          meta={
-            <>
-              {stacked.length > 0 && (
-                <span className="flex shrink-0 items-center max-sm:hidden">
-                  {stacked.map((a) => (
-                    <button
-                      key={a._id}
-                      type="button"
-                      onClick={() => onOpenAgent?.(a._id)}
-                      title={`${agentName(a)} · ${teamStatusLabel(status?.[a._id])}`}
-                      aria-label={`${agentName(a)}, ${teamStatusLabel(status?.[a._id])}`}
-                      className="-ml-1 rounded-full ring-2 ring-panel outline-none first:ml-0 focus-visible:ring-ink/30"
-                    >
-                      <InitialAvatar agent avatarParams={a.avatarParams} name={agentName(a)} size={17} />
-                    </button>
-                  ))}
+        <div className="flex min-w-0 items-center gap-3">
+          <ProjectAvatar name={project?.name ?? "•"} size={36} />
+          <div className="min-w-0">
+            <p className="truncate text-[16px] font-semibold tracking-[-0.02em]">{project?.name ?? "Project"}</p>
+            <p className="truncate text-[13px] text-ink-3">{headerMeta}</p>
+          </div>
+          {stacked.length > 0 && (
+            <span className="relative flex shrink-0 items-center max-sm:hidden" ref={rosterPop.ref}>
+              {stacked.map((a) => (
+                <button
+                  key={a._id}
+                  type="button"
+                  onClick={() => onOpenAgent?.(a._id)}
+                  title={`${agentName(a)} · ${teamStatusLabel(status?.[a._id])}`}
+                  aria-label={`${agentName(a)}, ${teamStatusLabel(status?.[a._id])}`}
+                  className="-ml-1 rounded-full ring-2 ring-panel outline-none first:ml-0 focus-visible:ring-ink/30"
+                >
+                  <InitialAvatar agent avatarParams={a.avatarParams} name={agentName(a)} size={17} />
+                </button>
+              ))}
+              {extraAgents > 0 && (
+                <button
+                  type="button"
+                  onClick={rosterPop.toggle}
+                  aria-expanded={rosterPop.open}
+                  aria-label={`Show all ${agents.length} teammates`}
+                  title="Show the whole team"
+                  className="ml-1.5 h-6 rounded-lg bg-hover px-2 text-[12px] font-medium text-ink-2 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/30"
+                >
+                  +{extraAgents}
+                </button>
+              )}
+              {rosterPop.open && (
+                <div className={`${popoverClass} left-0 top-full w-64`}>
+                  <p className="px-3.5 pb-1 pt-2 text-[13px] font-semibold">Team · {agents.length}</p>
+                  <div className="shell-scroll max-h-72 overflow-y-auto">
+                    {agents.map((a) => (
+                      <button
+                        key={a._id}
+                        type="button"
+                        onClick={() => { rosterPop.setOpen(false); onOpenAgent?.(a._id); }}
+                        className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left hover:bg-hover"
+                      >
+                        <InitialAvatar agent avatarParams={a.avatarParams} name={agentName(a)} size={20} />
+                        <span className="min-w-0 flex-1 truncate text-[13.5px] text-ink">{agentName(a)}</span>
+                        <span className="shrink-0 text-[12px] text-ink-3">{teamStatusLabel(status?.[a._id])}</span>
+                      </button>
+                    ))}
+                  </div>
+                    </div>
+                  )}
                 </span>
               )}
-              <span className="truncate text-[13px] text-ink-2">
-                {agents.length} {agents.length === 1 ? "agent" : "agents"}
-                {app ? <span className="max-sm:hidden"> · {app}</span> : null}
-              </span>
-            </>
-          }
-        />
+        </div>
 
-        <div className="mx-auto hidden md:block">{tabs}</div>
+
+        <div className="mx-auto hidden h-full md:flex">{tabs}</div>
 
         <div className="ml-auto flex items-center gap-0.5 md:ml-0">
-          <div className="relative" ref={ctxPop.ref}>
+          <div className="relative" ref={infoPop.ref}>
             <button
               type="button"
-              onClick={ctxPop.toggle}
-              aria-expanded={ctxPop.open}
-              aria-label={`Prompt tokens sent in this project (total): ~${formatTokens(contextTotals?.promptTokens ?? 0)}`}
-              title="Prompt tokens sent in this project (total)"
+              onClick={infoPop.toggle}
+              aria-expanded={infoPop.open}
+              aria-label={`Project details: ${pinCount} pinned message${pinCount === 1 ? "" : "s"}`}
+              title="Pinned messages and prompt usage"
               className={iconButtonClass}
             >
-              <History size={15} />
-              {(contextTotals?.promptTokens ?? 0) > 0 && (
-                <span className="text-[13px] tabular-nums">~{formatTokens(contextTotals?.promptTokens)}</span>
-              )}
-            </button>
-            {ctxPop.open && (
-              <div className={`${popoverClass} right-0 w-[min(24rem,calc(100vw-1.5rem))]`}>
-                <p className="px-3.5 py-2 text-[13px] font-semibold">Prompt tokens sent (total)</p>
-                <p className="px-3.5 pb-2 text-[12px] text-ink-3">Cumulative across recorded LLM calls, not the live context window.</p>
-                <div className="shell-scroll max-h-80 overflow-y-auto">
-                  {!contextTotals && <p className="px-3.5 pb-3 text-[13px] text-ink-3">Loading…</p>}
-                  {contextTotals && contextTotals.calls === 0 && (
-                    <p className="px-3.5 pb-3 text-[13px] text-ink-3">No LLM calls recorded yet, so no context used.</p>
-                  )}
-                  {contextTotals?.tasks.map((t) => (
-                    <button
-                      key={String(t.taskId)}
-                      type="button"
-                      onClick={() => {
-                        ctxPop.setOpen(false);
-                        onOpenTask(String(t.taskId));
-                      }}
-                      className="flex w-full items-center gap-2 border-t border-line px-3.5 py-2.5 text-left hover:bg-hover"
-                    >
-                      <span className="shrink-0 font-mono text-[12.5px] font-medium text-ink">{taskRef(String(t.taskId))}</span>
-                      <span className="text-[13px] tabular-nums text-ink">~{formatTokens(t.promptTokens)}</span>
-                      <span className="ml-auto text-[12px] text-ink-3">
-                        {t.calls} {t.calls === 1 ? "call" : "calls"}
-                      </span>
-                    </button>
-                  ))}
-                  {contextTotals && contextTotals.chat.calls > 0 && (
-                    <div className="flex items-center gap-2 border-t border-line px-3.5 py-2.5">
-                      <span className="text-[12.5px] text-ink-2">Chat</span>
-                      <span className="text-[13px] tabular-nums text-ink">~{formatTokens(contextTotals.chat.promptTokens)}</span>
-                      <span className="ml-auto text-[12px] text-ink-3">
-                        {contextTotals.chat.calls} {contextTotals.chat.calls === 1 ? "call" : "calls"}
-                      </span>
-                    </div>
-                  )}
-                  {contextTotals?.capped && (
-                    <p className="border-t border-line px-3.5 py-2 text-[12px] text-ink-3">
-                      Totals cover the most recent 2,000 calls only.
-                    </p>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="relative" ref={pinPop.ref}>
-            <button
-              type="button"
-              onClick={pinPop.toggle}
-              aria-expanded={pinPop.open}
-              aria-label={`${pinCount} pinned message${pinCount === 1 ? "" : "s"}`}
-              title="Pinned messages"
-              className={iconButtonClass}
-            >
-              <Pin size={15} />
+              <Info size={16} />
               {pinCount > 0 && <span className="text-[13px] tabular-nums">{pinCount > 99 ? "99+" : pinCount}</span>}
             </button>
-            {pinPop.open && (
-              <div className={`${popoverClass} right-0 w-[min(22rem,calc(100vw-1.5rem))]`}>
-                <p className="px-3.5 py-2 text-[13px] font-semibold">Pinned</p>
-                <div className="shell-scroll max-h-80 overflow-y-auto">
-                  {pinCount === 0 && <p className="px-3.5 pb-3 text-[13px] text-ink-3">Nothing pinned yet. Use ⋯ on a message to pin it.</p>}
-                  {(pins ?? []).map((m) => (
-                    <div key={m._id} className="group flex items-start gap-2 border-t border-line px-3.5 py-2.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          pinPop.setOpen(false);
-                          onJumpToPin(m);
-                        }}
-                        className="min-w-0 flex-1 text-left"
-                      >
-                        <p className="text-[12.5px] text-ink-3">
-                          <span className="font-medium text-ink-2">{m.authorType === "agent" ? agentRole(m.agentId) : "You"}</span> · {formatTime(m._creationTime)}
-                        </p>
-                        <p className="mt-0.5 line-clamp-2 break-words text-[13.5px] text-ink">{m.content}</p>
-                      </button>
-                      <button type="button" aria-label="Unpin message" title="Unpin" onClick={() => onUnpin(m._id)} className="rounded-md p-1.5 text-ink-3 hover:bg-hover hover:text-ink">
-                        <PinOff size={13} />
-                      </button>
-                    </div>
-                  ))}
+            {infoPop.open && (
+              <div className={`${popoverClass} right-0 w-[min(25rem,calc(100vw-1.5rem))]`}>
+                <div className="px-3.5 pb-2 pt-2">
+                  <p className="text-[13px] font-semibold">Pinned</p>
+                  <div className="shell-scroll max-h-56 overflow-y-auto">
+                    {pinCount === 0 && <p className="pt-1.5 text-[13px] text-ink-3">Nothing pinned yet. Use ⋯ on a message to pin it.</p>}
+                    {(pins ?? []).map((m) => (
+                      <div key={m._id} className="group flex items-start gap-2 border-t border-line py-2.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            infoPop.setOpen(false);
+                            onJumpToPin(m);
+                          }}
+                          className="min-w-0 flex-1 text-left"
+                        >
+                          <p className="text-[12.5px] text-ink-3">
+                            <span className="font-medium text-ink-2">{m.authorType === "agent" ? agentRole(m.agentId) : "You"}</span> · {formatTime(m._creationTime)}
+                          </p>
+                          <p className="mt-0.5 line-clamp-2 break-words text-[13.5px] text-ink">{m.content}</p>
+                        </button>
+                        <button type="button" aria-label="Unpin message" title="Unpin" onClick={() => onUnpin(m._id)} className="rounded-md p-1.5 text-ink-3 hover:bg-hover hover:text-ink">
+                          <PinOff size={13} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
-
-          <div className="relative" ref={bellPop.ref}>
-            <button
-              type="button"
-              onClick={bellPop.toggle}
-              aria-expanded={bellPop.open}
-              aria-label={`Needs you in this project: ${notifications.length}`}
-              title="Needs you in this project"
-              className={`${iconButtonClass} relative`}
-            >
-              <Bell size={16} />
-              {notifications.length > 0 && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-danger ring-2 ring-panel" />}
-            </button>
-            {bellPop.open && (
-              <div className={`${popoverClass} right-0 w-[min(22rem,calc(100vw-1.5rem))]`}>
-                <p className="px-3.5 py-2 text-[13px] font-semibold">Needs you in this project</p>
-                <div className="shell-scroll max-h-80 overflow-y-auto">
-                  {notifications.length === 0 && <p className="px-3.5 pb-3 text-[13px] text-ink-3">Nothing is waiting on you in this project.</p>}
-                  {notifications.map((n) => (
-                    <div key={n.key} className="border-t border-line px-3.5 py-2.5">
+                <div className="border-t border-line px-3.5 py-2.5">
+                  <p className="flex items-center gap-2 text-[13px] font-semibold">
+                    <History size={14} aria-hidden="true" /> Prompt tokens sent (total)
+                  </p>
+                  <p className="pt-1 text-[12px] text-ink-3">Cumulative across recorded LLM calls, not the live context window.</p>
+                  <div className="shell-scroll mt-1 max-h-40 overflow-y-auto">
+                    {!contextTotals && <p className="py-1.5 text-[13px] text-ink-3">Loading…</p>}
+                    {contextTotals && contextTotals.calls === 0 && (
+                      <p className="py-1.5 text-[13px] text-ink-3">No LLM calls recorded yet, so no context used.</p>
+                    )}
+                    {contextTotals?.tasks.map((t) => (
                       <button
+                        key={String(t.taskId)}
                         type="button"
-                        disabled={!n.taskId}
                         onClick={() => {
-                          if (!n.taskId) return;
-                          bellPop.setOpen(false);
-                          onOpenTask(n.taskId);
+                          infoPop.setOpen(false);
+                          onOpenTask(String(t.taskId));
                         }}
-                        className="block w-full text-left"
+                        className="flex w-full items-center gap-2 border-t border-line py-2 text-left hover:bg-hover"
                       >
-                        <p className="line-clamp-2 text-[14px] font-medium text-ink">{n.title}</p>
-                        <p className="mt-0.5 text-[12.5px] text-ink-3">{n.meta}</p>
+                        <span className="shrink-0 font-mono text-[12.5px] font-medium text-ink">{taskRef(String(t.taskId))}</span>
+                        <span className="text-[13px] tabular-nums text-ink">~{formatTokens(t.promptTokens)}</span>
+                        <span className="ml-auto text-[12px] text-ink-3">
+                          {t.calls} {t.calls === 1 ? "call" : "calls"}
+                        </span>
                       </button>
-                      {n.approvalId && (
-                        <div className="mt-2 flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={acting !== null}
-                            onClick={() => void act(n.approvalId!, onApprove)}
-                            className="h-7 rounded-lg bg-ink px-2.5 text-[12.5px] font-medium text-canvas hover:bg-ink/85 disabled:opacity-50"
-                          >
-                            {acting === n.approvalId ? "Working…" : "Approve"}
-                          </button>
-                          {confirmReject === n.approvalId ? (
-                            <>
-                              <button
-                                type="button"
-                                disabled={acting !== null}
-                                onClick={() => void act(n.approvalId!, onReject)}
-                                className="h-7 rounded-lg bg-danger px-2.5 text-[12.5px] font-medium text-canvas hover:bg-danger/85 disabled:opacity-50"
-                              >
-                                Confirm reject
-                              </button>
-                              <button type="button" onClick={() => setConfirmReject(null)} className="h-7 rounded-lg px-2 text-[12.5px] text-ink-2 hover:text-ink">
-                                Keep
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={acting !== null}
-                              onClick={() => setConfirmReject(n.approvalId!)}
-                              className="h-7 rounded-lg border border-line px-2.5 text-[12.5px] text-ink hover:bg-hover disabled:opacity-50"
-                            >
-                              Reject
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                    ))}
+                    {contextTotals && contextTotals.chat.calls > 0 && (
+                      <div className="flex items-center gap-2 border-t border-line py-2">
+                        <span className="text-[12.5px] text-ink-2">Chat</span>
+                        <span className="text-[13px] tabular-nums text-ink">~{formatTokens(contextTotals.chat.promptTokens)}</span>
+                        <span className="ml-auto text-[12px] text-ink-3">
+                          {contextTotals.chat.calls} {contextTotals.chat.calls === 1 ? "call" : "calls"}
+                        </span>
+                      </div>
+                    )}
+                    {contextTotals?.capped && (
+                      <p className="border-t border-line py-2 text-[12px] text-ink-3">
+                        Totals cover the most recent 2,000 calls only.
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -382,7 +290,7 @@ export default function ChatHeader({
           </div>
         </div>
       </div>
-      <div className="px-3 pb-2.5 md:hidden">{tabs}</div>
+      <div className="h-10 px-5 md:hidden">{tabs}</div>
     </header>
   );
 }

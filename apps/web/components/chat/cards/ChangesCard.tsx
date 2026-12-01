@@ -51,8 +51,8 @@ export default function ChangesCard({ data }: { data: ChangesCardData }) {
           Changed {files.length} {files.length === 1 ? "file" : "files"}
         </p>
         <span className="flex shrink-0 gap-1.5 tabular-nums text-[12px] font-semibold">
-          <span className="text-[#1f9d55] dark:text-emerald-400">+{data.additions ?? 0}</span>
-          <span className="text-[#d83a3a] dark:text-rose-400">−{data.deletions ?? 0}</span>
+          <span className="text-ok">+{data.additions ?? 0}</span>
+          <span className="text-danger">−{data.deletions ?? 0}</span>
         </span>
         {openChanges && (
           <button

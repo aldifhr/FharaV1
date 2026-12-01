@@ -88,7 +88,13 @@ describe("ORCHESTRATOR_WORKTREE_ISOLATION=auto: parallelism", () => {
     expect(policyForIsolation(policy, false)).toMatchObject({ maxConcurrency: 4, maxConcurrentLLMCalls: 5 });
   });
 
-  test("loadPolicy: auto is the default; 1 and 0 keep their old meaning", () => {
+  test("loadPolicy: local is the default; auto, 1 and 0 stay available", () => {
+    expect(loadPolicy()).toMatchObject({
+      worktreeIsolation: false,
+      worktreeIsolationAuto: false,
+      maxConcurrency: 1,
+      maxConcurrentLLMCalls: 1,
+    });
     setSettingOverrides({ ORCHESTRATOR_WORKTREE_ISOLATION: "auto" });
     expect(loadPolicy()).toMatchObject({ worktreeIsolation: false, worktreeIsolationAuto: true, maxConcurrency: 1, maxConcurrentLLMCalls: 2, parallelDefault: 2 });
     setSettingOverrides({ ORCHESTRATOR_WORKTREE_ISOLATION: "1" });
@@ -210,5 +216,29 @@ describe("ORCHESTRATOR_WORKTREE_ISOLATION=auto: per task in the runner", () => {
       expect(probe).not.toHaveBeenCalled();
       expect(lines).toEqual([]);
     }
+  });
+
+  const input = { taskId: "t-strategy", projectId: "p", workspacePath: "/w" };
+
+  test("local runs in the checkout even when auto would isolate", async () => {
+    const { deps, events } = fakeDeps({ worktreeIsolationAuto: true });
+    const next = await resolveTaskIsolation(deps, input, () => clean, "local");
+    expect(next.policy).toMatchObject({ worktreeIsolation: false, maxConcurrency: 1, maxConcurrentLLMCalls: 1 });
+    expect(events[0]).toEqual({
+      type: "task.isolation",
+      payload: { mode: "local", isolate: false, reason: "chat_choice", maxConcurrency: 1 },
+    });
+  });
+
+  test("worktree isolates even on a dirty checkout", async () => {
+    const { deps } = fakeDeps({ worktreeIsolationAuto: false });
+    const next = await resolveTaskIsolation(deps, input, () => ({ ...clean, dirty: true }), "worktree");
+    expect(next.policy).toMatchObject({ worktreeIsolation: true, maxConcurrency: 2 });
+  });
+
+  test("worktree still refuses a cloud backend", async () => {
+    const { deps } = fakeDeps({ worktreeIsolationAuto: true });
+    const next = await resolveTaskIsolation(deps, input, () => ({ backend: "cloud" }), "worktree");
+    expect(next.policy.worktreeIsolation).toBe(false);
   });
 });

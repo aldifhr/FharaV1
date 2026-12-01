@@ -147,6 +147,8 @@ export const createFromCommand = mutation({
     conversationId: v.optional(v.id("conversations")),
     /** Plan 020: the mode chosen in the composer; defaults to the project's. */
     permissionMode: v.optional(permissionModeValidator),
+    /** Plan 049: workspace choice; falls back to the source conversation's. */
+    workspaceStrategy: v.optional(v.union(v.literal("local"), v.literal("worktree"))),
     /** Shadow Agent: Reviewer observes this task; defaults to the project's. */
     shadowAgent: v.optional(v.boolean()),
     /**
@@ -308,6 +310,9 @@ export const createFromCommand = mutation({
       ...(routing.routingHint ? { routingHint: routing.routingHint } : {}),
       ...(args.conversationId ? { conversationId: args.conversationId } : {}),
       permissionMode: args.permissionMode ?? projectDefaultPermissionMode(project),
+      ...(args.workspaceStrategy ?? sourceConversation?.workspaceStrategy
+        ? { workspaceStrategy: args.workspaceStrategy ?? sourceConversation?.workspaceStrategy }
+        : {}),
       ...(args.shadowAgent ?? project.shadowAgentDefault ? { shadowAgent: true } : {}),
       ...(args.dueAt ? { dueAt: args.dueAt } : {}),
       ...(receiptKey ? { idempotencyKey: receiptKey } : {}),

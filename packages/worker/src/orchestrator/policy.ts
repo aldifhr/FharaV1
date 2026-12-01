@@ -113,10 +113,10 @@ export interface ExecutionPolicy {
   executionRuntime?: "api" | "native-provider" | "acp";
   worktreeIsolation?: boolean;
   /**
-   * L3: ORCHESTRATOR_WORKTREE_ISOLATION=auto (the default). The runner
-   * decides isolation per task (services/runner/isolationPolicy.ts) and
-   * then sizes maxConcurrency / maxConcurrentLLMCalls from parallelDefault,
-   * unless those were set explicitly (the *Explicit flags).
+   * L3: ORCHESTRATOR_WORKTREE_ISOLATION=auto (opt-in). The runner decides
+   * isolation per task (services/runner/isolationPolicy.ts) and then sizes
+   * maxConcurrency / maxConcurrentLLMCalls from parallelDefault, unless those
+   * were set explicitly (the *Explicit flags). Unset means local.
    */
   worktreeIsolationAuto?: boolean;
   parallelDefault?: number;
@@ -277,8 +277,11 @@ export function loadPolicy(): ExecutionPolicy {
   const maxReplans = setting("ORCHESTRATOR_MAX_REPLANS");
   // Tristate (L3): true = always (fails tasks whose workspace is not a git
   // repo, and needs the FharaRuntime node action to share the worker's disk),
-  // false = never, undefined = auto (decided per task by the runner).
-  const isolationSetting = setting("ORCHESTRATOR_WORKTREE_ISOLATION");
+  // false = never, auto = decided per task by the runner. The default is local
+  // (false): a task runs in the project checkout, like a normal T3 thread.
+  // Worktrees stay opt-in through "auto"/1 or a per-chat "worktree" choice.
+  const isolationRaw = settingEnv("ORCHESTRATOR_WORKTREE_ISOLATION");
+  const isolationSetting = isolationRaw === undefined ? false : setting("ORCHESTRATOR_WORKTREE_ISOLATION");
   const worktreeIsolation = isolationSetting === true;
   const parallelism = defaultParallelism(worktreeIsolation);
   const explicit = (name: "ORCHESTRATOR_MAX_CONCURRENCY" | "ORCHESTRATOR_MAX_CONCURRENT_LLM_CALLS") => Boolean(settingEnv(name));

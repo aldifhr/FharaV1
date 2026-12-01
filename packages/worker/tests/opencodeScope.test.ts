@@ -17,12 +17,13 @@ import { boundKeyProblem } from "@/execution/agentExecutor";
 const SENSITIVE = [".git/config", ".opencode/agent.md", "opencode.json", "opencode.jsonc", ".env", "apps/web/.env.local", "certs/server.pem", "deploy.key", "aws/credentials", "auth.json", "x/.ssh/id_rsa"];
 
 describe("buildOpencodePolicy", () => {
-  it("Frontend edits only inside its ownership scope", () => {
+  it("plan ownership paths do not narrow role-authorized edits", () => {
     const p = buildOpencodePolicy({ permissions: ROLES.frontend.permissions, allowedPaths: ["apps/web/components"], mutating: true });
     expect(evaluateOpencodeRule(p.edit, "apps/web/components/Button.tsx")).toBe("allow");
     expect(evaluateOpencodeRule(p.edit, "apps/web/components")).toBe("allow");
-    expect(evaluateOpencodeRule(p.edit, "apps/api/functions/schema.ts")).toBe("deny");
-    expect(evaluateOpencodeRule(p.edit, "README.md")).toBe("deny");
+    expect(evaluateOpencodeRule(p.edit, "apps/api/functions/schema.ts")).toBe("allow");
+    expect(evaluateOpencodeRule(p.edit, "README.md")).toBe("allow");
+    expect(evaluateOpencodeRule(p.edit, ".env")).toBe("deny");
   });
 
   it("denies sensitive paths for read and edit for every role", () => {

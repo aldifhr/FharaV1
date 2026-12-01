@@ -25,7 +25,7 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : "Pleas
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
-export type ThreadView = "thread" | "changes";
+export type ThreadView = "thread" | "changes" | "preview" | "activity";
 
 /**
  * The task thread's tab. Opens on Changes when a card asked for it

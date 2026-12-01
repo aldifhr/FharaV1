@@ -4,7 +4,7 @@ import { redactText } from "@/utils/redact";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import type { EvaluationCheck } from "@/types";
-import { classifyVerifyFailure, ensureWorktreeDependencies } from "./verifyEnv";
+import { classifyVerifyFailure, ensureLocalDependencies, ensureWorktreeDependencies } from "./verifyEnv";
 import {
   baselineCacheKey,
   baselineEnabled,
@@ -118,10 +118,18 @@ export async function runVerification(options: VerificationOptions): Promise<Ver
 
   // A task worktree has no node_modules of its own: reuse the main
   // checkout's before any step runs (live test 4: TS2688 in the worktree).
-  const linkedDependencies = await ensureWorktreeDependencies(
-    workspacePath,
-    targets.map((target) => target.directory)
-  );
+  const packageDirs = targets.map((target) => target.directory);
+  const linkedDependencies = await ensureWorktreeDependencies(workspacePath, packageDirs);
+  if (linkedDependencies.length === 0) {
+    const local = await ensureLocalDependencies(workspacePath, packageDirs);
+    if (local.attempted && !local.ok) {
+      await record({
+        name: "dependencies:install",
+        status: "failed",
+        details: "npm install failed before verification; dependencies are missing",
+      });
+    }
+  }
 
   const steps = options.includeBuild === false ? BASE_STEPS : [...BASE_STEPS, BUILD_STEP];
 

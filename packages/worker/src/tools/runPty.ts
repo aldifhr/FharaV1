@@ -1,6 +1,7 @@
 import { spawn as spawnChild } from "node:child_process";
 import type { IPty } from "@lydell/node-pty";
 import { buildChildEnv } from "@/api/functions/lib/childEnv";
+import { ensurePackageManifest, resolveCommandCwd } from "@/tools/commandWorkspace";
 import { resolveSandboxPathAsync } from "@/tools/sandbox";
 import { isSandboxDenial, SandboxUnavailableError, sandboxStatus, wrapCommand } from "@/tools/osSandbox";
 import { shouldUseShell } from "@/tools/runCommand";
@@ -13,6 +14,8 @@ export type PtyHandle = Pick<IPty, "pid" | "write" | "kill" | "onData" | "onExit
 
 export interface PtySpawnOptions {
   cwd: string;
+  /** Workspace root used for sandbox write roots when cwd is a nested project. */
+  workspaceRoot?: string;
   env: NodeJS.ProcessEnv;
   cols: number;
   rows: number;
@@ -148,7 +151,11 @@ export async function spawnPtyProcess(
   spawnImpl?: PtySpawnImpl,
   sandbox: { unconfined?: boolean } = {}
 ): Promise<PtyHandle> {
-  const wrapped = wrapCommand(command, args, options.cwd, { unconfined: sandbox.unconfined });
+  const wrapped = wrapCommand(command, args, options.workspaceRoot ?? options.cwd, {
+    unconfined: sandbox.unconfined,
+    chdir: options.cwd,
+    writableRoot: options.workspaceRoot ?? options.cwd,
+  });
   if (wrapped.kind === "unavailable") throw new SandboxUnavailableError(wrapped.message);
   const sandboxed = wrapped.kind === "sandboxed";
   if (sandboxed) [command, args] = [wrapped.command, wrapped.args];
@@ -190,10 +197,13 @@ export async function runPty(
   }
   if (options.input !== undefined) validateInput(options.input);
 
-  const cwd = await resolveSandboxPathAsync(workspaceRoot, "");
+  const workspaceRootPath = await resolveSandboxPathAsync(workspaceRoot, "");
+  const cwd = resolveCommandCwd(workspaceRootPath);
+  ensurePackageManifest(cwd, command, args);
   const timeoutMs = clamp(options.timeoutMs ?? DEFAULT_TIMEOUT_MS, 1_000, 3_600_000, DEFAULT_TIMEOUT_MS);
   const spawnOptions: PtySpawnOptions = {
     cwd,
+    workspaceRoot: workspaceRootPath,
     env: buildChildEnv(),
     cols: clamp(options.cols ?? 80, 40, 240, 80),
     rows: clamp(options.rows ?? 24, 10, 60, 24),

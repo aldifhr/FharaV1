@@ -150,8 +150,40 @@ const noticed = new Set<string>();
 export async function resolveTaskIsolation(
   deps: RunnerDeps,
   input: { taskId: string; projectId: string; workspacePath: string },
-  probe: (workspacePath: string) => IsolationProbe = probeIsolation
+  probe: (workspacePath: string) => IsolationProbe = probeIsolation,
+  strategy?: "local" | "worktree"
 ): Promise<RunnerDeps> {
+  // Plan 049: an explicit per-chat choice wins over the worker-wide auto knob.
+  // It is still bounded by repo readiness and backend locality: Fhara never
+  // claims a worktree it cannot create through the local backend.
+  const forced = strategy ? probe(input.workspacePath) : null;
+  if (strategy === "local") {
+    const policy = policyForIsolation(deps.policy, false);
+    await deps.api.logEvent({
+      taskId: input.taskId as never,
+      projectId: input.projectId as never,
+      type: "task.isolation",
+      payload: { mode: "local", isolate: false, reason: "chat_choice", maxConcurrency: policy.maxConcurrency },
+    })?.catch(() => undefined);
+    return { ...deps, policy };
+  }
+  if (strategy === "worktree") {
+    const probeResult = forced!;
+    const isolate = probeResult.backend !== "cloud" && probeResult.backend !== "unknown" && probeResult.readiness === "ready";
+    const policy = policyForIsolation(deps.policy, isolate);
+    await deps.api.logEvent({
+      taskId: input.taskId as never,
+      projectId: input.projectId as never,
+      type: "task.isolation",
+      payload: {
+        mode: "worktree",
+        isolate,
+        reason: isolate ? "chat_choice" : probeResult.backend === "cloud" || probeResult.backend === "unknown" ? probeResult.backend : (probeResult.readiness ?? "no_commits"),
+        maxConcurrency: policy.maxConcurrency,
+      },
+    })?.catch(() => undefined);
+    return { ...deps, policy };
+  }
   if (!deps.policy.worktreeIsolationAuto) return deps;
   const decision = decideAutoIsolation(probe(input.workspacePath));
   const policy = policyForIsolation(deps.policy, decision.isolate);

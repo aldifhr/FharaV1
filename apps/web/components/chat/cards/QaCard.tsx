@@ -12,9 +12,9 @@ const OUTCOME = {
 } as const;
 
 function RowIcon({ status }: { status: QaCardRow["status"] }) {
-  if (status === "passed") return <Check size={15} strokeWidth={2.5} className="text-[#1f9d55] dark:text-emerald-400" aria-hidden="true" />;
-  if (status === "failed") return <X size={15} strokeWidth={2.5} className="text-[#d83a3a] dark:text-rose-400" aria-hidden="true" />;
-  if (status === "running") return <Loader2 size={15} strokeWidth={2.5} className="animate-spin text-[#e5671f] dark:text-orange-400" aria-hidden="true" />;
+  if (status === "passed") return <Check size={15} strokeWidth={2.5} className="text-ok" aria-hidden="true" />;
+  if (status === "failed") return <X size={15} strokeWidth={2.5} className="text-danger" aria-hidden="true" />;
+  if (status === "running") return <Loader2 size={15} strokeWidth={2.5} className="animate-spin text-brand" aria-hidden="true" />;
   return <Minus size={15} strokeWidth={2.5} className="text-ink-3" aria-hidden="true" />;
 }
 
@@ -85,7 +85,7 @@ export default function QaCard({ data }: { data: QaCardData }) {
               </span>
               <span
                 className={`shrink-0 text-[12px] ${
-                  row.status === "failed" ? "font-medium text-[#d83a3a] dark:text-rose-400" : MUTED
+                  row.status === "failed" ? "font-medium text-danger" : MUTED
                 }`}
               >
                 {ROW_WORD[row.status] ?? row.status}
@@ -100,7 +100,7 @@ export default function QaCard({ data }: { data: QaCardData }) {
           <ul className="mt-1 space-y-1">
             {issues.map((issue, index) => (
               <li key={index} className="flex gap-2 text-[12px] text-ink-2">
-                <X size={13} className="mt-0.5 shrink-0 text-[#d83a3a] dark:text-rose-400" aria-hidden="true" />
+                <X size={13} className="mt-0.5 shrink-0 text-danger" aria-hidden="true" />
                 <span className="min-w-0 break-words">{issue}</span>
               </li>
             ))}

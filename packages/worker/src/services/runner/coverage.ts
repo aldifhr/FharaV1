@@ -67,10 +67,16 @@ export async function runCoverageCheck(ctx: RunContext): Promise<CoverageOutcome
   }
 
   const qaStructuralOnly: Record<string, boolean> = {};
+  const qaRequirementAssertions: Record<string, Array<{ requirementId: string; status: "pass" | "fail" | "skipped"; summary: string }>> = {};
   for (const [key, checks] of Object.entries(state.qaChecks ?? {})) {
     qaStructuralOnly[key] =
       checks.length > 0 &&
       checks.every((check) => check.label === "structural check" || check.label === "application reachable");
+    qaRequirementAssertions[key] = checks.flatMap((check) =>
+      check.requirementId
+        ? [{ requirementId: check.requirementId, status: check.status === "passed" ? "pass" as const : check.status === "failed" ? "fail" as const : "skipped" as const, summary: check.details ?? check.label }]
+        : []
+    );
   }
   const report = computeRequirementCoverage({
     requirements,
@@ -79,7 +85,10 @@ export async function runCoverageCheck(ctx: RunContext): Promise<CoverageOutcome
     filesBySubtask,
     contentsBySubtask,
     qaStructuralOnly,
-    verificationPassed: state.verification?.status === "passed",
+    qaRequirementAssertions,
+    assertionRequired: [
+      ...new Set(plan.subtasks.flatMap((subtask) => (subtask.qaAssertions ?? []).map((assertion) => assertion.requirementId))),
+    ],
   });
   const blocks = coverageBlocksDone(report);
   await deps.api

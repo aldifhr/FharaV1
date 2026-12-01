@@ -55,7 +55,7 @@ test("the sidebar row and the agent panel map status through the same helper and
 
 test("team order is fixed by role, never by status; extras follow oldest first", () => {
   assert.deepEqual([...FIXED_TEAM_DISPLAY_ORDER].sort(), [...FIXED_TEAM_SEED_ORDER].sort());
-  assert.deepEqual(FIXED_TEAM_DISPLAY_ORDER, ["cto", "lead", "frontend", "designer", "backend", "devops", "qa"]);
+  assert.deepEqual(FIXED_TEAM_DISPLAY_ORDER, ["cto", "lead", "frontend", "designer", "backend", "devops", "qa", "growth"]);
   const agents = [
     { _id: "x2", role: "backend", _creationTime: 90 },
     { _id: "fe", role: "frontend", _creationTime: 1 },

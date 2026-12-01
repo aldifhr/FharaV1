@@ -3,13 +3,11 @@ import { motion } from "framer-motion";
 import { Link } from "@/lib/spaRouter";
 import { useMutation, useQuery } from "@fhara/runtime/react";
 import { reconcileOptimistic } from "@/lib/optimisticChat";
-import { X } from "lucide-react";
 import { api } from "@fhara/runtime/api";
 import TaskBoard from "./TaskBoard";
 import { useToast } from "./Toasts";
 import ConfirmDialog, { type ConfirmRequest } from "./ConfirmDialog";
 import QueryBoundary from "./shell/QueryBoundary";
-import { roleLabel } from "@/lib/agentRoles";
 import { dispatchChatTyping } from "@/lib/chatTyping";
 import { isClosedStatus } from "@/lib/taskStatus";
 import { statusFromLeases, type LeaseEntry, type StatusMap } from "@/lib/teamStatus";
@@ -17,7 +15,7 @@ import ChatComposer from "./chat/ChatComposer";
 import { useReplyStop } from "./chat/useReplyStop";
 import { isReplySettled } from "@/lib/stopControl";
 import { useProjectSlash } from "./chat/useProjectSlash";
-import ChatHeader, { type ChatTab, type HeaderNotification } from "./chat/ChatHeader";
+import ChatHeader, { type ChatTab } from "./chat/ChatHeader";
 import ManageProjectModal from "./chat/ManageProjectModal";
 import MessageList from "./chat/MessageList";
 import { quoteOf, type ChatQuote } from "./chat/QuoteBlock";
@@ -32,14 +30,14 @@ import { composeOfferedTask } from "@/api/functions/lib/chat/intent";
 import DecisionsTray, { trayPlaceholder } from "./chat/DecisionsTray";
 import AutomationHoldLine from "./chat/AutomationHoldLine";
 import TaskDock from "./chat/TaskDock";
-import { dockTasks, taskRef } from "@/lib/taskDock";
+import { dockTasks } from "@/lib/taskDock";
 import { useMessageHistory } from "@/lib/useMessageHistory";
 import { useApprovalBinding } from "./chat/useApprovalBinding";
 import { useProjectSend } from "./chat/useProjectSend";
 import { useModelOptions } from "./chat/useModelOptions";
 import { useUnreadDivider } from "./chat/useUnreadDivider";
-import { failureKindLabel } from "@/lib/failureKind";
 import { useDecisionTrayActions } from "./chat/useDecisionTrayActions";
+import TaskErrorBanner from "./chat/TaskErrorBanner";
 
 type Props = {
   projectId: string;
@@ -101,16 +99,65 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
   const clearChat = useMutation(api.conversations.clearChat);
   const createTask = useMutation(api.tasks.createFromCommand);
   const sendMessage = useProjectSend();
+  const setChatSettings = useMutation(api.conversations.setChatSettings);
+  const steerRunningReply = useMutation(api.chatReplies.steerReply);
 
-  // Plan 020: permission mode for tasks dispatched from this composer.
-  // Starts at the project's default; a pick holds until the project changes.
+  // Plan 041: the composer's mode and model belong to the project conversation,
+  // so they survive reloads and project switches. Unset keeps plan 020/055 behaviour.
   const [permissionModeChoice, setPermissionModeChoice] = useState<PermissionMode | null>(null);
-  // Plan 055: model pick per project chat; holds until the project changes.
   const [modelChoice, setModelChoice] = useState<string | null>(null);
+  const [workspaceChoice, setWorkspaceChoice] = useState<"local" | "worktree" | null>(null);
+  const [settingsLoadedFor, setSettingsLoadedFor] = useState<string | null>(null);
+  const conversation = (
+    activeConversation as {
+      conversation?: {
+        _id: string;
+        permissionMode?: PermissionMode;
+        preferredModelRowId?: string;
+        workspaceStrategy?: "local" | "worktree";
+      };
+    } | null
+  )?.conversation;
   useEffect(() => {
     setPermissionModeChoice(null);
     setModelChoice(null);
+    setWorkspaceChoice(null);
+    setSettingsLoadedFor(null);
   }, [projectId]);
+  useEffect(() => {
+    const id = conversation?._id;
+    if (!id || settingsLoadedFor === id) return;
+    setSettingsLoadedFor(id);
+    setPermissionModeChoice(conversation?.permissionMode ?? null);
+    setModelChoice(conversation?.preferredModelRowId ?? null);
+    setWorkspaceChoice(conversation?.workspaceStrategy ?? null);
+  }, [conversation, settingsLoadedFor]);
+  const persistSettings = (next: {
+    permissionMode?: PermissionMode;
+    preferredModelRowId?: string | null;
+    workspaceStrategy?: "local" | "worktree";
+  }) => {
+    const id = conversation?._id;
+    if (!id) return;
+    void setChatSettings({
+      conversationId: id as never,
+      ...(next.permissionMode !== undefined ? { permissionMode: next.permissionMode } : {}),
+      ...(next.preferredModelRowId !== undefined ? { preferredModelRowId: (next.preferredModelRowId ?? null) as never } : {}),
+      ...(next.workspaceStrategy !== undefined ? { workspaceStrategy: next.workspaceStrategy } : {}),
+    }).catch(() => undefined);
+  };
+  const choosePermissionMode = (mode: PermissionMode) => {
+    setPermissionModeChoice(mode);
+    persistSettings({ permissionMode: mode });
+  };
+  const chooseModel = (id: string | null) => {
+    setModelChoice(id);
+    persistSettings({ preferredModelRowId: id });
+  };
+  const chooseWorkspace = (strategy: "local" | "worktree") => {
+    setWorkspaceChoice(strategy);
+    persistSettings({ workspaceStrategy: strategy });
+  };
   const permissionMode: PermissionMode = permissionModeChoice ?? projectDefaultPermissionMode(project as any);
   const [liveStatus, setLiveStatus] = useState<StatusMap | undefined>(undefined);
   const [pins, setPins] = useState<any[] | undefined>(undefined);
@@ -258,6 +305,7 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
   const [editingId, setEditingId] = useState<string | null>(null);
   const [chatError, setChatError] = useState("");
   const [chatSending, setChatSending] = useState(false);
+  const [steering, setSteering] = useState(false);
   const [targetId, setTargetIdState] = useState<string | null>(null);
   useEffect(() => {
     if (!agents.length) return;
@@ -296,6 +344,7 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
       await sendMessage({ projectId: projectId as any, content, preferredAgentIds: recipientsFor(content) as any, permissionMode, ...(modelChoice ? { preferredModelRowId: modelChoice as never } : {}), clientId: queueId });
     },
     (message) => setChatError(message),
+    `fhara-chat-queue-${projectId}`,
   );
 
   const clearDraft = () => { setDraft(""); mentions.clearMentions(); setTargetId(null); return true; };
@@ -380,6 +429,24 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
     onSelectTask,
   });
 
+  // Plan 043: inject the draft into the reply that is already running. The
+  // in-flight user message is `lastMessage` while the ghost is showing.
+  const steerDraft = async (text: string) => {
+    const id = conversationTyping ? (lastMessage as any)?._id : undefined;
+    if (!id || !text.trim()) return;
+    setSteering(true);
+    try {
+      await steerRunningReply({ messageId: id as never, text });
+      setDraft("");
+      mentions.clearMentions();
+      toast("success", "Steered the running reply");
+    } catch (error) {
+      toast("error", "Could not steer the reply", error instanceof Error ? error.message : "Please try again.");
+    } finally {
+      setSteering(false);
+    }
+  };
+
   // `composed`: the whole message from the composer when it carries text attachments.
   const sendImmediately = async (composed?: string) => {
     const text = (composed ?? draft).trim();
@@ -390,13 +457,14 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
       if (await sendToTray(text)) return clearDraft();
       if (!(await runSlash(text))) {
         const content = await mentions.attachMentionedFiles(text);
+        const invoked = skillFor(text) ?? {};
         await sendMessage({
           projectId: projectId as any,
           content,
           preferredAgentIds: recipientsFor(content) as any,
           permissionMode,
           ...(modelChoice ? { preferredModelRowId: modelChoice as never } : {}),
-          ...(quote ? { quotedMessageId: quote.messageId as any } : {}), ...(skillFor(text) ?? {}),
+          ...(quote ? { quotedMessageId: quote.messageId as any } : {}), ...invoked,
         });
       }
       setQuote(null);
@@ -471,18 +539,6 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
     return `${shortDate(createdAt)}, ${hm}`;
   };
 
-  // Bell = this project's slice of "Needs you" (one server definition,
-  // shell.ts): pending approvals on open tasks, agent questions, pushes,
-  // PR notifications. A decided approval leaves at once.
-  const projectNeedsYou = useQuery(api.shell.needsYou, { projectId: projectId as any });
-  const notifications: HeaderNotification[] = (projectNeedsYou?.items ?? []).map((item) => ({
-    key: item.key,
-    title: item.title,
-    meta: `${item.agentRole ? roleLabel(item.agentRole) : item.projectName} · ${item.note ?? formatMessageTime(item.at)}`,
-    ...(item.approvalId ? { approvalId: item.approvalId as string } : {}),
-    ...(item.taskId ? { taskId: item.taskId as string } : {}),
-  }));
-
   // Dismissible agent-error banners for the selected task.
   const taskEvents = useQuery(api.taskEvents.listByTask, selectedTask ? { taskId: selectedTask._id } : "skip");
   const dismissedKey = `fhara-dismissed-errors-${projectId}`;
@@ -523,15 +579,6 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
     }
   };
 
-  const runApproval = async (approvalId: string, action: "approve" | "reject") => {
-    try {
-      if (action === "approve") await approve({ approvalId: approvalId as any, ...boundTo(approvalId) });
-      else await reject({ approvalId: approvalId as any, ...boundTo(approvalId) });
-    } catch (err) {
-      toast("error", action === "approve" ? "Couldn't approve" : "Couldn't reject", err instanceof Error ? err.message : "Please try again.");
-    }
-  };
-
   return (
     <main className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-panel">
       <QueryBoundary>
@@ -542,7 +589,7 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
       </QueryBoundary>
 
       <ChatHeader
-        project={project as any} conversation={(activeConversation as any)?.conversation ?? null}
+        project={project as any}
         agents={agents}
         status={status}
         tab={tab}
@@ -562,9 +609,6 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
           }, 80);
         }}
         onUnpin={(id) => void togglePin({ messageId: id as never, pinned: false })}
-        notifications={notifications}
-        onApprove={(id) => runApproval(id, "approve")}
-        onReject={(id) => runApproval(id, "reject")}
         onOpenAgent={onOpenAgent}
         onManage={() => project && setManageOpen(true)}
         onClearChat={() =>
@@ -589,19 +633,13 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
           setShowScrollDown(tab === "chat" && dist > 120);
           if (dist <= 120) markSeen();
         }}
-        className="shell-scroll relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pt-2 sm:px-8 lg:px-10"
+        className="shell-scroll relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
+      <div className={tab === "chat" ? "mx-auto w-full max-w-[960px] px-5 pb-10 pt-7 sm:px-8 lg:px-10" : "px-4 pb-6 pt-4 sm:px-8 lg:px-10"}>
         {taskErrors
           .filter((event: any) => !dismissedErrors.has(String(event._id)))
           .map((event: any) => (
-            <div key={event._id} role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[14px] text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
-              <span className="min-w-0 flex-1 break-words">
-                <span className="font-semibold">{failureKindLabel(event.payload?.failureKind)}:</span> {event.payload?.message ?? "Task failed to process."}
-              </span>
-              <button type="button" aria-label="Dismiss error" onClick={() => dismissError(String(event._id))} className="shrink-0 rounded-md p-1 hover:bg-red-100 dark:hover:bg-red-900/40">
-                <X size={14} />
-              </button>
-            </div>
+            <TaskErrorBanner key={event._id} failureKind={event.payload?.failureKind} message={event.payload?.message} onDismiss={() => dismissError(String(event._id))} />
           ))}
         {tab === "chat" ? (
           <MessageList
@@ -630,6 +668,17 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
             onPickProposal={(choice) => void handleChooseProposal(choice)}
             onCreateTaskFrom={createTaskFromMessage}
             onReply={(m) => setQuote(quoteOf(m, agents))}
+            onEditDraft={(m) => {
+              setDraft(m.content ?? "");
+              mentions.clearMentions();
+              setQuote(null);
+              setTimeout(() => {
+                const input = document.querySelector<HTMLTextAreaElement>("[data-chat-composer-input]");
+                input?.focus();
+                const end = input?.value.length ?? 0;
+                input?.setSelectionRange(end, end);
+              }, 0);
+            }}
             formatTime={formatMessageTime}
             taskTitle={taskTitle}
             blockKey={blockKey}
@@ -643,6 +692,7 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
             )}
           </motion.div>
         )}
+      </div>
       </div>
 
       {showScrollDown && tab === "chat" && (
@@ -661,10 +711,11 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
       <ConfirmDialog request={clearConfirm} pending={clearPending} onCancel={() => setClearConfirm(null)} onConfirm={() => clearConfirm?.onOk()} />
       <ConfirmDialog request={trayConfirm} pending={trayBusy !== null} onCancel={() => setTrayConfirm(null)} onConfirm={() => trayConfirm?.onOk()} />
       {manageOpen && project && (
-        <ManageProjectModal projectId={projectId} project={project as any} allAgents={(allAgents ?? []) as any[]} onClose={() => setManageOpen(false)} />
+        <ManageProjectModal projectId={projectId} project={project as any} onClose={() => setManageOpen(false)} />
       )}
 
       {tab === "chat" && (
+        <div className="mx-auto w-full max-w-[960px]">
         <>
           <AutomationHoldLine />
           <DecisionsTray tray={tray} busy={trayBusy} onAction={(item, action) => void runTrayAction(item, action)} />
@@ -719,14 +770,17 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
             targetId={targetId}
             onTargetChange={setTargetId}
             permissionMode={permissionMode}
-            onPermissionModeChange={setPermissionModeChoice}
+            onPermissionModeChange={choosePermissionMode}
             models={modelOptions}
             modelId={modelChoice}
-            onModelChange={setModelChoice}
+            onModelChange={chooseModel}
+            workspaceStrategy={workspaceChoice}
+            onWorkspaceStrategyChange={chooseWorkspace}
             quote={quote}
             onCancelQuote={() => setQuote(null)}
             slashCommands={slashEntries}
             stop={replyStop}
+            steer={conversationTyping ? { onSteer: (text) => void steerDraft(text), busy: steering } : null}
             dock={<TaskDock tasks={docked} agents={agents} onOpenTask={onSelectTask} projectId={projectId} />}
           />}
           {decisions?.pickup && !decisions.pickup.workerOnline && decisions.pickup.queuedTasks + decisions.pickup.pendingMessages > 0 && (
@@ -735,6 +789,7 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
             </p>
           )}
         </>
+        </div>
       )}
     </main>
   );

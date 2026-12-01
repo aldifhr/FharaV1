@@ -76,18 +76,18 @@ const llmParallelism = (get: EnvGet) => (isolation(get) === false ? 1 : num(get,
 export const DEFAULT_SUBTASK_TIMEOUT_MS = 900_000;
 
 export const POLICY_VARS = [
-  pint("ORCHESTRATOR_MAX_REPLANS", 1, 0, 3, "Max replans per task (0–3)."),
+  pint("ORCHESTRATOR_MAX_REPLANS", 2, 0, 3, "Max replans per task (0–3)."),
   {
     name: "ORCHESTRATOR_WORKTREE_ISOLATION",
     type: "tristate",
     runtimes: ["worker"],
     group: "policy",
-    doc: "Run each task in its own git worktree: auto (default; on for a clean git checkout with a commit and a local or self-hosted backend), 1 = always, 0 = never.",
-    knob: { reader: "worker", defaultValue: "auto" },
-    exampleValue: "auto",
+    doc: "Run each task in its own git worktree: auto (on for a clean git checkout with a commit and a local or self-hosted backend), 1 = always, 0 = never (default: tasks run in the project checkout, like a T3 thread).",
+    knob: { reader: "worker", defaultValue: "false" },
+    exampleValue: "0",
   },
   pint("ORCHESTRATOR_PARALLEL_DEFAULT", 2, 1, 3, "Default parallel DAG nodes when worktree isolation is on (1–3), including when auto turns it on."),
-  pint("ORCHESTRATOR_MAX_SUBTASKS", 8, 1, 20, "Max subtasks per plan (1–20)."),
+  pint("ORCHESTRATOR_MAX_SUBTASKS", 20, 1, 20, "Max subtasks per plan (1–20)."),
   pint("ORCHESTRATOR_MAX_CONCURRENCY", parallelism, 1, 8, "Max subtasks running at once (1–8); defaults to the parallel default."),
   pint(
     "ORCHESTRATOR_MAX_PLANNING_ITERATIONS",
@@ -140,10 +140,10 @@ export const POLICY_VARS = [
   pint("ORCHESTRATOR_VERIFICATION_TIMEOUT_MS", 300_000, 30_000, 300_000, "Verification timeout (ms; can only be lowered).", {
     quirk: "max equals the default (D13)",
   }),
-  pint("ORCHESTRATOR_MAX_AGENTS_PER_TASK", 3, 1, 10, "Max agents per task (1–10)."),
-  pint("ORCHESTRATOR_MAX_LLM_CALLS_PER_TASK", 400, 1, 1_000, "LLM call budget per task (1–1000)."),
-  pint("ORCHESTRATOR_MAX_DELEGATION_DEPTH", 2, 0, 10, "Max delegation chain depth (0–10)."),
-  pint("ORCHESTRATOR_MAX_DELEGATIONS", 10, 0, 100, "Max approved delegations per task (0–100)."),
+  pint("ORCHESTRATOR_MAX_AGENTS_PER_TASK", 10, 1, 10, "Max agents per task (1–10)."),
+  pint("ORCHESTRATOR_MAX_LLM_CALLS_PER_TASK", 1_000, 1, 1_000, "LLM call budget per task (1–1000)."),
+  pint("ORCHESTRATOR_MAX_DELEGATION_DEPTH", 6, 0, 10, "Max delegation chain depth (0–10)."),
+  pint("ORCHESTRATOR_MAX_DELEGATIONS", 40, 0, 100, "Max approved delegations per task (0–100)."),
   penum("ORCHESTRATOR_BUDGET_MODE", ["warn", "enforce"] as const, "warn", "Budget exhaustion: warn (default) or enforce."),
   pint(
     "ORCHESTRATOR_MAX_CONCURRENT_LLM_CALLS",
@@ -165,7 +165,7 @@ export const POLICY_VARS = [
     "When the decision engine consults the LLM advisor.",
     { knob: { reader: "worker" } }
   ),
-  pint("ORCHESTRATOR_MAX_DECISION_STEPS", 20, 1, 200, "Max decision steps per task run (1–200)."),
+  pint("ORCHESTRATOR_MAX_DECISION_STEPS", 100, 1, 200, "Max decision steps per task run (1–200)."),
   pbool("ORCHESTRATOR_TOOL_LOOP", false, "Labs: dynamic tool discovery for research/audit agents.", {
     knob: { reader: "worker" },
   }),

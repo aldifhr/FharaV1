@@ -224,6 +224,47 @@ describe("subtask acceptance (plan 022)", () => {
   });
 });
 
+describe("escalation counter (plan 058)", () => {
+  test("each escalated acceptance increments the persisted count", async () => {
+    const { t, taskId, projectId } = await seed("running", { workerId: "w1", leaseExpiresAt: Date.now() + 60_000 });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("subtasks", {
+        taskId,
+        projectId,
+        key: "implement",
+        title: "Implement",
+        description: "",
+        kind: "code_change",
+        capability: "backend-development",
+        dependencies: [],
+        order: 0,
+        status: "pending",
+        attempts: 0,
+      });
+    });
+    await t.mutation(internal.orchestration.startExecution, start(taskId, projectId, "w1"));
+    const row = () =>
+      t.run((ctx) =>
+        ctx.db
+          .query("subtasks")
+          .withIndex("by_task_and_key", (q) => q.eq("taskId", taskId).eq("key", "implement"))
+          .unique()
+      );
+    expect((await row())?.escalationCount).toBeUndefined();
+    for (let i = 1; i <= 2; i++) {
+      await t.mutation(internal.contracts.recordSubtaskAcceptance, {
+        taskId,
+        key: "implement",
+        acceptanceStatus: "escalated",
+        acceptanceReason: "Need a decision",
+        escalation: { kind: "security", reason: "Need a decision" },
+        workerId: "w1",
+      });
+      expect((await row())?.escalationCount).toBe(i);
+    }
+  });
+});
+
 describe("plan edits: acceptance criteria text (plan 022)", () => {
   const plan = {
     goal: "g",

@@ -8,7 +8,7 @@
 export type ActivityPhase = "thinking" | "working" | "composing" | "done";
 export type ActivityTitleKind = "thinking" | "working" | "tools" | "handoff" | "worked" | "reasoning";
 
-/** A CTO handoff ("Asking Frontend for help") is recorded as a step but is not a tool call. */
+/** A CTO handoff is recorded as a step but is not a tool call. */
 export function isHandoffStep(step: { tool: string }): boolean {
   return step.tool === "handoff";
 }

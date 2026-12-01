@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   canReplyTo,
   heldStopReason,
+  isRoutingStatus,
   isSystemLine,
   legacyHandoffText,
   roleLabelForName,
@@ -42,6 +43,16 @@ test("long CTO decision lines become short status text", () => {
   const delegated = { authorType: "agent", voice: "system", content: "CTO decision: Lead — Rumuskan tujuan produk DemoApp dan daftar kebutuhan prioritas." };
   assert.equal(systemLineText(delegated), "CTO → Lead");
   assert.equal(canReplyTo(directly), false);
+});
+
+test("only routing and CTO decision lines count as routing status", () => {
+  assert.equal(isRoutingStatus({ authorType: "agent", voice: "system", content: "Sent to CTO" }), true);
+  assert.equal(isRoutingStatus({ authorType: "agent", voice: "system", content: "CTO decision: answer directly — no teammate needed." }), true);
+  assert.equal(isRoutingStatus({ authorType: "agent", voice: "system", content: "CTO decision: Lead — do the work." }), true);
+  assert.equal(isRoutingStatus({ authorType: "agent", content: "Handing this to @Backend for the API." }), true);
+  assert.equal(isRoutingStatus({ authorType: "agent", voice: "system", content: "Planned 4 subtasks" }), false);
+  assert.equal(isRoutingStatus({ authorType: "agent", voice: "system", content: "Task created · planning" }), false);
+  assert.equal(isRoutingStatus({ authorType: "agent", content: "HTML is markup." }), false);
 });
 
 test("ordinary replies stay ordinary and replyable", () => {

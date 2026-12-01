@@ -25,6 +25,14 @@ export const acceptanceGateValidator = v.object({
   required: v.optional(v.boolean()),
 });
 
+export const qaAssertionValidator = v.object({
+  requirementId: v.string(),
+  visibleText: v.optional(v.string()),
+  selector: v.optional(v.string()),
+  minCount: v.optional(v.number()),
+  packageName: v.optional(v.string()),
+});
+
 export const gateResultValidator = v.object({
   gateId: v.string(),
   status: v.union(v.literal("pass"), v.literal("fail"), v.literal("skipped")),
@@ -65,6 +73,7 @@ export const subtaskContractFields = {
   acceptance: v.optional(v.array(acceptanceGateValidator)),
   // Plan 025 (additive): the task requirements this subtask serves.
   requirementIds: v.optional(v.array(v.string())),
+  qaAssertions: v.optional(v.array(qaAssertionValidator)),
 };
 
 
@@ -79,4 +88,3 @@ export const llmSelectionModeValidator = v.union(
   v.literal("fallback"),
   v.literal("round_robin")
 );
-

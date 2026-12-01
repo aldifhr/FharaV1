@@ -37,6 +37,79 @@ describe("plan validator", () => {
     ]);
   });
 
+  it("retains only bounded QA assertions linked to a QA subtask requirement", () => {
+    const result = validatePlan({
+      ...validPlan,
+      requirements: [{ id: "r1", text: "Add three instructional steps", source: "fallback" }],
+      subtasks: [
+        { ...validPlan.subtasks[0], requirementIds: ["r1"] },
+        {
+          key: "qa",
+          title: "Verify steps",
+          description: "Check the requested steps appear",
+          kind: "qa",
+          capability: "browser-testing",
+          dependencies: ["implement"],
+          order: 1,
+          requirementIds: ["r1"],
+          qaAssertions: [{ requirementId: "r1", visibleText: "Step 1: Choose a plan" }],
+        },
+      ],
+    }, 8);
+    expect(result.ok).toBe(true);
+    expect(result.plan?.subtasks[1].qaAssertions).toEqual([
+      { requirementId: "r1", visibleText: "Step 1: Choose a plan" },
+    ]);
+  });
+
+  it("keeps bounded clarification questions with recommended options", () => {
+    const result = validatePlan({
+      ...validPlan,
+      needsClarification: [
+        { question: "Which footer layout?", options: ["(Recommended) Three columns", "Two columns", "  ", "Two columns"] },
+        { question: "" },
+        { question: "Fourth question" },
+      ],
+    }, 8);
+    expect(result.ok).toBe(true);
+    expect(result.plan?.needsClarification).toEqual([
+      { question: "Which footer layout?", options: ["(Recommended) Three columns", "Two columns"] },
+      { question: "Fourth question" },
+    ]);
+  });
+
+  it("accepts selector and package assertions but drops malformed ones", () => {
+    const qa = {
+      key: "qa",
+      title: "Verify requirements",
+      description: "Verify the requested behavior",
+      kind: "qa",
+      capability: "browser-testing",
+      dependencies: ["implement"],
+      order: 1,
+      requirementIds: ["r1", "r2"],
+      qaAssertions: [
+        { requirementId: "r1", selector: 'svg[aria-hidden="true"]', minCount: 3 },
+        { requirementId: "r2", packageName: "@heroicons/react" },
+        { requirementId: "r2", visibleText: "Heroicons installed", selector: "svg" },
+        { requirementId: "unknown", selector: "svg" },
+      ],
+    };
+    const result = validatePlan({
+      ...validPlan,
+      requirements: [
+        { id: "r1", text: "Add three decorative icons", source: "fallback" },
+        { id: "r2", text: "Install a package", source: "fallback" },
+      ],
+      subtasks: [{ ...validPlan.subtasks[0], requirementIds: ["r1", "r2"] }, qa],
+    }, 8);
+    expect(result.ok).toBe(true);
+    expect(result.plan?.subtasks[1].qaAssertions).toEqual([
+      { requirementId: "r1", selector: 'svg[aria-hidden="true"]', minCount: 3 },
+      { requirementId: "r2", packageName: "@heroicons/react" },
+    ]);
+  });
+
   it("rejects duplicate keys", () => {
     const result = validatePlan(
       {

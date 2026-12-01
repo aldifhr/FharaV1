@@ -53,8 +53,9 @@ export const ENV_SECTIONS: readonly Section[] = [
     group: "policy",
     title: "Task limits and orchestration (worker)",
     intro: [
-      "With ORCHESTRATOR_WORKTREE_ISOLATION on, up to ORCHESTRATOR_PARALLEL_DEFAULT non-conflicting",
-      "subtasks run side by side; without it the default is 1. auto (the default) turns it on per task",
+      "Tasks run in the project checkout by default (like a T3 thread). Set the isolation knob below",
+      "to auto or 1 to opt into per-task git worktrees; with isolation on,",
+      "up to ORCHESTRATOR_PARALLEL_DEFAULT non-conflicting subtasks run side by side. auto turns it on",
       "when the project is a clean git checkout with a commit and the backend shares the worker's disk;",
       "otherwise the task runs one step at a time. Agent Reach (read-only public web):",
       "  uv tool install https://github.com/Panniantong/Agent-Reach/releases/latest/download/agent-reach.zip",

@@ -67,14 +67,14 @@ export function canRetryTask(status: string | undefined): boolean {
 
 /** Subtask statuses from `schema.ts` `subtaskStatus`. */
 const SUBTASK_STATUS: Record<string, { label: string; cls: string; icon: LucideIcon }> = {
-  pending: { label: "pending", cls: "text-gray-500 dark:text-gray-400", icon: Clock },
-  ready: { label: "ready", cls: "text-gray-600 dark:text-gray-300", icon: Clock },
-  running: { label: "running", cls: "text-sky-600 dark:text-sky-400", icon: Loader2 },
-  waiting_approval: { label: "needs you", cls: "text-orange-600 dark:text-orange-400", icon: Hand },
-  completed: { label: "done", cls: "text-emerald-600 dark:text-emerald-400", icon: CheckCircle2 },
-  failed: { label: "failed", cls: "text-red-600 dark:text-red-400", icon: XCircle },
-  blocked: { label: "blocked", cls: "text-amber-600 dark:text-amber-400", icon: Clock },
-  skipped: { label: "skipped", cls: "text-gray-400 dark:text-gray-500", icon: MinusCircle },
+  pending: { label: "pending", cls: "text-ink-3", icon: Clock },
+  ready: { label: "ready", cls: "text-ink-2", icon: Clock },
+  running: { label: "running", cls: "text-brand", icon: Loader2 },
+  waiting_approval: { label: "needs you", cls: "text-warn", icon: Hand },
+  completed: { label: "done", cls: "text-ok", icon: CheckCircle2 },
+  failed: { label: "failed", cls: "text-danger", icon: XCircle },
+  blocked: { label: "blocked", cls: "text-warn", icon: Clock },
+  skipped: { label: "skipped", cls: "text-ink-3/70", icon: MinusCircle },
 };
 
 export function subtaskStatusMeta(status: string | undefined) {

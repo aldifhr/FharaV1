@@ -517,14 +517,14 @@ function MemoryEditor({
         </span>
       </label>
 
-      {error && <p role="alert" className="text-[13px] text-red-600 dark:text-red-400">{error}</p>}
+      {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
 
       <div className="flex items-center justify-between gap-2">
         {note ? (
           <button
             type="button"
             onClick={() => setConfirm({ title: "Delete memory?", message: `"${note.title}" will be removed. Agents won't see it again.` })}
-            className="rounded-lg px-3 py-1.5 text-[13px] text-red-600 transition hover:bg-hover dark:text-red-400"
+            className="rounded-lg px-3 py-1.5 text-[13px] text-danger transition hover:bg-hover"
           >
             Delete
           </button>

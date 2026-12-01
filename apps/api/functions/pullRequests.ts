@@ -9,6 +9,7 @@
  * that owns the PR, so the page can deep-link the thread that opened it.
  */
 import { query } from "@fhara/runtime/functions";
+import { v } from "@fhara/runtime/values";
 import type { Doc } from "@fhara/runtime/data";
 import { visibleProjects } from "./lib/authz";
 
@@ -45,9 +46,10 @@ function stampOf(row: Doc<"taskPushes">): number {
 }
 
 export const list = query({
-  args: {},
-  handler: async (ctx): Promise<PullRequestEntry[]> => {
-    const visibleDocs = await visibleProjects(ctx);
+  args: { projectId: v.optional(v.id("projects")) },
+  handler: async (ctx, { projectId }): Promise<PullRequestEntry[]> => {
+    // One project when the caller asked for it (/pull-requests?project=<id>).
+    const visibleDocs = (await visibleProjects(ctx)).filter((p) => !projectId || p._id === projectId);
     const projectNameById = new Map(visibleDocs.map((p) => [p._id as string, p.name]));
 
     const byPr = new Map<string, Doc<"taskPushes">>();

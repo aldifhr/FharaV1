@@ -29,6 +29,9 @@
     "check:test-hygiene": "node scripts/check-test-hygiene.mjs",
     "check:changed": "node scripts/check-changed.mjs",
     "check:guards": "pnpm run check:budget && pnpm run check:cycles && pnpm run check:naming && pnpm run check:test-hygiene",
+    "lint": "oxlint .",
+    "lint:check": "node scripts/lint-check.mjs",
+    "lint:baseline": "node scripts/lint-check.mjs --update",
     "smoke:push": "node scripts/push-smoke.mjs",
     "fixtures:make": "node scripts/fixtures/make-synthetic.mjs",
     "fixtures:seed": "pnpm exec tsx scripts/fixtures/seed.ts",
@@ -43,6 +46,7 @@
     "concurrently": "^9.2.1",
     "electron": "^39.8.10",
     "knip": "^6.44.2",
+    "oxlint": "^1.95.0",
     "tsx": "^4.23.15",
     "wait-on": "^9.0.1"
   },

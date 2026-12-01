@@ -126,7 +126,7 @@ export function evaluateObjective(ctx: DecisionContext): ObjectiveEvaluation {
     if (isRecoveryNode(subtask, ctx.dynamicKeys)) continue;
     const verdict = ev.qaVerdicts?.[subtask.key];
     if (verdict === "passed") {
-      if (ev.qaStructuralOnly?.[subtask.key] && ev.verification?.status !== "passed") {
+      if (ev.qaStructuralOnly?.[subtask.key]) {
         missing.push(`${subtask.key}: QA passed only structural checks; no task-specific evidence`);
       } else {
         evidence.push(`${subtask.key}: QA passed`);

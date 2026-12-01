@@ -544,3 +544,75 @@ describe("a project with no agentIds runs with the fixed team", () => {
     expect(legacy.agents.map((a: { _id: string }) => a._id)).toEqual([ids.fe]);
   });
 });
+
+describe("plan 041: chat settings live on the project conversation", () => {
+  test("round-trips mode and model, keeps the other field on a partial patch, and refuses task chats", async () => {
+    const { t, projectId } = await setup();
+    const ids = await t.run(async (ctx) => {
+      const providerId = await ctx.db.insert("llmProviders", {
+        name: "P", provider: "openai-compatible", model: "m", baseUrl: "http://127.0.0.1",
+        priority: 1, weight: 100, createdAt: 1,
+      });
+      const modelId = await ctx.db.insert("llmModels", {
+        providerId, modelId: "m", isAvailable: true, createdAt: 1, updatedAt: 1,
+      });
+      const conversationId = await ctx.db.insert("conversations", { projectId, status: "active", createdAt: 1 });
+      const taskId = await ctx.db.insert("tasks", {
+        projectId, title: "t", command: "t", status: "queued", updatedAt: 1,
+      });
+      const taskConversation = await ctx.db.insert("conversations", { projectId, taskId, status: "active", createdAt: 1 });
+      return { modelId, conversationId, taskConversation };
+    });
+
+    await t.mutation(api.conversations.setChatSettings, {
+      conversationId: ids.conversationId,
+      permissionMode: "auto_edits",
+      preferredModelRowId: ids.modelId,
+    });
+    let row = await t.run((ctx) => ctx.db.get(ids.conversationId));
+    expect(row?.permissionMode).toBe("auto_edits");
+    expect(row?.preferredModelRowId).toBe(ids.modelId);
+
+    await t.mutation(api.conversations.setChatSettings, {
+      conversationId: ids.conversationId,
+      permissionMode: "supervised",
+    });
+    row = await t.run((ctx) => ctx.db.get(ids.conversationId));
+    expect(row?.permissionMode).toBe("supervised");
+    expect(row?.preferredModelRowId).toBe(ids.modelId);
+
+    await expect(
+      t.mutation(api.conversations.setChatSettings, {
+        conversationId: ids.taskConversation,
+        permissionMode: "supervised",
+      }),
+    ).rejects.toThrow(/project chats/);
+  });
+});
+
+test("plan 043: a chat goal round-trips and an empty goal clears it", async () => {
+  const { t, projectId } = await setup();
+  const conversationId = await t.run((ctx) => ctx.db.insert("conversations", { projectId, status: "active", createdAt: 1 }));
+  const set = await t.mutation(api.conversations.setGoal, { conversationId, goal: "  ship v1  " });
+  expect(set.goal).toBe("ship v1");
+  expect((await t.run((ctx) => ctx.db.get(conversationId)))?.goal).toBe("ship v1");
+  await t.mutation(api.conversations.setGoal, { conversationId, goal: "" });
+  expect((await t.run((ctx) => ctx.db.get(conversationId)))?.goal).toBeUndefined();
+});
+
+test("plan 049: workspace choice persists and is inherited by tasks from that chat", async () => {
+  const { t, projectId } = await setup();
+  const conversationId = await t.run((ctx) =>
+    ctx.db.insert("conversations", { projectId, status: "active", createdAt: 1 })
+  );
+  await t.mutation(api.conversations.setChatSettings, { conversationId, workspaceStrategy: "worktree" });
+  expect((await t.run((ctx) => ctx.db.get(conversationId)))?.workspaceStrategy).toBe("worktree");
+
+  const taskId = await t.mutation(api.tasks.createFromCommand, {
+    projectId,
+    conversationId,
+    command: "install vite react",
+  });
+  const task = await t.run((ctx) => ctx.db.get(taskId));
+  expect(task?.workspaceStrategy).toBe("worktree");
+});

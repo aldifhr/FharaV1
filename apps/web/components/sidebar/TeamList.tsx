@@ -36,10 +36,10 @@ function TeamRow({ agent, status, drafting, onOpen }: { agent: TeamAgent; status
         type="button"
         onClick={onOpen}
         title={`${name}${roleText ? ` (${roleText})` : ""} — ${detail}`}
-        className="flex w-full items-center gap-2.5 rounded-field px-2 py-1.5 text-left outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-ink/30"
+        className="flex h-8 w-full items-center gap-2.5 rounded-field px-1.5 text-left outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-brand/40"
       >
         <InitialAvatar agent avatarParams={agent.avatarParams} name={name} size={22} status={view.avatar} />
-        <span className={`min-w-0 flex-1 truncate text-[13px] ${view.kind === "disabled" ? "text-ink-3" : "text-ink"}`}>
+        <span className={`min-w-0 flex-1 truncate text-[13px] ${view.kind === "disabled" ? "text-ink-3" : "text-ink-2"}`}>
           {name}
           {roleText && <span className="text-[11.5px] text-ink-3">{` · ${roleText}`}</span>}
         </span>
@@ -77,7 +77,7 @@ function TeamRows({
   const shown = [...fixed, ...extras.slice(0, extras.length - hidden)];
   return (
     <>
-      <ul className="mt-1 space-y-px">
+      <ul className="mt-0.5 space-y-px">
         {shown.map((a) => (
           <TeamRow key={a._id} agent={a} status={status} drafting={drafting.includes(a._id)} onOpen={() => onOpenAgent(a)} />
         ))}
@@ -86,7 +86,7 @@ function TeamRows({
         <button
           type="button"
           onClick={() => setShowAll((v) => !v)}
-          className="mt-0.5 flex w-full items-center gap-2 rounded-field px-2 py-1.5 text-left text-[12px] text-ink-2 hover:bg-hover hover:text-ink"
+          className="flex h-7 w-full items-center gap-2 rounded-field px-1.5 text-left text-[12px] text-ink-3 hover:bg-hover hover:text-ink"
         >
           <span aria-hidden="true" className={`inline-block text-ink-3 transition-transform ${showAll ? "rotate-90" : ""}`}>›</span>
           {showAll ? "Show less" : `${hidden} more`}
@@ -122,17 +122,17 @@ const TeamList = forwardRef<
     <section ref={ref} aria-label="Team" className="scroll-mt-4">
       <SectionToggle title="Team" count={allAgents ? agents.length : undefined} open={open} onToggle={onToggle} onAdd={onAdd} addLabel="Create agent" chevron />
       {open && allAgents === undefined && (
-        <div aria-hidden className="mt-1 space-y-2 px-2 py-1">
+        <div aria-hidden className="mt-1 space-y-1 px-1.5">
           {[55, 40, 62].map((w) => (
-            <div key={w} className="flex items-center gap-2.5">
-              <span className="h-6 w-6 rounded-full bg-hover" />
-              <span className="h-3.5 rounded bg-hover" style={{ width: `${w}%` }} />
+            <div key={w} className="flex h-8 items-center gap-2.5">
+              <span className="h-[22px] w-[22px] rounded-full bg-hover" />
+              <span className="h-3 rounded-[3px] bg-hover" style={{ width: `${w}%` }} />
             </div>
           ))}
         </div>
       )}
       {open && allAgents !== undefined && agents.length === 0 && (
-        <p className="px-2 pt-1.5 text-[13px] text-ink-3">{q ? "No teammates match." : "No agents yet."}</p>
+        <p className="px-1.5 pb-1 text-[12px] text-ink-3">{q ? "No teammates match." : "No agents yet."}</p>
       )}
       {open && agents.length > 0 && (
         <TeamStatusSource projectId={projectId}>

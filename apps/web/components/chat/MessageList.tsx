@@ -4,7 +4,7 @@ import { Pin } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import { parseOptions } from "@/lib/options";
-import { roleLabel } from "@/lib/agentRoles";
+import { agentName, roleLabel } from "@/lib/agentRoles";
 import { isOfferUsed, offersCreateTask } from "@/lib/taskOffer";
 import ApprovalCard from "../ApprovalCard";
 import QaPanel from "../QaPanel";
@@ -21,39 +21,75 @@ import { groupActivity, groupByIndex } from "@/lib/activityGroups";
 import ActivityGroupRow from "./ActivityGroupRow";
 import { useToast } from "../Toasts";
 import { NEUTRAL_MENTION_COLOR, ROLE_COLORS, roleKeyForMention } from "@/lib/agentRoles";
+import type { AgentLike } from "@/lib/agentIdentity";
 import { QuotedSnippet, quoteOf } from "./QuoteBlock";
 import { ChatOpinionLine, useChatOpinions, useRequestMessageOpinion } from "../review/Reviewer";
 import ContextDrawer from "../context/ContextDrawer";
 import ReplyInterrupted, { ReplyCutOff, ReplyStopped } from "./ReplyInterrupted";
-import { CheckedFilesLine, checkedFilesLabel, delegationParts, messageKindOf } from "./messageKinds";
+import { CheckedFilesLine, checkedFilesLabel, messageKindOf } from "./messageKinds";
 import SystemLineRow from "./SystemLineRow";
-import { roleLabelForName, systemLineText } from "@/lib/systemLine";
+import { isRoutingStatus, roleLabelForName, systemLineText } from "@/lib/systemLine";
 import HistoryBar from "./HistoryBar";
+import ChatEmptyState from "./ChatEmptyState";
 import { CreateTaskButton, MessageActions, TaskCreatedLink } from "./MessageActions";
 import type { MessageHistory } from "@/lib/useMessageHistory";
 
 const hasHandoff = (m: any) => Array.isArray(m?.handoff) && m.handoff.length > 0;
 
-/** @Role + its instruction, shown as a delegation block, never as part of the answer. */
+/** iOS-style tail at the bubble edge facing the other participant. The
+ *  path's wide end sits inside the bubble; `className` supplies the fill. */
+function BubbleTail({ side, className }: { side: "start" | "end"; className: string }) {
+  const path =
+    side === "end"
+      ? "M0 12C5.5 12 10 7.5 10 1.5C10 0.8 9.3 0.3 8.6 0.7C4.2 2.6 1.2 6.2 0 12Z"
+      : "M10 12C4.5 12 0 7.5 0 1.5C0 0.8 0.7 0.3 1.4 0.7C5.8 2.6 8.8 6.2 10 12Z";
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 10 12"
+      width="10"
+      height="12"
+      className={`pointer-events-none absolute bottom-0 ${side === "end" ? "-right-[9px]" : "-left-[9px]"} ${className}`}
+    >
+      <path d={path} fill="currentColor" />
+    </svg>
+  );
+}
+
+/** `@Role <instruction>`, rendered like a normal chat line with an inline mention. */
 function HandoffLine({ handoff }: { handoff: Array<{ role: string; instruction: string }> }) {
   if (!Array.isArray(handoff) || handoff.length === 0) return null;
   return (
-    <div className="mb-2 rounded-lg border border-line bg-inset px-3 py-2">
-      <p className="mb-1.5 text-[12px] font-medium text-ink-3">Delegated to:</p>
-      <ul className="space-y-1">
-        {handoff.map((entry, index) => {
-          const key = roleKeyForMention(entry.role);
-          return (
-            <li key={`${entry.role}-${index}`} className="flex min-w-0 items-start gap-2 text-[13px] leading-relaxed text-ink-2">
-              <span className={`shrink-0 rounded px-1 text-[12px] font-medium ${key ? ROLE_COLORS[key] : NEUTRAL_MENTION_COLOR}`}>
-                @{roleLabel(entry.role)}
-              </span>
-              <span className="min-w-0 break-words">{entry.instruction}</span>
-            </li>
-          );
-        })}
-      </ul>
+    <div className="mb-2 space-y-1 text-[15px] leading-[1.6] text-ink">
+      {handoff.map((entry, index) => {
+        const key = roleKeyForMention(entry.role);
+        return (
+          <p key={`${entry.role}-${index}`} className="min-w-0 break-words">
+            <span className={`rounded px-1 font-medium ${key ? ROLE_COLORS[key] : NEUTRAL_MENTION_COLOR}`}>@{roleLabel(entry.role)}</span>{" "}
+            {entry.instruction}
+          </p>
+        );
+      })}
     </div>
+  );
+}
+
+/** Speaker name (the agent's own name) with its role as an @mention-coloured chip. */
+function SpeakerName({ agent }: { agent?: AgentLike | null }) {
+  const role = roleLabel(agent?.role);
+  const key = roleKeyForMention(role);
+  return (
+    <>
+      <p className="font-medium text-ink-2">{agentName(agent ?? {})}</p>
+      {agent?.role ? (
+        <span
+          title={`Role: ${role}`}
+          className={`shrink-0 rounded px-1 text-[11.5px] font-medium ${key ? ROLE_COLORS[key] : NEUTRAL_MENTION_COLOR}`}
+        >
+          {role}
+        </span>
+      ) : null}
+    </>
   );
 }
 
@@ -114,6 +150,8 @@ type Props = {
   onCreateTaskFrom?: (messageId: string) => Promise<unknown>;
   /** "Reply": quote this message in the composer. */
   onReply?: (message: any) => void;
+  /** "Edit prompt": put a user message back into the composer as a new turn. */
+  onEditDraft?: (message: any) => void;
   formatTime: (createdAt: number) => string;
   taskTitle: (taskId: string) => string;
   blockKey: (m: any) => string;
@@ -126,7 +164,7 @@ export default function MessageList(props: Props) {
     timeline, firstNewIndex, agents, tasks = [], subtasksOf, pendingItems, projectEvents = [],
     projectApprovalMode, loading = false, showActivityGroups = true, chatSending,
     conversationTyping, typingAgent, scrollRef, scrollToMessageRef,
-  onSelectTask, approve, reject, hold, respond, togglePin, onPickProposal, onCreateTaskFrom, onReply, formatTime, taskTitle, blockKey, history,
+  onSelectTask, approve, reject, hold, respond, togglePin, onPickProposal, onCreateTaskFrom, onReply, onEditDraft, formatTime, taskTitle, blockKey, history,
 } = props;
 
   const listRef = useRef<HTMLDivElement>(null);
@@ -222,7 +260,7 @@ export default function MessageList(props: Props) {
   const virtualizer = useVirtualizer({
     count: virtualized ? timeline.length : 0,
     getScrollElement: () => scrollRef?.current ?? null,
-    estimateSize: () => 140,
+    estimateSize: () => 160,
     overscan: 8,
     // The list sits below error banners and padding inside the scroll
     // container; without the margin the visible range is off by that much.
@@ -348,12 +386,26 @@ export default function MessageList(props: Props) {
     const group = activityGroups.get(index);
     if (group && !showActivityGroups) return null;
     const open = group ? (groupOpen[group.id] ?? group.expandedByDefault) : true;
+    const groupRow = group && index === group.start ? (
+      <div className="mt-4 pl-11">
+        <ActivityGroupRow
+          group={group}
+          open={open}
+          onToggle={() => setGroupOpen((prev) => ({ ...prev, [group.id]: !open }))}
+        />
+      </div>
+    ) : null;
+    // Legacy "Delegation: CTO → Backend (capability)" rows are tool-call
+    // artifacts. The handoff card is the only place delegation is shown now.
+    if (messageKindOf(String(m.content ?? "")) === "delegation") {
+      return groupRow ? <div key={m._id}>{groupRow}</div> : null;
+    }
     const showSpeaker = boundary || speakerOf(previous) !== speakerOf(m) || Boolean(group && index === group.start);
-    const rowClass = `group relative ${showSpeaker ? "mt-6" : "mt-3"} flex gap-3 rounded-xl transition-colors duration-700 ${flashId === String(m._id) ? "bg-hover" : ""}`;
+    const rowClass = `group relative ${showSpeaker ? "mt-8" : "mt-4"} flex gap-3 rounded-xl transition-colors duration-700 ${flashId === String(m._id) ? "bg-hover" : ""}`;
     const inner = (
       <>
         {index === firstNewIndex && (
-          <div role="separator" aria-label="New messages" className="mb-2 mt-6 flex items-center gap-3">
+          <div role="separator" aria-label="New messages" className="mb-3 mt-9 flex items-center gap-3">
             <span className="h-px flex-1 bg-line" />
             <span className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
               <span className="h-1.5 w-1.5 rounded-full bg-ink" />
@@ -362,24 +414,16 @@ export default function MessageList(props: Props) {
           </div>
         )}
         {boundary && (
-          <div className="mb-1 mt-7 flex items-center gap-3 text-[12px] text-ink-3">
+          <div className="mb-2 mt-9 flex items-center gap-3 text-[12px] text-ink-3">
             <span className="h-px flex-1 bg-line" />
             <span className="max-w-[60%] truncate">{taskTitle(key)}</span>
             <span className="h-px flex-1 bg-line" />
           </div>
         )}
-        {group && index === group.start && (
-          <div className="mt-4 pl-11">
-            <ActivityGroupRow
-              group={group}
-              open={open}
-              onToggle={() => setGroupOpen((prev) => ({ ...prev, [group.id]: !open }))}
-            />
-          </div>
-        )}
+        {groupRow}
         {!open ? null : systemText !== null ? (
           <>
-            {!(m.projectId && systemText === "Task created · planning") && (
+            {!isRoutingStatus(m) && !(m.projectId && systemText === "Task created · planning") && (
               <SystemLineRow id={`message-${m._id}`} text={systemText} time={formatTime(m._creationTime)} className="my-5" />
             )}
             {m.card && !deferAssignment && (
@@ -459,12 +503,14 @@ export default function MessageList(props: Props) {
           onTogglePin={() => togglePin(m._id, !m.pinned)}
           onOpenTask={onSelectTask}
           onReply={onReply && m.content?.trim() ? () => onReply(m) : undefined}
+          onEditDraft={onEditDraft && m.content?.trim() ? () => onEditDraft(m) : undefined}
           personal={!m.projectId}
         />}
-        <div className="min-w-0 rounded-2xl rounded-tr-md bg-bubble px-4 py-2.5 text-ink [&_p]:my-0">
+        <div className="relative min-w-0 rounded-2xl bg-bubble-sent px-4 py-3 text-bubble-sent-ink [&_p]:my-0">
+          <BubbleTail side="end" className="text-bubble-sent" />
           {m.quotedMessageId && (() => {
             const quoted = timeline.find((q: any) => q._id === m.quotedMessageId);
-            return <QuotedSnippet quote={quoted ? quoteOf(quoted, agents) : null} onJump={jumpToQuoted} />;
+            return <QuotedSnippet quote={quoted ? quoteOf(quoted, agents) : null} onJump={jumpToQuoted} inverted />;
           })()}
           <MessageText content={m.content ?? ""} maskSecrets />
         </div>
@@ -476,7 +522,7 @@ export default function MessageList(props: Props) {
     </div>
   );
 
-  const renderMessageBody = (m: any, index: number, messageAgent: any, showSpeaker = true, routeRole?: string) => m.authorType !== "agent" ? renderUserBody(m) : (
+  const renderMessageBody = (m: any, index: number, messageAgent: any, showSpeaker = true, _routeRole?: string) => m.authorType !== "agent" ? renderUserBody(m) : (
     <>
       {/* The avatar opens a speaker group; later replies keep its column. */}
       {showSpeaker ? (
@@ -487,12 +533,12 @@ export default function MessageList(props: Props) {
       <div className="min-w-0 flex-1">
         {showSpeaker ? (
           <div className={`flex items-baseline gap-2 text-[12.5px] ${onReply ? "pr-16" : "pr-9"}`}>
-            <p className="font-medium text-ink-2">{roleLabel(messageAgent?.role)}</p>
+            <SpeakerName agent={messageAgent} />
             <span className="text-ink-3">
               {formatTime(m._creationTime)}
               {(() => {
                 const kind = messageKindOf(m.content);
-                const tag = kind === "evaluation" ? "evaluated" : kind === "planning" ? "plan" : kind === "delegation" ? "handoff" : kind === "design" ? "design" : null;
+                const tag = kind === "evaluation" ? "evaluated" : kind === "planning" ? "plan" : kind === "design" ? "design" : null;
                 return tag ? ` · ${tag}` : null;
               })()}
             </span>
@@ -531,7 +577,8 @@ export default function MessageList(props: Props) {
                 </div>
               </div>
               {hasText && (
-                <div className="mt-1 w-fit min-w-0 max-w-[min(100%,48rem)] rounded-2xl rounded-tl-md border border-line bg-panel px-4 py-2.5 text-ink">
+                <div className="relative mt-2 w-fit min-w-0 max-w-[min(100%,48rem)] rounded-2xl bg-bubble px-4 py-3 text-ink [&_p]:my-0">
+                  <BubbleTail side="start" className="text-bubble" />
                   <HandoffLine handoff={m.handoff} />
                   {!hasHandoff(m) && (
                     <MessageText content={parseOptions(m.content).text} isAnimating={live || (conversationTyping && index === timeline.length - 1)} />
@@ -567,7 +614,7 @@ export default function MessageList(props: Props) {
         })()}
         {!hasActivityTimeline(m) && (() => {
           const showReasoning = !m.card && (m.reasoning || !m.content?.trim());
-          const showText = !(messageKindOf(m.content) === "delegation" || (m.card && !m.content?.trim()));
+          const showText = !(m.card && !m.content?.trim());
           if (!showReasoning && !showText) return null;
           const hasText = showText && Boolean(m.content?.trim());
           return (
@@ -581,7 +628,8 @@ export default function MessageList(props: Props) {
                   </div>
                 </div>
               )}
-              <div className="mt-1 w-fit min-w-0 max-w-[min(100%,48rem)] rounded-2xl rounded-tl-md border border-line bg-panel px-4 py-2.5 text-ink">
+              <div className="relative mt-2 w-fit min-w-0 max-w-[min(100%,48rem)] rounded-2xl bg-bubble px-4 py-3 text-ink [&_p]:my-0">
+                <BubbleTail side="start" className="text-bubble" />
                 {hasText ? (
                   <>
                     <HandoffLine handoff={m.handoff} />
@@ -691,21 +739,6 @@ export default function MessageList(props: Props) {
             />
           );
         })()}
-        {(() => {
-          const kind = messageKindOf(m.content);
-          if (kind !== "delegation") return null;
-          const parts = delegationParts(m.content);
-          if (!parts) return null;
-          return (
-            <div className="mt-1 flex max-w-3xl flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-ink">
-              <span className="font-medium">{parts.from}</span>
-              <span aria-hidden="true" className="text-ink-3">→</span>
-              <span className="font-medium text-ink">{parts.to}</span>
-              <span className="text-[13px] text-ink-3">({parts.capability})</span>
-              {parts.reason && <span className="w-full text-ink-2">{parts.reason}</span>}
-            </div>
-          );
-        })()}
       </div>
     </>
   );
@@ -738,8 +771,9 @@ export default function MessageList(props: Props) {
         <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="mt-6 flex gap-3" aria-live="polite">
           <InitialAvatar agent avatarParams={typingAgent.avatarParams} name={roleLabel(typingAgent.role)} size={32} />
           <div className="min-w-0 flex-1">
-            <p className="text-[12.5px] font-medium text-ink-2">{roleLabel(typingAgent.role)}</p>
-            <div className="mt-1 w-fit rounded-2xl rounded-tl-md border border-line bg-panel px-4 py-2.5">
+            <div className="flex items-baseline gap-2 text-[12.5px]"><SpeakerName agent={typingAgent} /></div>
+            <div className="relative mt-2 w-fit rounded-2xl bg-bubble px-4 py-3">
+              <BubbleTail side="start" className="text-bubble" />
               <ReasoningLine running />
             </div>
           </div>
@@ -747,7 +781,8 @@ export default function MessageList(props: Props) {
       )}
       {conversationTyping && !typingAgent && (
         <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="mt-6 flex justify-center" aria-live="polite">
-          <div className="rounded-2xl border border-line bg-panel px-4 py-2.5">
+          <div className="relative rounded-2xl bg-bubble px-4 py-3">
+            <BubbleTail side="start" className="text-bubble" />
             <ReasoningLine running />
           </div>
         </motion.div>
@@ -759,12 +794,7 @@ export default function MessageList(props: Props) {
           {liveQa.width ? ` at ${liveQa.width} px` : liveQa.label ? ` (${liveQa.label})` : ""}
         </p>
       )}
-      {!loading && !timeline.length && (
-        <div className="py-16 text-center">
-          <p className="text-[15px] font-medium text-ink">No messages yet</p>
-          <p className="mt-1 text-[14px] text-ink-3">Describe what you want built. Type @ to address a teammate, or / for a command.</p>
-        </div>
-      )}
+      {!loading && !timeline.length && <ChatEmptyState />}
     </CardSurfaceProvider>
   );
 }

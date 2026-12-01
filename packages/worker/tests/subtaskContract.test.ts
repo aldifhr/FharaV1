@@ -5,6 +5,7 @@ import {
   acceptanceFromGates,
   defaultGatesForKind,
   evaluateGates,
+  escalationQuestion,
   routeEscalation,
   type Escalation,
 } from "@/api/functions/lib/subtaskContract";
@@ -12,6 +13,7 @@ import { tierForRole } from "@/api/functions/lib/modelTiers";
 import { detectEscalation, escalationFromAnswer, isEscalatedError, escalatedError } from "@/execution/escalation";
 import { isPermanentSubtaskError } from "@/scheduler/dagScheduler";
 import { handleEscalation, seedAllowedEscalations } from "@/services/runner/escalation";
+import { buildStateFromDb } from "@/services/runner/state";
 import { TaskLlmResolver, type PoolConnection } from "@/llm/resolver";
 import { ProviderHealthRegistry } from "@/llm/health";
 import { tool_call } from "@/governance/registry";
@@ -324,6 +326,24 @@ describe("escalation (plan 022)", () => {
     expect(routeEscalation({ kind: "security", reason: "r" }, { subtaskKey: "s", permissionMode: "full_access", replansLeft: 3, repeated: false }).route).toBe("ask_user");
   });
 
+  it("user-facing questions read naturally and keep the executor's reason verbatim", () => {
+    const reason = "No auth interface exists; /api/results needs a trusted caller and per-user access.";
+    const escalation: Escalation = { kind: "security", detail: "GET /api/results", reason };
+    const question = escalationQuestion("implement-backend", escalation);
+    expect(question).toBe(
+      `"implement-backend" is blocked on a security decision. GET /api/results ${reason} How should we handle this?`
+    );
+    expect(question).not.toContain("stopped:");
+    expect(question).not.toContain("How should the team proceed?");
+    const routed = routeEscalation(escalation, {
+      subtaskKey: "implement-backend",
+      permissionMode: "full_access",
+      replansLeft: 3,
+      repeated: false,
+    });
+    expect(routed).toMatchObject({ route: "ask_user", question });
+  });
+
   function fakeCtx(permissionMode: string, replansLeft: number) {
     const calls: Record<string, any[]> = { pauseForInput: [], logEvent: [], recordSubtaskAcceptance: [] };
     const api = {
@@ -368,7 +388,8 @@ describe("escalation (plan 022)", () => {
     await handleEscalation(ctx as any, "implement", dep, "e1");
     expect(calls.pauseForInput).toHaveLength(1);
     expect(calls.pauseForInput[0].options).toEqual(["Allow the dependency", "Do it without a new dependency"]);
-    expect(ctx.waitingForInput).toMatch(/Allow the new dependency\?/);
+    expect(ctx.waitingForInput).toContain('"implement" needs a dependency that is not in scope yet.');
+    expect(ctx.waitingForInput).toContain("Should we allow it?");
     expect(ctx.decisionTerminal).toBe(true);
     expect(calls.logEvent[0]).toMatchObject({ type: "subtask.escalated", payload: { kind: "new_dependency", route: "ask_user" } });
     expect(calls.recordSubtaskAcceptance[0]).toMatchObject({ key: "implement", acceptanceStatus: "escalated", escalation: dep });
@@ -383,6 +404,36 @@ describe("escalation (plan 022)", () => {
     // The same escalation again after the replan goes to the user.
     await handleEscalation(ctx as any, "implement", dep);
     expect(calls.pauseForInput).toHaveLength(1);
+  });
+
+  it("stops after three unanswered escalations of the same subtask and kind (plan 058)", async () => {
+    const { ctx, calls } = fakeCtx("full_access", 3);
+    const security: Escalation = { kind: "security", reason: "Need a real authentication decision" };
+    for (let i = 0; i < 3; i++) {
+      ctx.waitingForInput = null; // a new invocation after each answer
+      await handleEscalation(ctx as any, "implement-backend", security);
+    }
+    expect(calls.pauseForInput).toHaveLength(3);
+    ctx.waitingForInput = null;
+    await handleEscalation(ctx as any, "implement-backend", security);
+    expect(calls.pauseForInput).toHaveLength(3); // no fourth question
+    expect(ctx.state.terminalFailure).toContain("escalated 4 times");
+    expect(calls.logEvent.some((event) => event.type === "subtask.escalation_loop_stopped")).toBe(true);
+  });
+
+  it("seeds escalation counts from persisted subtask rows so a requeue cannot reset the bound", () => {
+    const { state } = buildStateFromDb({
+      subtasks: [
+        {
+          key: "implement-backend",
+          status: "blocked",
+          escalationCount: 3,
+          escalation: { kind: "security", reason: "r" },
+        } as unknown as Parameters<typeof buildStateFromDb>[0]["subtasks"][number],
+      ],
+      fileChanges: [],
+    });
+    expect(state.escalationCounts?.get("implement-backend:security")).toBe(3);
   });
 
   it("a positive answer to the escalation question allows it on the next run; a declining one does not", () => {

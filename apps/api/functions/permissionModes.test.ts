@@ -84,7 +84,7 @@ describe("orchestration.autoApprove", () => {
 });
 
 describe("tasks.createFromCommand permission mode", () => {
-  test("uses the composer's mode, else the project default, else supervised", async () => {
+  test("uses the composer's mode, else the project default, else full access", async () => {
     const { t, projectId } = await setup();
     const plain = await t.mutation(api.tasks.createFromCommand, { projectId, command: "first" });
     const picked = await t.mutation(api.tasks.createFromCommand, { projectId, command: "second", permissionMode: "full_access" });
@@ -93,6 +93,6 @@ describe("tasks.createFromCommand permission mode", () => {
     const modes = await t.run(async (ctx) =>
       Promise.all([plain, picked, defaulted].map(async (id) => (await ctx.db.get(id))?.permissionMode))
     );
-    expect(modes).toEqual(["supervised", "full_access", "auto_edits"]);
+    expect(modes).toEqual(["full_access", "full_access", "auto_edits"]);
   });
 });

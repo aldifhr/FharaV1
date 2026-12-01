@@ -576,6 +576,8 @@ export const getContext = internalQuery({
       activeTask,
       llmProviders,
       autoCreateChatTasks: project.autoCreateChatTasks,
+      // Plan 043: the conversation's goal rides into the turn context.
+      goal: conversation?.goal,
     };
   },
 });

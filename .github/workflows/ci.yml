@@ -52,6 +52,9 @@ jobs:
       - name: Guards (code budget, UI rules, import cycles, module naming, test hygiene)
         run: pnpm run check:guards
 
+      - name: Lint ratchet (oxlint)
+        run: pnpm run lint:check
+
       - name: Script tests (node:test)
         run: pnpm run test:scripts
 

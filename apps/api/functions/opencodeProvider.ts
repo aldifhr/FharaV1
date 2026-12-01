@@ -233,27 +233,23 @@ export const setEnabled = mutation({
   },
 });
 
-/**
- * The plan 035 switch the run context still forwards: only while no
- * OpenCode provider row exists. Once the row exists the ordered list
- * decides, so the worker gets the neutral "api" baseline (which also stops
- * a legacy per-agent `executionRuntime: "opencode"` or the env default from
- * taking over again).
- */
-/** Plan 057: the driver rides along with the legacy switch. */
+/** Plan 057: the driver rides along with the explicit runtime choice. */
 type LegacyOpencode = {
   runtime: "api" | "opencode";
   model: string;
   driver?: "opencode" | "codex";
 };
 
+/**
+ * The explicit Settings choice is authoritative. With no choice, the run
+ * context omits the runtime so the worker's own default applies — the agent
+ * then runs through the native CLI with a terminal in the project checkout.
+ * A seeded OpenCode provider row no longer forces the API path: provider and
+ * model selection are resolved separately by the worker's LLM resolver.
+ */
 export async function effectiveLegacyOpencode(
-  ctx: Ctx,
+  _ctx: Ctx,
   legacy: LegacyOpencode | null
 ): Promise<LegacyOpencode | null> {
-  const row = await findOpencodeRow(ctx);
-  if (row) {
-    return { runtime: "api", model: "", ...(legacy?.driver ? { driver: legacy.driver } : {}) };
-  }
   return legacy;
 }

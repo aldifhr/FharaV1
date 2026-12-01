@@ -4,7 +4,7 @@
  * enabled agent can serve.
  */
 import type { AgentDefinition, ExecutionPlan } from "@/types";
-import { routeCapability, capabilitiesOf, normalizeCapability, unroutedReason } from "./capabilities";
+import { routeCapability, capabilitiesOf, normalizeCapability, offeredCapabilities, unroutedReason } from "./capabilities";
 import { canWriteAny, permissionsForAgent } from "@/utils/rolePolicy";
 import { applyArchitectureGate } from "./architecture";
 import { finishPlanOwnership } from "./responseOwner";
@@ -22,6 +22,36 @@ export interface RoutingAdjustment {
 /** O1 architecture flag + backstop → CTO decision node; O2 code-only gates + Response Owner. */
 export function gateArchitecture(plan: ExecutionPlan, input: Pick<PlannerInput, "command" | "request" | "agents">, notes: string[]): ExecutionPlan {
   return finishPlanOwnership(applyArchitectureGate(plan, { command: input.request ?? input.command, agents: input.agents }, notes), input.agents, notes);
+}
+
+/**
+ * Plan 048: correct a capability label the LLM emitted outside the closed
+ * registry. This is NOT a fallback owner: the replacement is the capability
+ * the classifier already chose from the registry for this task. A capability
+ * any enabled agent declares is left alone (custom Shell Runner roles still
+ * work), and an unmatched plan is still refused downstream by ensureRoutable.
+ */
+export function normalizePlannerCapabilities(
+  plan: ExecutionPlan,
+  agents: AgentDefinition[],
+  fallbackCapability: string | undefined,
+  notes: string[]
+): ExecutionPlan {
+  if (!fallbackCapability) return plan;
+  const offered = offeredCapabilities(agents);
+  const fallback = normalizeCapability(fallbackCapability);
+  if (!offered.includes(fallback)) return plan;
+  let changed = false;
+  const subtasks = plan.subtasks.map((subtask) => {
+    if (subtask.kind !== "shell" && subtask.kind !== "code_change") return subtask;
+    if (offered.includes(normalizeCapability(subtask.capability))) return subtask;
+    changed = true;
+    notes.push(
+      `Planner used undeclared capability "${subtask.capability}" for "${subtask.key}"; relabelled to "${fallback}" from the task classification.`
+    );
+    return { ...subtask, capability: fallback };
+  });
+  return changed ? { ...plan, subtasks } : plan;
 }
 
 /**

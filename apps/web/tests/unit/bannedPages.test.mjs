@@ -3,8 +3,8 @@ import { existsSync } from "node:fs";
 import test from "node:test";
 import { sidebarNavLinks } from "../../components/sidebar/navLinks.ts";
 
-// Pages removed on purpose; they must not come back through a route, the sidebar or ⌘K
-// (⌘K lists the same `sidebarNavLinks`).
+// Pages removed on purpose; they must not come back through a route or the sidebar
+// (`sidebarNavLinks` feeds the sidebar and the workspace nav).
 const BANNED = ["/playground", "/intelligence", "/knowledge", "/incidents", "/browser-lab"];
 
 test("banned pages have no route and no nav entry", () => {

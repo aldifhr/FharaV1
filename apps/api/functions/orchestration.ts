@@ -2770,6 +2770,24 @@ export const mergeBranchCompleted = internalMutation({
   },
 });
 
+/**
+ * Plan 052: tasks currently using the project's shared checkout. A task with
+ * its own worktree does not count — its merge never switches the main checkout.
+ */
+export const activeSharedCheckoutTasks = internalQuery({
+  args: { projectId: v.id("projects"), excludeTaskId: v.id("tasks") },
+  handler: async (ctx, args) => {
+    const active = new Set(["queued", "running", "needs_approval", "waiting_input", "paused"]);
+    const rows = await ctx.db
+      .query("tasks")
+      .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
+      .take(200);
+    return rows
+      .filter((task) => task._id !== args.excludeTaskId && active.has(task.status) && !task.worktreePath)
+      .map((task) => ({ taskId: task._id, title: task.title }));
+  },
+});
+
 export const getDiscardContext = internalQuery({
   args: { taskId: v.id("tasks") },
   handler: async (ctx, args) => {
@@ -2825,20 +2843,40 @@ export const cleanupWorktreeContext = internalQuery({
 /** Bounded batch of finished tasks whose worktree may be removed now. */
 const WORKTREE_SWEEP_BATCH = 20;
 
+/** Plan 052: per-project cleanup settings for the worktree sweep. */
+export const worktreeCleanupProjects = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const projects = await ctx.db.query("projects").take(500);
+    return projects.map((project) => ({
+      projectId: project._id,
+      mode: project.worktreeCleanupMode ?? "inherit",
+      retentionHours: project.worktreeRetentionHours,
+    }));
+  },
+});
+
 export const listStaleWorktreeTasks = internalQuery({
-  args: { now: v.number(), retentionMs: v.number() },
+  args: {
+    now: v.number(),
+    retentionMs: v.number(),
+    excludedProjects: v.optional(v.array(v.string())),
+    retentionByProject: v.optional(v.record(v.string(), v.number())),
+  },
   handler: async (ctx, args) => {
-    const cutoff = args.now - args.retentionMs;
-    const out: Array<{ taskId: Id<"tasks"> }> = [];
+    const excluded = new Set(args.excludedProjects ?? []);
+    const out: Array<{ taskId: Id<"tasks">; projectId: Id<"projects"> }> = [];
     for (const status of FINISHED_TASK_STATUSES) {
       const rows = await ctx.db
         .query("tasks")
-        .withIndex("by_status_and_updated", (q) => q.eq("status", status).lt("updatedAt", cutoff))
+        .withIndex("by_status_and_updated", (q) => q.eq("status", status))
         .order("asc")
         .take(200);
       for (const task of rows) {
         if (out.length >= WORKTREE_SWEEP_BATCH) break;
-        if (!task.worktreePath) continue;
+        if (!task.worktreePath || excluded.has(task.projectId)) continue;
+        const retentionMs = args.retentionByProject?.[task.projectId] ?? args.retentionMs;
+        if (task.updatedAt >= args.now - retentionMs) continue;
         const pushes = await ctx.db
           .query("taskPushes")
           .withIndex("by_task", (q) => q.eq("taskId", task._id))
@@ -2860,9 +2898,9 @@ export const listStaleWorktreeTasks = internalQuery({
             pushes: pushes.map((push) => ({ status: push.status, prState: push.prState })),
           },
           args.now,
-          args.retentionMs
+          retentionMs
         );
-        if (blocker === null) out.push({ taskId: task._id });
+        if (blocker === null) out.push({ taskId: task._id, projectId: task.projectId });
       }
       if (out.length >= WORKTREE_SWEEP_BATCH) break;
     }

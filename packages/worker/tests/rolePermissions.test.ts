@@ -17,7 +17,7 @@ import {
   writeDenial,
 } from "@/utils/rolePolicy";
 import { tool_call } from "@/governance/registry";
-import { ROLES, ROLE_KEYS, permissionsFromTools } from "@/api/functions/lib/roles";
+import { ROLES, ROLE_KEYS, permissionsFromTools, resolveRoleKey } from "@/api/functions/lib/roles";
 import type { FallbackHandle } from "@/effects/llmCall";
 import type { GlobalLLMConfig, LLMProvider } from "@/llm";
 import type { AgentDefinition, PlanSubtask } from "@/types";
@@ -84,7 +84,7 @@ describe("role permission table", () => {
   it("Frontend and Backend write application code; DevOps writes only scoped infrastructure", () => {
     const writers = ROLE_KEYS.filter((key) => ROLES[key].permissions.write === true);
     expect(writers.sort()).toEqual(["backend", "frontend"]);
-    for (const key of ["cto", "qa", "designer"] as const) {
+    for (const key of ["cto", "qa", "designer", "growth"] as const) {
       expect(ROLES[key].permissions.write).toBe(false);
       expect(ROLES[key].defaultTools).not.toContain("write_file");
     }
@@ -113,6 +113,9 @@ describe("role permission table", () => {
   });
 
   it("resolves titles and aliases; a custom role keeps what its tools allowed", () => {
+    expect(resolveRoleKey("growth")).toBe("growth");
+    expect(resolveRoleKey("Growth Specialist")).toBe("growth");
+    expect(permissionsForAgent(agent("Growth")).write).toBe(false);
     expect(permissionsForAgent(agent("UI/UX Designer")).write).toBe(false);
     expect(permissionsForAgent(agent("QA Engineer")).shell).toBe("verify");
     expect(permissionsForAgent(agent("technical-writer")).write).toBe(true);
@@ -136,7 +139,7 @@ describe("role permission table", () => {
 });
 
 describe("executor: read-only roles never stage a file change", () => {
-  for (const role of ["cto", "qa"]) {
+  for (const role of ["cto", "qa", "growth"]) {
     it(`${role}: code_change refused before any LLM call`, async () => {
       const { provider, calls } = counting(WRITE_REPLY);
       const saved: FileDiff[] = [];
@@ -225,7 +228,7 @@ describe("executor: shell permissions", () => {
 describe("governance broker follows the role policy", () => {
   const ctx = (role: string) => ({ workspacePath: "/tmp/none", agentRole: role, audit: async () => undefined }) as never;
   it("read-only roles may not write_file", async () => {
-    for (const role of ["qa", "cto"]) {
+    for (const role of ["qa", "cto", "growth"]) {
       const result = await tool_call({ ctx: ctx(role), supportedTools: ["write_file"], name: "write_file", args: { path: "a.txt", content: "x" } });
       expect(result.ok, role).toBe(false);
       expect((result as { reason?: string }).reason ?? "").toMatch(/read-only-role/);

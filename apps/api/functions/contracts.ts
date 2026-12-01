@@ -48,6 +48,9 @@ export const recordSubtaskAcceptance = internalMutation({
       ...(args.acceptanceStatus === "escalated"
         ? {
             escalation: args.escalation,
+            // Plan 058: the count survives the answer-requeue that resets the
+            // worker's in-memory state, so a repeated escalation can be stopped.
+            escalationCount: (subtask.escalationCount ?? 0) + 1,
             ...(subtask.status === "completed" ? {} : { status: "blocked" as const, error: args.acceptanceReason?.slice(0, 500) }),
           }
         : {}),

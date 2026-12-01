@@ -1,4 +1,5 @@
 import { query } from "@fhara/runtime/functions";
+import { v } from "@fhara/runtime/values";
 import type { Id } from "@fhara/runtime/data";
 import { projectAgentDoc } from "./agents";
 import { visibleProjects } from "./lib/authz";
@@ -21,10 +22,11 @@ const TERMINAL = new Set(["done", "failed", "rejected", "cancelled"]);
  * plus recent failed tasks as information (`failed`, never counted).
  */
 export const list = query({
-  args: {},
-  handler: async (ctx) => {
-    // Scoped to the projects the caller may see (core H5).
-    const visibleDocs = await visibleProjects(ctx);
+  args: { projectId: v.optional(v.id("projects")) },
+  handler: async (ctx, { projectId }) => {
+    // Scoped to the projects the caller may see (core H5), and to one project
+    // when the caller asked for it (/inbox?project=<id> from the sidebar).
+    const visibleDocs = (await visibleProjects(ctx)).filter((p) => !projectId || p._id === projectId);
     const visible = new Set(visibleDocs.map((p) => p._id as string));
     const waiting = await collectNeedsYou(ctx, new Map(visibleDocs.map((p) => [p._id as string, p])));
     const pendingRows = (

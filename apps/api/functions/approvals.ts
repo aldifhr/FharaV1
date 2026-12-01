@@ -4,7 +4,7 @@ import { assertProjectAccess, canViewProject, getViewerId, getVisibleTask } from
 import { recordAudit } from "./lib/recordAudit";
 import { onPlanApproved, onPlanRejected } from "./planReview";
 import { scheduleDecisionEvaluation } from "./lib/calibration/store";
-import { resolveCommandApproval } from "./commandApprovals";
+import { resolveCommandApproval, resolveNativeWriteApproval } from "./commandApprovals";
 import { isCommandApprovalKind } from "./lib/commandApprovalKinds";
 import { signalApprovalDecision } from "./taskSignals";
 import { appendTaskEvent } from "./lib/taskEvents";
@@ -62,6 +62,10 @@ export const approve = mutation({
       await resolveCommandApproval(ctx, approval, "allow");
       return true;
     }
+    if ((approval.payload as { inlineToolCall?: unknown } | undefined)?.inlineToolCall === true) {
+      await resolveNativeWriteApproval(ctx, approval, "allow");
+      return true;
+    }
     const now = Date.now();
     await ctx.db.patch(args.approvalId, { status: "approved", resolvedAt: now });
     // Durable signal + wake, in this same mutation (taskSignals.ts).
@@ -103,6 +107,10 @@ export const reject = mutation({
     if (!shown.ok) throw new Error(shown.reason);
     if (isCommandApprovalKind(approval.kind)) {
       await resolveCommandApproval(ctx, approval, "deny");
+      return true;
+    }
+    if ((approval.payload as { inlineToolCall?: unknown } | undefined)?.inlineToolCall === true) {
+      await resolveNativeWriteApproval(ctx, approval, "deny");
       return true;
     }
     const now = Date.now();

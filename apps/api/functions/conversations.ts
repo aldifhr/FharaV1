@@ -14,6 +14,7 @@ import { projectTeamIds } from "./lib/projectTeam";
 import { isSystemLine } from "./lib/systemLine";
 import { syncConversationThread } from "./lib/threadIndex";
 import { deleteConversationCascade } from "./lib/conversationCascade";
+import { permissionModeValidator } from "./lib/permissionModes";
 
 /**
  * Plan 007 (addendum §2): conversation participation as a persisted concept,
@@ -280,6 +281,50 @@ export const getActive = query({
       return agent ? [participantView(agent, row.joinedAt)] : [];
     });
     return { conversation, participants };
+  },
+});
+
+/**
+ * Plan 041: remember the composer's permission mode and model on the project
+ * conversation. Personal and task chats have no project composer, so they are
+ * refused. Only supplied fields change; an unset value keeps legacy behaviour.
+ */
+export const setChatSettings = mutation({
+  args: {
+    conversationId: v.id("conversations"),
+    permissionMode: v.optional(permissionModeValidator),
+    preferredModelRowId: v.optional(v.union(v.id("llmModels"), v.null())),
+    workspaceStrategy: v.optional(v.union(v.literal("local"), v.literal("worktree"))),
+  },
+  handler: async (ctx, args) => {
+    const conversation = await ctx.db.get(args.conversationId);
+    if (!conversation) throw new Error("Conversation not found");
+    await assertConversationAccess(ctx, conversation);
+    if (!conversation.projectId || conversation.taskId) throw new Error("Chat settings are only for project chats");
+    await ctx.db.patch(conversation._id, {
+      ...(args.permissionMode !== undefined ? { permissionMode: args.permissionMode } : {}),
+      ...(args.preferredModelRowId !== undefined ? { preferredModelRowId: args.preferredModelRowId ?? undefined } : {}),
+      ...(args.workspaceStrategy !== undefined ? { workspaceStrategy: args.workspaceStrategy } : {}),
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+/**
+ * Plan 043: a durable goal for this project chat. The chat turn builder reads
+ * it from the conversation and puts it in the system section, so it steers
+ * every reply in the thread. An empty goal clears it.
+ */
+export const setGoal = mutation({
+  args: { conversationId: v.id("conversations"), goal: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const conversation = await ctx.db.get(args.conversationId);
+    if (!conversation) throw new Error("Conversation not found");
+    await assertConversationAccess(ctx, conversation);
+    if (!conversation.projectId || conversation.taskId) throw new Error("Goals are only for project chats");
+    const goal = (args.goal ?? "").trim().slice(0, 1000);
+    await ctx.db.patch(conversation._id, { goal: goal || undefined, updatedAt: Date.now() });
+    return { goal: goal || null };
   },
 });
 

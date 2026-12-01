@@ -1,32 +1,30 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  AtSign,
   Bold,
   ChevronDown,
   ChevronUp,
   Code,
   Edit2,
   FileText,
+  Folder,
+  FolderGit2,
   Italic,
   List,
   Loader2,
-  Mic,
-  Plus,
   RotateCcw,
   SendHorizontal,
   Shield,
-  Slash,
   Square,
-  Sparkles,
   SquareCode,
-  Type,
   X,
 } from "lucide-react";
 import { agentName, roleLabel } from "@/lib/agentRoles";
 import InitialAvatar from "../InitialAvatar";
 import { QuoteBar, type ChatQuote } from "./QuoteBlock";
+import ComposerToolsMenu from "./ComposerToolsMenu";
 import { useToast } from "../Toasts";
+import useVoiceInput from "./useVoiceInput";
 import { useAutoGrowRef, type QueuedMessage } from "./useChatQueue";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { useUiPref } from "@/lib/uiPrefs";
@@ -50,27 +48,8 @@ type MentionOption = { kind: "agent"; agent: MentionAgent } | { kind: "file"; pa
 /** Project-chat default: the registry's project builtins (ChatPanel adds team skills). */
 const DEFAULT_SLASH_ENTRIES: SlashMenuEntry[] = slashMenuEntries("project", []);
 
-const tool =
-  "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-3 outline-none transition hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/30 disabled:opacity-40";
 const rowBtn =
   "flex h-7 w-7 items-center justify-center rounded-md text-ink-3 outline-none transition hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/30 disabled:cursor-not-allowed disabled:opacity-30";
-
-type SpeechRecognitionLike = {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  start: () => void;
-  stop: () => void;
-  onresult: ((event: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
-  onend: (() => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-};
-
-function speechCtor(): (new () => SpeechRecognitionLike) | null {
-  if (typeof window === "undefined") return null;
-  const w = window as unknown as Record<string, unknown>;
-  return ((w.SpeechRecognition ?? w.webkitSpeechRecognition) as (new () => SpeechRecognitionLike) | undefined) ?? null;
-}
 
 export default function ChatComposer({
   draft,
@@ -108,6 +87,9 @@ export default function ChatComposer({
   onKeyIntercept,
   slashCommands = DEFAULT_SLASH_ENTRIES,
   stop = null,
+  steer = null,
+  workspaceStrategy = null,
+  onWorkspaceStrategyChange,
   dock = null,
 }: {
   draft: string;
@@ -155,6 +137,11 @@ export default function ChatComposer({
   slashCommands?: SlashMenuEntry[];
   /** The reply in flight (useReplyStop): a Stop button beside Send; the composer stays usable. */
   stop?: ReplyStop | null;
+  /** Plan 043: inject this draft into the running reply instead of starting a new turn. */
+  steer?: { onSteer: (text: string) => void; busy?: boolean } | null;
+  /** Plan 049: where tasks from this chat run. Absent = the worker's auto policy. */
+  workspaceStrategy?: "local" | "worktree" | null;
+  onWorkspaceStrategyChange?: (strategy: "local" | "worktree") => void;
   /** Docked above the input inside the composer frame (the project's open tasks). */
   dock?: React.ReactNode;
 }) {
@@ -174,12 +161,11 @@ export default function ChatComposer({
   const targetRef = useRef<HTMLDivElement>(null);
   const [modeOpen, setModeOpen] = useState(false);
   const modeRef = useRef<HTMLDivElement>(null);
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const workspaceRef = useRef<HTMLDivElement>(null);
   const [enhancing, setEnhancing] = useState(false);
   const [enhanceError, setEnhanceError] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
-  const [speechSupported, setSpeechSupported] = useState(false);
-  const [listening, setListening] = useState(false);
-  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const narrow = useMediaQuery("(max-width: 639px)", false);
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -200,6 +186,7 @@ export default function ChatComposer({
     if (ok !== false) setAttachments((list) => list.filter((a) => !sent.includes(a)));
   };
   const send = () => void submit(false);
+  const voice = useVoiceInput({ draft, onDraftChange, onSend: send });
 
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const text = e.clipboardData.getData("text/plain");
@@ -221,10 +208,6 @@ export default function ChatComposer({
     if (quoteId) textareaRef.current?.focus();
   }, [quoteId, textareaRef]);
 
-  // Feature-detect after mount (SSR has no window): no mic button without the API.
-  useEffect(() => setSpeechSupported(speechCtor() !== null), []);
-  useEffect(() => () => recognitionRef.current?.stop(), []);
-
   useEffect(() => {
     if (!targetOpen) return;
     const onDown = (e: MouseEvent) => !targetRef.current?.contains(e.target as Node) && setTargetOpen(false);
@@ -236,6 +219,18 @@ export default function ChatComposer({
       document.removeEventListener("keydown", onKey);
     };
   }, [targetOpen]);
+
+  useEffect(() => {
+    if (!workspaceOpen) return;
+    const onDown = (e: MouseEvent) => !workspaceRef.current?.contains(e.target as Node) && setWorkspaceOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setWorkspaceOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [workspaceOpen]);
 
   useEffect(() => {
     if (!modeOpen) return;
@@ -314,32 +309,6 @@ export default function ChatComposer({
       return;
     }
     addAttachment(file.name, text);
-  };
-
-  const toggleMic = () => {
-    if (listening) {
-      recognitionRef.current?.stop();
-      return;
-    }
-    const Ctor = speechCtor();
-    if (!Ctor) return;
-    const rec = new Ctor();
-    rec.lang = navigator.language || "en-US";
-    rec.interimResults = true;
-    rec.continuous = false;
-    const base = draftRef.current ? `${draftRef.current.replace(/\s+$/, "")} ` : "";
-    rec.onresult = (event) => {
-      let transcript = "";
-      for (let i = 0; i < event.results.length; i += 1) transcript += event.results[i][0].transcript;
-      onDraftChange(base + transcript);
-    };
-    rec.onerror = (event) => {
-      if (event.error !== "aborted" && event.error !== "no-speech") toast("error", "Voice input stopped", event.error);
-    };
-    rec.onend = () => setListening(false);
-    recognitionRef.current = rec;
-    setListening(true);
-    rec.start();
   };
 
   const handleEnhance = async () => {
@@ -440,7 +409,7 @@ export default function ChatComposer({
     "absolute bottom-full left-0 z-30 mb-2 max-h-64 w-full overflow-y-auto rounded-xl border border-line bg-panel py-1 shadow-[0_12px_32px_-12px_rgba(20,20,40,0.3)]";
 
   return (
-    <div className="shrink-0 bg-panel px-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-1 sm:px-8 lg:px-10">
+    <div className="shrink-0 bg-panel px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 sm:px-6">
       <div className="relative flex flex-col gap-2">
         {slashOpen && (
           <SlashMenu
@@ -540,12 +509,12 @@ export default function ChatComposer({
         )}
 
         {/* One frame: the docked task list, then the input box on top of it. */}
-        <div className={dock ? "rounded-2xl border border-line bg-panel-2 p-1.5" : undefined}>
+        <div className={dock ? "rounded-[20px] border border-line bg-panel-2 p-2" : undefined}>
           {dock}
-          <div className="rounded-2xl border border-line-strong bg-panel shadow-sm transition focus-within:border-ink/30">
+          <div className="rounded-[18px] border border-line bg-panel shadow-[0_10px_30px_-20px_rgba(20,20,40,0.35)] transition focus-within:border-line-strong focus-within:shadow-[0_14px_36px_-20px_rgba(20,20,40,0.45)]">
             {quote && onCancelQuote && <QuoteBar quote={quote} onCancel={onCancelQuote} />}
             {formatOpen && (
-              <div className="flex items-center gap-0.5 border-b border-line px-2 py-1" role="toolbar" aria-label="Formatting">
+              <div className="flex items-center gap-0.5 border-b border-line px-4 py-2" role="toolbar" aria-label="Formatting">
                 <button type="button" className={rowBtn} aria-label="Bold (⌘B)" title="Bold (⌘B)" onClick={() => insertAtCursor("**", "**", "bold")}>
                   <Bold size={14} />
                 </button>
@@ -584,6 +553,7 @@ export default function ChatComposer({
             )}
             <textarea
               ref={textareaRef}
+              data-chat-composer-input=""
               value={draft}
               onChange={(e) => {
                 setEnhanceError("");
@@ -600,13 +570,23 @@ export default function ChatComposer({
               aria-activedescendant={slashOpen ? `composer-slash-${activeIndex}` : mentionOpen ? `composer-mention-${activeIndex}` : undefined}
               aria-describedby={usage ? "composer-slash-usage" : undefined}
               placeholder={placeholder ?? (narrow ? `Message ${projectName}` : `Message ${projectName}, or type / for a command`)}
-              className="block w-full resize-none bg-transparent px-4 pb-1 pt-3 text-base leading-6 text-ink outline-none placeholder:text-ink-3 sm:text-[15px]"
-              style={{ minHeight: 48, maxHeight: 200 }}
+              className="block w-full resize-none bg-transparent px-5 pb-2 pt-4 text-base leading-7 text-ink outline-none placeholder:text-ink-3 sm:text-[15px]"
+              style={{ minHeight: 56, maxHeight: 200 }}
             />
-            <div className="flex items-center gap-0.5 px-2 pb-2">
-              <button type="button" className={tool} aria-label="Attach a text file" title="Attach a text file" onClick={() => fileRef.current?.click()}>
-                <Plus size={17} />
-              </button>
+            <div className="flex items-center gap-0.5 px-3 pb-3">
+              <ComposerToolsMenu
+                onAttach={() => fileRef.current?.click()}
+                formatOpen={formatOpen}
+                onToggleFormat={() => setFormatOpen((open) => !open)}
+                onMention={() => insertAtCursor("@")}
+                onCommand={() => insertAtCursor("/")}
+                enhancing={enhancing}
+                canEnhance={Boolean(draft.trim())}
+                onEnhance={() => void handleEnhance()}
+                speechSupported={voice.supported}
+                listening={voice.listening}
+                onVoice={voice.toggle}
+              />
               <input
                 ref={fileRef}
                 type="file"
@@ -617,21 +597,6 @@ export default function ChatComposer({
                   if (file) void attachFile(file);
                 }}
               />
-              <button type="button" className={`${tool} ${formatOpen ? "bg-hover text-ink" : ""}`} aria-label="Formatting" aria-pressed={formatOpen} title="Formatting" onClick={() => setFormatOpen((o) => !o)}>
-                <Type size={16} />
-              </button>
-              {/* Plan 067: the mockup's @ and / shortcuts, wired to the menus that already exist. */}
-              <button type="button" className={tool} aria-label="Mention an agent or a file" title="Mention an agent or a file (@)" onClick={() => insertAtCursor("@")}>
-                <AtSign size={16} />
-              </button>
-              <button type="button" className={tool} aria-label="Run a command" title="Commands (/)" onClick={() => insertAtCursor("/")}>
-                <Slash size={16} />
-              </button>
-              {draft.trim() && (
-                <button type="button" className={`${tool} max-sm:hidden`} aria-label="Enhance prompt with AI" title="Enhance prompt with AI" disabled={enhancing} onClick={() => void handleEnhance()}>
-                  {enhancing ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
-                </button>
-              )}
               {targets.length > 0 && (
                 <div ref={targetRef} className="relative ml-1 min-w-0">
                   <button
@@ -704,6 +669,45 @@ export default function ChatComposer({
                   )}
                 </div>
               )}
+              {onWorkspaceStrategyChange && (
+                <div ref={workspaceRef} className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setWorkspaceOpen((o) => !o)}
+                    aria-haspopup="listbox"
+                    aria-expanded={workspaceOpen}
+                    aria-label={`Workspace: ${workspaceStrategy === "worktree" ? "New worktree" : workspaceStrategy === "local" ? "Current checkout" : "Auto"}`}
+                    title="Where tasks from this chat run"
+                    className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-[13px] text-ink-2 outline-none transition hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/30"
+                  >
+                    {workspaceStrategy === "worktree" ? <FolderGit2 size={14} className="shrink-0 text-ink-3" aria-hidden="true" /> : <Folder size={14} className="shrink-0 text-ink-3" aria-hidden="true" />}
+                    <span className="max-sm:hidden">{workspaceStrategy === "worktree" ? "New worktree" : workspaceStrategy === "local" ? "Checkout" : "Workspace"}</span>
+                    <ChevronDown size={13} className="shrink-0 text-ink-3" />
+                  </button>
+                  {workspaceOpen && (
+                    <ul role="listbox" aria-label="Workspace" className="absolute bottom-full left-0 z-30 mb-2 w-56 overflow-hidden rounded-xl border border-line bg-panel py-1 shadow-[0_12px_32px_-12px_rgba(20,20,40,0.3)]">
+                      {[
+                        { value: "local" as const, label: "Current checkout", hint: "Run in the project folder, no branch" },
+                        { value: "worktree" as const, label: "New worktree", hint: "Run on a dedicated task branch" },
+                      ].map((option) => (
+                        <li key={option.value} role="option" aria-selected={workspaceStrategy === option.value}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onWorkspaceStrategyChange(option.value);
+                              setWorkspaceOpen(false);
+                            }}
+                            className="flex w-full flex-col items-start px-3 py-2 text-left hover:bg-hover"
+                          >
+                            <span className={`text-[13.5px] text-ink ${workspaceStrategy === option.value ? "font-medium" : ""}`}>{option.label}</span>
+                            <span className="text-[12px] text-ink-3">{option.hint}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
               {models && onModelChange && <ModelPicker models={models} modelId={modelId} onModelChange={onModelChange} />}
               <span className="ml-auto" />
               {queue.length > 0 && (
@@ -716,6 +720,18 @@ export default function ChatComposer({
                   Send queue ({pendingCount})
                 </button>
               )}
+              {steer && draft.trim() && (
+                <button
+                  type="button"
+                  disabled={steer.busy}
+                  onClick={() => steer.onSteer(draft)}
+                  title="Steer the running reply with this draft"
+                  className="mr-1.5 flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-line px-2.5 text-[13px] font-medium text-ink outline-none transition hover:bg-hover focus-visible:ring-2 focus-visible:ring-ink/30 disabled:opacity-50"
+                >
+                  <SendHorizontal size={12} aria-hidden="true" />
+                  <span className="max-sm:hidden">Steer reply</span>
+                </button>
+              )}
               {stop && (
                 <button
                   type="button"
@@ -726,18 +742,6 @@ export default function ChatComposer({
                 >
                   <Square size={12} className="fill-current" aria-hidden />
                   {stopLabel(stop.stopping)}
-                </button>
-              )}
-              {speechSupported && (
-                <button
-                  type="button"
-                  className={`${tool} mr-1 ${listening ? "bg-hover text-ink" : ""}`}
-                  aria-label={listening ? "Stop voice input" : "Voice input"}
-                  aria-pressed={listening}
-                  title={listening ? "Stop voice input" : "Voice input"}
-                  onClick={toggleMic}
-                >
-                  <Mic size={16} />
                 </button>
               )}
               <span aria-hidden="true" className="mr-2 hidden shrink-0 text-[11px] text-ink-3 sm:inline">

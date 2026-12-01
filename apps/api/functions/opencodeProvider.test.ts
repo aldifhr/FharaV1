@@ -87,7 +87,7 @@ describe("backward compatibility with the plan 035 switch", () => {
     expect(list.map((m) => m.modelId)).toEqual(["opencode/beam-free", "x"]);
   });
 
-  test("without the row the legacy switch reaches the run context; with it, the neutral baseline", async () => {
+  test("an explicit runtime choice survives an OpenCode provider row", async () => {
     const t = runtimeTest(schema, modules);
     const taskId = await seedTask(t);
     await t.mutation(api.opencodeSettings.set, { runtime: "opencode", model: "opencode/beam-free" });
@@ -96,8 +96,8 @@ describe("backward compatibility with the plan 035 switch", () => {
 
     await t.mutation(api.opencodeProvider.setEnabled, { token: TOKEN, enabled: true });
     context = await t.query(internal.orchestration.getRunContext, { taskId });
-    expect(context?.opencodeRuntime).toBe("api");
-    expect(context?.opencodeModel).toBe("");
+    expect(context?.opencodeRuntime).toBe("opencode");
+    expect(context?.opencodeModel).toBe("opencode/beam-free");
     expect((await t.query(api.opencodeSettings.get, {})).viaModelList).toBe(true);
   });
 });

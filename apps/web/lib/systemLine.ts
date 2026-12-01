@@ -54,6 +54,21 @@ export function systemLineText(row: Row, label?: (name: string) => string): stri
   return legacyHandoffText(row, label);
 }
 
+const ROUTED_PREFIX = "Sent to ";
+const CTO_DIRECT_TEXT = "CTO answered directly";
+const CTO_ROUTED_PREFIX = "CTO → ";
+
+/**
+ * True for a row whose only content is routing: a handoff ("Sent to X") or a
+ * CTO decision ("CTO answered directly", "CTO → X"). Other System lines report
+ * task state and stay visible.
+ */
+export function isRoutingStatus(row: Row): boolean {
+  const text = systemLineText(row);
+  if (text === null) return false;
+  return text.startsWith(ROUTED_PREFIX) || text === CTO_DIRECT_TEXT || text.startsWith(CTO_ROUTED_PREFIX);
+}
+
 /** A System row is never a reply target (no Reply, no quote). */
 export const canReplyTo = (row: Row): boolean => systemLineText(row) === null && Boolean(row.content?.trim());
 

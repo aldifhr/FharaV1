@@ -1,0 +1,12 @@
+{
+  "should_trigger": [
+    "run prove-tests on this branch against main before opening a PR",
+    "check whether our new tests actually prove the changed code with revert and mutation checks",
+    "find unused code, skipped assertions, and test smells on this diff"
+  ],
+  "should_not_trigger": [
+    "write a phased implementation plan for a new feature",
+    "explain how mutation testing works conceptually",
+    "format this markdown file"
+  ]
+}

@@ -149,8 +149,13 @@ describe("detectOpencode", () => {
 describe("opencodeGateFor (isolation guard)", () => {
   const detected = { installed: true, version: "1.19.5", path: "/x/opencode", checkedAt: 1 };
 
-  it("refuses without worktree isolation", () => {
-    const gate = opencodeGateFor({ detection: detected, worktreeIsolation: false, env: {} });
+  it("allows the project checkout by default; refuses only with the opt-out set to 0", () => {
+    expect(opencodeGateFor({ detection: detected, worktreeIsolation: false, env: {} })).toEqual({ available: true });
+    const gate = opencodeGateFor({
+      detection: detected,
+      worktreeIsolation: false,
+      env: { ORCHESTRATOR_OPENCODE_ALLOW_UNISOLATED: "0" },
+    });
     expect(gate.available).toBe(false);
     expect(gate.reason).toMatch(/worktree isolation is off/);
   });

@@ -20,24 +20,27 @@ export function SectionToggle({
   chevron?: boolean;
 }) {
   return (
-    <div className="group/section flex h-8 items-center justify-between px-2.5">
+    <div className="group/section flex h-8 items-center gap-1 pl-1.5 pr-1">
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex items-center gap-1.5 rounded-md text-caption outline-none transition-colors hover:text-ink-2 focus-visible:ring-2 focus-visible:ring-brand/40"
+        className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[5px] py-1 text-[12px] font-medium text-ink-3 outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40"
       >
-        {chevron && <ChevronRight size={12} className={`text-ink-3 transition-transform ${open ? "rotate-90" : ""}`} aria-hidden="true" />}
-        <span>{title}</span>
-        {count !== undefined && <span className="rounded-[5px] border border-line px-1.5 py-px font-mono text-[10.5px] font-semibold tabular-nums text-ink-3">{count}</span>}
+        {chevron && <ChevronRight size={12} className={`shrink-0 transition-transform ${open ? "rotate-90" : ""}`} aria-hidden="true" />}
+        <span className="truncate">{title}</span>
       </button>
+      {/* The count sits at the row's right edge, like every other list row. */}
+      {count !== undefined && count > 0 && (
+        <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-ink-3">{count}</span>
+      )}
       {onAdd && (
         <button
           type="button"
           onClick={onAdd}
           aria-label={addLabel ?? `Add to ${title}`}
           title={addLabel ?? `Add to ${title}`}
-          className="flex h-6 w-6 items-center justify-center rounded-md text-ink-3 opacity-0 outline-none transition hover:bg-hover hover:text-ink focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ink/30 group-hover/section:opacity-100 [@media(hover:none)]:opacity-100"
+          className="flex h-6 w-6 items-center justify-center rounded-[5px] text-ink-3 opacity-0 outline-none transition hover:bg-hover hover:text-ink focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-brand/40 group-hover/section:opacity-100 [@media(hover:none)]:opacity-100"
         >
           <Plus size={14} />
         </button>

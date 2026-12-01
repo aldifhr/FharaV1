@@ -362,6 +362,9 @@ export async function createAuthoritativePlan(
       request: input.request,
       requirements: input.requirements,
       routingHint: input.routingHint,
+      // Plan 068: already-answered criteria reach the planner prompt so it
+      // never asks the same clarification twice.
+      sharedContext: input.sharedContext,
     });
     plan = created.plan;
     createdBy = created.createdBy;

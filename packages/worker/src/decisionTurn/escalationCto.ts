@@ -17,7 +17,7 @@
  * Expiry never picks an option.
  */
 import { classifyQuestion, USER_ONLY_CATEGORIES } from "@/api/functions/lib/questionPolicy";
-import { ESCALATION_LABELS, type Escalation, type EscalationKind } from "@/api/functions/lib/subtaskContract";
+import { escalationQuestion, type Escalation, type EscalationKind } from "@/api/functions/lib/subtaskContract";
 import { normalizePermissionMode } from "@/api/functions/lib/permissionModes";
 import type { RunContext } from "@/services/runner/types";
 import { CTO_QUESTION_SPEC } from "./ctoQuestion";
@@ -35,10 +35,7 @@ export const ESCALATION_CHOICES: Partial<Record<EscalationKind, [string, string]
   out_of_scope: ["Widen the scope to this file", "Keep the current scope"],
 };
 
-export function escalationQuestion(subtaskKey: string, escalation: Escalation): string {
-  const what = `${ESCALATION_LABELS[escalation.kind]}${escalation.detail ? ` (${escalation.detail})` : ""}`;
-  return `Subtask "${subtaskKey}" stopped: ${what}. ${escalation.reason}`;
-}
+export { escalationQuestion };
 
 /** Only the user may decide this one (the hard ceiling), whatever the CTO-first setting. */
 export function escalationNeedsUser(ctx: Pick<RunContext, "task">, subtaskKey: string, escalation: Escalation): string | null {

@@ -13,7 +13,7 @@ import { applyRoutingHint, taskRoutingHint } from "@/orchestrator/planningHint";
 import { policyForComplexity, subtaskTimeoutFor } from "@/orchestrator/policy";
 import { validateStoredPlan } from "@/orchestrator/planValidator";
 import { BudgetTracker } from "@/orchestrator/budget";
-import { createSharedTaskContext } from "@/orchestrator/taskContext";
+import { createSharedTaskContext, priorExecutionsFromSubtasks } from "@/orchestrator/taskContext";
 import type { GlobalLLMConfig } from "@/llm";
 import { LlmConcurrencyGate, runLlmCallWithFallback } from "@/effects/llmCall";
 import { classifyCommandSemantic } from "@/orchestrator/semanticClassifier";
@@ -49,7 +49,7 @@ import { executePlan } from "./runner/executePlan";
 import { createInitialPlan, type PlanningContext } from "./runner/planning";
 import { replanOnce, type ReplanLoopState } from "./runner/replan";
 import { planReviewGate } from "./runner/planReview";
-import { seedAllowedEscalations } from "./runner/escalation";
+import { clarificationGate } from "./runner/clarificationGate";
 import { archStopCancelled } from "./runner/archDecision";
 import { releaseAfterPause } from "./runner/pause";
 import { resolveTaskIsolation } from "./runner/isolationPolicy";
@@ -163,7 +163,12 @@ async function processTaskScoped(task: WorkerTask, deps: RunnerDeps): Promise<vo
   let worktreePath: string | undefined;
   const workspacePathBefore = workspacePath;
   // L3: isolation "auto" is decided per task (git repo, commit, clean checkout, local backend).
-  deps = await resolveTaskIsolation(deps, { taskId: task._id, projectId: project._id, workspacePath });
+  deps = await resolveTaskIsolation(
+    deps,
+    { taskId: task._id, projectId: project._id, workspacePath },
+    undefined,
+    (task as { workspaceStrategy?: "local" | "worktree" }).workspaceStrategy,
+  );
   if (deps.policy.worktreeIsolation) {
     try {
       const created = await deps.api.createBranch({
@@ -183,6 +188,16 @@ async function processTaskScoped(task: WorkerTask, deps: RunnerDeps): Promise<vo
       worktreePath = resolveWorkspacePath(deps.workspaceRoot, created.worktreePath);
       workspacePath = worktreePath;
       await fs.mkdir(workspacePath, { recursive: true });
+      if ((created as { recovered?: boolean }).recovered) {
+        await deps.api
+          .logEvent({
+            taskId: task._id,
+            projectId: project._id,
+            type: "worktree.recovered",
+            payload: { branchName, worktreePath },
+          })
+          ?.catch(() => undefined);
+      }
       // GOAT G9 / T6: the project's setup script, once per new worktree.
       await runSetupOnWorktreeCreate(deps.api, {
         taskId: task._id,
@@ -305,6 +320,9 @@ async function processTaskScoped(task: WorkerTask, deps: RunnerDeps): Promise<vo
     title: task.title,
     classification,
     instructions: (project as { instructions?: string }).instructions,
+    // Plan 060: a requeued run must see the CTO's decision from the stored
+    // subtask rows, or the implementer re-escalates "the decision is missing".
+    priorExecutions: priorExecutionsFromSubtasks(context?.subtasks),
   });
   // Plan 013 step 4: a re-queued run threads the user's answer(s) into
   // the shared context before planning/execution reads it.
@@ -415,6 +433,10 @@ async function processTaskScoped(task: WorkerTask, deps: RunnerDeps): Promise<vo
       }
     }
 
+    // Plan 068: subjective work with no testable criteria waits for the
+    // user's acceptance criteria before any subtask is dispatched.
+    if (await clarificationGate({ deps, taskId: task._id, projectId: project._id, planVersion: initial.planVersion, plan: initial.plan, sharedContext })) return;
+
     // Recovery (Phase 4): when the stored plan was adopted, this run
     // continues work a previous worker already persisted — seed the
     // execution state from the DB via the ONE builder shared with
@@ -437,14 +459,7 @@ async function processTaskScoped(task: WorkerTask, deps: RunnerDeps): Promise<vo
       appliedFilesBySubtask: new Map(),
       feedback: [],
     };
-    // Plan 022: the user's answer to an escalation question allows the
-    // escalated action for this run (a declining answer keeps the guard).
     const latestAnswer = [...sharedContext.decisions].reverse().find((entry) => entry.decision === "user_answer")?.reason;
-    seedAllowedEscalations(
-      state,
-      (context.subtasks ?? []) as Array<{ acceptanceStatus?: string; escalation?: { kind: string; detail?: string } }>,
-      latestAnswer
-    );
     // O2: the user answered a held CTO `stop` with cancel: the task ends
     // cancelled here (a resume answer just continues the stored plan).
     if (storedPlan && archStopCancelled(context.subtasks, latestAnswer)) {

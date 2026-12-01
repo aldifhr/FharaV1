@@ -168,7 +168,7 @@ export function ImportFromGithubModal({
 
       {notice && <p className="mt-4 text-[12.5px] text-ink-2">{notice}</p>}
 
-      {error && <p role="alert" className="mt-4 text-[13px] text-red-600 dark:text-red-400">{error}</p>}
+      {error && <p role="alert" className="mt-4 text-[13px] text-danger">{error}</p>}
 
       {result && (
         <div className="mt-5">

@@ -1,6 +1,6 @@
 
 import { Suspense, useMemo, useState } from "react";
-import { Link } from "@/lib/spaRouter";
+import { Link, useSearchParams } from "@/lib/spaRouter";
 import { useQuery } from "@fhara/runtime/react";
 import { AlertTriangle, ArrowUpRight, GitMerge, GitPullRequest, Layers, Search } from "lucide-react";
 import { api } from "@fhara/runtime/api";
@@ -104,7 +104,14 @@ function Metric({
  * the webhook/cron loop; no GitHub calls.
  */
 function PullRequestsPage() {
-  const prs = useQuery(api.pullRequests.list, {}) as PullRequest[] | undefined;
+  // The sidebar opens this scoped to the project the rail has open.
+  const projectId = useSearchParams().get("project") ?? undefined;
+  const projects = useQuery(api.projects.list, {}) as { _id: string; name: string }[] | undefined;
+  const projectName = projectId ? (projects ?? []).find((p) => p._id === projectId)?.name : undefined;
+  const prs = useQuery(
+    api.pullRequests.list,
+    projectId ? { projectId: projectId as never } : {},
+  ) as PullRequest[] | undefined;
   const [filter, setFilter] = useState<PrFilter>("all");
   const [attentionOnly, setAttentionOnly] = useState(false);
   const [search, setSearch] = useState("");
@@ -144,7 +151,7 @@ function PullRequestsPage() {
   return (
     <AppShell>
           <PageHeader
-            eyebrow={prs === undefined ? "All projects" : `${stats.total} pull requests`}
+            eyebrow={projectName ?? (prs === undefined ? "All projects" : `${stats.total} pull requests`)}
             title="Pull Requests"
             leading={
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-field border border-line bg-panel text-ink-2">

@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/_generated/**",
+    "**/vendor/**",
+    "**/patches/**",
+    "**/.git/**",
+    "**/*.min.js",
+    "apps/web/public/**",
+    "third-party-licenses/**"
+  ],
+  "categories": {
+    "correctness": "error"
+  }
+}

@@ -24,6 +24,8 @@ test("runSlash handles exactly the registry builtins it owns", () => {
   const m = src.match(/const runSlash[\s\S]*?text\.match\(\/\^\\\/\(([a-z|]+)\)/);
   assert.ok(m, "runSlash's command regex not found in useProjectSlash.ts");
   const handled = new Set(m[1].split("|"));
+  // Plan 043: /goal is handled by a literal prefix branch, not this regex.
+  handled.add("goal");
   const registry = FHARA_BUILTIN_COMMANDS.map((c) => c.name);
   for (const name of handled) assert.ok(registry.includes(name), `runSlash handles /${name}, which is not in the registry`);
   assert.deepEqual(
@@ -46,12 +48,12 @@ const names = (state) => state?.matches.map((e) => e.name) ?? null;
 
 test("'/' lists Commands first, then Skills", () => {
   const state = filterSlashEntries("/", project);
-  assert.deepEqual(names(state), ["memory", "push", "qa", "research", "review", "task", "frontend-design", "release-notes"]);
+  assert.deepEqual(names(state), ["goal", "memory", "push", "qa", "research", "review", "task", "frontend-design", "release-notes"]);
   const kinds = state.matches.map((e) => e.entryKind);
   const projectBuiltins = builtinCommandsForScope("project");
   assert.equal(kinds.indexOf("skill"), projectBuiltins.length, "skills follow every project builtin");
   assert.ok(kinds.slice(kinds.indexOf("skill")).every((k) => k === "skill"));
-  assert.deepEqual(state.matches.slice(0, 6).map((e) => e.name).sort(), projectBuiltins.map((c) => c.name).sort());
+  assert.deepEqual(state.matches.slice(0, projectBuiltins.length).map((e) => e.name).sort(), projectBuiltins.map((c) => c.name).sort());
 });
 
 test("'/re' → research then review (prefix rank, then name), skills after", () => {

@@ -43,12 +43,14 @@ export function buildIntentClassifierPrompt(
     `{"intent":"ask"|"task"|"continue"|"pause"|"cancel"|"status"|"approve"|"reject","subtype":"explanation"|"recommendation"|"research"|"audit"|"implementation"|"debugging"|"testing"|"other","requiresWorkspace":bool,"requiresExecution":bool,"target":"?","confidence":0..1,"reasoning":"...","owner":{"role":"<one of ${ROLE_KEYS.join("|")} or null>","kind":"<implementation|verification|research|audit|design|devops|conversation>","files":["<path>"],"confidence":0..1}}`,
     "",
     "Choose `task` when the user wants the AI team to DO work (build, fix, test, refactor, migrate). Choose `ask` for pure questions/discussion. Subtypes: explanation/recommendation/research/audit ask; implementation/debugging/testing task.",
+    "A correction or clarification that restates a concrete action (e.g. the user says they asked you to add icons, not install the package) is still a `task`, not a discussion about the earlier misunderstanding.",
     "Use continue/pause/cancel/status/approve/reject only when the user is acting on the current task or an approval card, not when asking about it; those intents go to the lifecycle handler, not to a teammate.",
     "",
     "The text may be Indonesian, English, mixed, or informal. Judge by meaning, not by word list.",
     "Picking one of the alternatives the team just offered is an `ask` with subtype `recommendation` and owner.kind `conversation`: the user is recording a choice, not ordering work — even when the option names something to build.",
     "Explicit 'do not change code' / 'research only' stays a question, never a work request.",
     "When the user asks to check, open, or verify a running app, page, or URL, choose the teammate whose capabilities include browser testing and set owner.kind to `verification`; the chat model's own guess cannot substitute for that check.",
+    "Set requiresWorkspace=true when an answer depends on inspecting the selected project's existing files, UI, design tokens, or conventions. This includes design recommendations about an existing project page; do not set it for a general design concept unrelated to the selected project.",
     "A short follow-up ('lebih detail', 'kenapa?', 'continue') usually stays with the teammate who just answered.",
     "Pick owner.role only from the role enum; use null and a confidence below 0.7 when no role owns the request. Never default to Backend.",
     "Questions about project status, team roster, or orchestrator state are `ask` with owner.role: null (never route them to Backend just because of words like 'orchestrator' or 'status').",
@@ -345,6 +347,7 @@ export function buildTurnContextSection(opts: {
   turnReplies?: Array<{ name: string; content: string }>;
   team?: Array<{ name: string; role: string }>;
   activeTask?: { title: string; status: string } | null;
+  goal?: string;
 }): string {
   const lines: string[] = ["## This turn"];
   if (opts.team?.length) {
@@ -360,6 +363,7 @@ export function buildTurnContextSection(opts: {
   if (opts.team?.length || opts.activeTask !== undefined) {
     lines.push("Use the Project team and Active task facts above to answer questions about team members, active tasks, or orchestrator status directly — do not claim you lack access to them.");
   }
+  if (opts.goal?.trim()) lines.push(`Goal of this conversation (keep your answer aligned with it): ${opts.goal.trim()}`);
   if (opts.summary?.trim()) lines.push(`Summary of the earlier conversation: ${opts.summary.trim()}`);
   if (opts.quoteLine?.trim()) lines.push(opts.quoteLine.trim());
   if (opts.turnReplies?.length) {

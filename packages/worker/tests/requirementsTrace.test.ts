@@ -92,6 +92,16 @@ describe("requirement extraction fallback", () => {
     expect(normalizeLlmRequirements([], AUTH_REQUEST)).toBeNull();
     expect(normalizeLlmRequirements("nope", AUTH_REQUEST)).toBeNull();
   });
+
+  it("remaps QA assertion ids with the planner's requirement ids", () => {
+    const linked = linkSubtasksToRequirements(
+      [{ key: "qa", title: "Check steps", kind: "qa", requirementIds: ["feature"], qaAssertions: [{ requirementId: "feature", visibleText: "Step 1" }] }],
+      [{ id: "r1", text: "Add steps", source: "llm" }],
+      new Map([["feature", "r1"]])
+    );
+    expect(linked[0].requirementIds).toEqual(["r1"]);
+    expect(linked[0].qaAssertions).toEqual([{ requirementId: "r1", visibleText: "Step 1" }]);
+  });
 });
 
 const authPlan = (withRefresh: boolean): ExecutionPlan => ({
@@ -233,9 +243,16 @@ describe("coverage check", () => {
     ).toEqual(["r1"]);
   });
 
-  it("structural-only QA is not evidence without a passing gate or verification", () => {
+  it("structural-only QA is not requirement evidence despite build or generic gate passes", () => {
     const single: Requirement[] = [{ id: "r1", text: "Fix the checkout bug", source: "fallback" }];
-    const subtasks = [{ key: "fix", title: "Fix checkout", kind: "code_change", status: "completed", requirementIds: ["r1"] }];
+    const subtasks = [{
+      key: "fix",
+      title: "Fix checkout",
+      kind: "code_change",
+      status: "completed",
+      requirementIds: ["r1"],
+      gateResults: [{ gateId: "report", status: "pass" as const, evidence: { kind: "output", ref: "", summary: "QA report is non-empty" } }],
+    }];
     const base = {
       requirements: single,
       subtasks,
@@ -244,7 +261,53 @@ describe("coverage check", () => {
       qaStructuralOnly: { fix: true },
     };
     expect(computeRequirementCoverage(base).missingEvidence).toEqual(["r1"]);
-    expect(computeRequirementCoverage({ ...base, verificationPassed: true }).covered).toEqual(["r1"]);
+    expect(computeRequirementCoverage(base).complete).toBe(false);
+  });
+
+  it("only a passing browser assertion linked to the requirement covers it", () => {
+    const requirement: Requirement[] = [{ id: "r1", text: "Add steps explaining how the product works", source: "fallback" }];
+    const subtasks = [{ key: "qa", title: "Verify steps", kind: "qa", status: "completed", requirementIds: ["r1"] }];
+    const base = { requirements: requirement, subtasks, qaVerdicts: { qa: "passed" } };
+    expect(computeRequirementCoverage({ ...base, qaStructuralOnly: { qa: true } }).missingEvidence).toEqual(["r1"]);
+    expect(computeRequirementCoverage({
+      ...base,
+      qaRequirementAssertions: { qa: [{ requirementId: "r2", status: "pass", summary: "Unrelated assertion" }] },
+    }).missingEvidence).toEqual(["r1"]);
+    expect(computeRequirementCoverage({
+      ...base,
+      qaRequirementAssertions: { qa: [{ requirementId: "r1", status: "pass", summary: "Exact visible steps found" }] },
+    }).covered).toEqual(["r1"]);
+    expect(computeRequirementCoverage({
+      ...base,
+      qaRequirementAssertions: { qa: [{ requirementId: "r1", status: "fail", summary: "Steps absent" }] },
+    }).missingEvidence).toEqual(["r1"]);
+  });
+
+  it("changed files and build gates cannot cover a requirement that needs an assertion", () => {
+    const requirement: Requirement[] = [{ id: "r1", text: "Add three decorative inline SVG icons", source: "fallback" }];
+    const subtasks = [{
+      key: "icons",
+      title: "Add icons",
+      kind: "code_change",
+      status: "completed",
+      requirementIds: ["r1"],
+      gateResults: [
+        { gateId: "changed-file", status: "pass" as const, evidence: { kind: "files", ref: "src/App.jsx", summary: "1 file changed" } },
+        { gateId: "build", status: "pass" as const, evidence: { kind: "command", ref: "build", summary: "npm run build passed" } },
+      ],
+    }];
+    const base = {
+      requirements: requirement,
+      subtasks,
+      filesBySubtask: { icons: ["src/App.jsx"] },
+      assertionRequired: ["r1"],
+    };
+    expect(computeRequirementCoverage(base).missingEvidence).toEqual(["r1"]);
+    expect(computeRequirementCoverage(base).requirements[0].reason).toContain("No passing requirement-linked assertion");
+    expect(computeRequirementCoverage({
+      ...base,
+      qaRequirementAssertions: { icons: [{ requirementId: "r1", status: "pass", summary: "Three decorative SVG icons visible" }] },
+    }).covered).toEqual(["r1"]);
   });
 
   it("a read-only report node cannot cover a change requirement", () => {

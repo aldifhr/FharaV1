@@ -597,7 +597,7 @@ describe("decision: evaluateObjective (step 5.1)", () => {
     expect(result.missing).toContain("planned code_change node(s) did not complete");
   });
 
-  it("structural-only QA without verification does not satisfy the objective", () => {
+  it("structural-only QA does not satisfy the objective even when the build passed", () => {
     const base = context();
     const result = evaluateObjective(
       context({
@@ -613,6 +613,7 @@ describe("decision: evaluateObjective (step 5.1)", () => {
           appliedFiles: { impl: ["file-impl.txt"] },
           qaVerdicts: { qa: "passed" },
           qaStructuralOnly: { qa: true },
+          verification: { status: "passed", details: "npm run build passed" },
           lastDecision: { action: "complete", expectedOutcome: "objective:met" },
         },
       })

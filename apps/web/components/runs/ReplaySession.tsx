@@ -62,7 +62,7 @@ function Replay({ taskId }: { taskId: string }) {
               >
                 <span className="w-6 shrink-0 tabular-nums text-ink-3">{i + 1}</span>
                 <span className="min-w-0 flex-1">
-                  <span className={`block truncate ${s.failed ? "text-red-600 dark:text-red-400" : "text-ink"}`}>
+                  <span className={`block truncate ${s.failed ? "text-danger" : "text-ink"}`}>
                     {KIND_LABEL[s.kind] ?? s.kind}
                     {s.agentRole ? ` · ${roleLabel(s.agentRole)}` : ""}
                     {i === data.failureIndex ? " · failure point" : ""}
@@ -104,8 +104,8 @@ function Replay({ taskId }: { taskId: string }) {
           </div>
         </div>
         {step && (
-          <div className={`rounded-xl border bg-panel px-4 py-3.5 ${step.failed ? "border-red-500/60" : "border-line"}`}>
-            <p className={`text-[14px] font-medium ${step.failed ? "text-red-600 dark:text-red-400" : "text-ink"}`}>
+          <div className={`rounded-xl border bg-panel px-4 py-3.5 ${step.failed ? "border-danger/60" : "border-line"}`}>
+            <p className={`text-[14px] font-medium ${step.failed ? "text-danger" : "text-ink"}`}>
               {KIND_LABEL[step.kind] ?? step.kind}
               <span className="font-normal text-ink-3"> · {step.label}</span>
             </p>
@@ -145,7 +145,7 @@ function TextDiff({ a, b }: { a: string; b: string }) {
   return (
     <pre className="max-h-80 overflow-auto rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-[12px] leading-relaxed">
       {lines.map((l, i) => (
-        <div key={i} className={l.op === "-" ? "text-red-600 dark:text-red-400" : l.op === "+" ? "text-emerald-700 dark:text-emerald-400" : "text-ink-2"}>
+        <div key={i} className={l.op === "-" ? "text-danger" : l.op === "+" ? "text-ok" : "text-ink-2"}>
           {l.op === "=" ? "  " : `${l.op} `}
           {l.text}
         </div>

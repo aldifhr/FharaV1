@@ -7,36 +7,37 @@ import DicebearAvatar from "./DicebearAvatar";
  * Compact initial avatar matching the workspace design language: a pastel
  * circle with the agent's initial and an optional status dot.
  */
+/** Role initials map onto the six palette tints, so the accent never clashes. */
 const ROLE_BG: Record<string, string> = {
-  L: "bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300",
-  C: "bg-indigo-100 text-indigo-700 dark:bg-indigo-950",
-  D: "bg-pink-100 text-pink-700 dark:bg-pink-950 dark:text-pink-300",
-  F: "bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300",
-  B: "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
-  Q: "bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300",
-  G: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
-  S: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300",
+  L: "bg-tone-3/15 text-tone-3",
+  C: "bg-tone-4/15 text-tone-4",
+  D: "bg-tone-5/15 text-tone-5",
+  F: "bg-tone-1/15 text-tone-1",
+  B: "bg-tone-2/15 text-tone-2",
+  Q: "bg-tone-6/15 text-tone-6",
+  G: "bg-tone-2/15 text-tone-2",
+  S: "bg-tone-3/15 text-tone-3",
 };
 
 const COLORS = [
-  "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300",
-  "bg-sky-100 text-sky-700 dark:bg-sky-900 dark:text-sky-300",
-  "bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300",
-  "bg-violet-100 text-violet-700 dark:bg-violet-900 dark:text-violet-300",
-  "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
-  "bg-teal-100 text-teal-700 dark:bg-teal-900 dark:text-teal-300",
+  "bg-tone-1/15 text-tone-1",
+  "bg-tone-2/15 text-tone-2",
+  "bg-tone-3/15 text-tone-3",
+  "bg-tone-4/15 text-tone-4",
+  "bg-tone-5/15 text-tone-5",
+  "bg-tone-6/15 text-tone-6",
 ];
 
 const DOT: Record<string, string> = {
-  working: "bg-emerald-500",
-  idle: "bg-gray-300 dark:bg-gray-600",
-  queued: "bg-gray-400",
-  needs_you: "bg-orange-500",
-  waiting_on_you: "bg-orange-500",
-  reviewing: "bg-blue-500",
-  testing: "bg-blue-500",
-  elsewhere: "bg-blue-500",
-  waiting: "bg-orange-500",
+  working: "bg-brand",
+  idle: "bg-ink-3/50",
+  queued: "bg-ink-3",
+  needs_you: "bg-warn",
+  waiting_on_you: "bg-warn",
+  reviewing: "bg-tone-3",
+  testing: "bg-tone-3",
+  elsewhere: "bg-tone-3",
+  waiting: "bg-warn",
 };
 
 function colorForName(name: string): string {
@@ -77,7 +78,7 @@ export default function InitialAvatar({
         <DicebearAvatar seed={seed} name={name} size={size} className="h-full w-full" />
         {status && (
           <span
-            className={`absolute -bottom-px -right-px h-2 w-2 rounded-full ring-2 ring-panel ${DOT[status] ?? "bg-gray-400"}`}
+            className={`absolute -bottom-px -right-px h-2 w-2 rounded-full ring-2 ring-panel ${DOT[status] ?? "bg-ink-3"}`}
           />
         )}
       </span>
@@ -94,7 +95,7 @@ export default function InitialAvatar({
       {initial}
       {status && (
         <span
-          className={`absolute -bottom-px -right-px h-2 w-2 rounded-full ring-2 ring-panel ${DOT[status] ?? "bg-gray-400"}`}
+          className={`absolute -bottom-px -right-px h-2 w-2 rounded-full ring-2 ring-panel ${DOT[status] ?? "bg-ink-3"}`}
         />
       )}
     </span>

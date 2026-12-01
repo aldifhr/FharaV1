@@ -46,7 +46,7 @@ export function l3Isolation(raw: string | undefined): boolean | undefined {
 
 export function legacyExecutionRuntime(env: Env): "api" | "native-provider" {
   const raw = (env.ORCHESTRATOR_EXECUTION_RUNTIME ?? env.ORCHESTRATOR_RUNTIME ?? "").trim().toLowerCase();
-  return raw === "native-provider" || raw === "opencode" ? "native-provider" : "api";
+  return raw === "api" ? "api" : "native-provider";
 }
 
 const DEFAULT_SUBTASK_TIMEOUT_MS = 900_000;
@@ -76,14 +76,16 @@ export function legacyLoadPolicy(get: Get, rawEnv: Env): Record<string, unknown>
   }
 
   function loadPolicy(): Record<string, unknown> {
-    const maxReplans = intFromEnv("ORCHESTRATOR_MAX_REPLANS", 1, 0, 3);
-    // Off by default: isolation fails tasks whose workspace is not a git
-    // repo, and needs the FharaRuntime node action to share the worker's disk.
-    const isolationSetting = l3Isolation(get("ORCHESTRATOR_WORKTREE_ISOLATION"));
+    const maxReplans = intFromEnv("ORCHESTRATOR_MAX_REPLANS", 2, 0, 3);
+    // Explicit true fails tasks whose workspace is not a git repo and needs
+    // the FharaRuntime node action to share the worker's disk. Unset means
+    // local; "auto"/1/0 remain explicit choices.
+    const isolationRaw = get("ORCHESTRATOR_WORKTREE_ISOLATION");
+    const isolationSetting = isolationRaw === undefined ? false : l3Isolation(isolationRaw);
     const worktreeIsolation = isolationSetting === true;
     const parallelism = defaultParallelism(worktreeIsolation);
     return {
-      maxSubtasks: intFromEnv("ORCHESTRATOR_MAX_SUBTASKS", 8, 1, 20),
+      maxSubtasks: intFromEnv("ORCHESTRATOR_MAX_SUBTASKS", 20, 1, 20),
       maxConcurrency: intFromEnv("ORCHESTRATOR_MAX_CONCURRENCY", parallelism, 1, 8),
       maxReplans,
       // Spec alias: defaults to the maxReplans value so the two never drift;
@@ -129,13 +131,13 @@ export function legacyLoadPolicy(get: Get, rawEnv: Env): Record<string, unknown>
       verificationIncludeBuild: boolFromEnv("ORCHESTRATOR_VERIFICATION_BUILD", true),
       verificationTimeoutMs: intFromEnv("ORCHESTRATOR_VERIFICATION_TIMEOUT_MS", 300_000, 30_000, 300_000),
       // Intelligent orchestrator defaults from spec, env-overridable
-      maxAgentsPerTask: intFromEnv("ORCHESTRATOR_MAX_AGENTS_PER_TASK", 3, 1, 10),
+      maxAgentsPerTask: intFromEnv("ORCHESTRATOR_MAX_AGENTS_PER_TASK", 10, 1, 10),
       // Default raised 5 -> 12: a healthy task spends calls on planning, one
       // implementation attempt + retry, review, and possible fix rounds, so a
       // limit of 5 killed normal tasks once the tracker was actually fed.
-      maxLLMCallsPerTask: intFromEnv("ORCHESTRATOR_MAX_LLM_CALLS_PER_TASK", 400, 1, 1_000),
-      maxDelegationDepth: intFromEnv("ORCHESTRATOR_MAX_DELEGATION_DEPTH", 2, 0, 10),
-      maxDelegations: intFromEnv("ORCHESTRATOR_MAX_DELEGATIONS", 10, 0, 100),
+      maxLLMCallsPerTask: intFromEnv("ORCHESTRATOR_MAX_LLM_CALLS_PER_TASK", 1_000, 1, 1_000),
+      maxDelegationDepth: intFromEnv("ORCHESTRATOR_MAX_DELEGATION_DEPTH", 6, 0, 10),
+      maxDelegations: intFromEnv("ORCHESTRATOR_MAX_DELEGATIONS", 40, 0, 100),
       // Phase 5: warn-only by default for ONE release cycle — the pre-call
       // gate logs budget.warning events instead of stopping tasks, so the
       // calibrated limits (12 calls / 50k tokens) can be observed against
@@ -192,7 +194,7 @@ export function legacyLoadPolicy(get: Get, rawEnv: Env): Record<string, unknown>
           : (get("ORCHESTRATOR_DECISION_LLM") ?? "").trim().toLowerCase() === "off"
             ? "off"
             : "ambiguous",
-      maxDecisionSteps: intFromEnv("ORCHESTRATOR_MAX_DECISION_STEPS", 20, 1, 200),
+      maxDecisionSteps: intFromEnv("ORCHESTRATOR_MAX_DECISION_STEPS", 100, 1, 200),
       toolLoop: boolFromEnv("ORCHESTRATOR_TOOL_LOOP", false),
       mcpToolLoop: boolFromEnv("ORCHESTRATOR_MCP_TOOL_LOOP", true),
       mcpWriteTools: boolFromEnv("ORCHESTRATOR_MCP_WRITE_TOOLS", false),
@@ -290,7 +292,7 @@ export function legacyNativeTimeoutMs(env: Env): number {
 export const legacyVerifyPolicy = (env: Env) => b2Bool(env.FHARA_OPENCODE_VERIFY_POLICY, true);
 
 /** execution/opencodeDetect.ts */
-export const legacyAllowUnisolated = (env: Env) => b2Bool(env.ORCHESTRATOR_OPENCODE_ALLOW_UNISOLATED, false);
+export const legacyAllowUnisolated = (env: Env) => b2Bool(env.ORCHESTRATOR_OPENCODE_ALLOW_UNISOLATED, true);
 
 /** execution/opencodeHome.ts (default dir part) */
 export const legacyOpencodeCacheDir = (env: Env) => env.FHARA_OPENCODE_CACHE_DIR?.trim() || "<tmp>";

@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { buildChildEnv } from "@/api/functions/lib/childEnv";
+import { ensurePackageManifest, resolveCommandCwd } from "@/tools/commandWorkspace";
 import { redactText } from "@/utils/redact";
 import { shellGuardDecisionForArgv } from "@/utils/shellGuard";
 import { isSandboxDenial, SandboxUnavailableError, sandboxStatus, wrapCommand } from "@/tools/osSandbox";
@@ -30,12 +31,17 @@ export function execCommandProcess(
   args: string[],
   cwd: string,
   signal?: AbortSignal,
-  options: { unconfined?: boolean } = {}
+  options: { unconfined?: boolean; chdir?: string } = {}
 ): Promise<{ stdout: string; stderr: string }> {
-  const wrapped = wrapCommand(command, args, cwd, { unconfined: options.unconfined });
+  const chdir = options.chdir ?? cwd;
+  const wrapped = wrapCommand(command, args, cwd, {
+    unconfined: options.unconfined,
+    chdir,
+    writableRoot: cwd,
+  });
   if (wrapped.kind === "unavailable") return Promise.reject(new SandboxUnavailableError(wrapped.message));
   return execFileAsync(wrapped.command, wrapped.args, {
-    cwd,
+    cwd: chdir,
     timeout: 120_000,
     maxBuffer: 10 * 1024 * 1024,
     // bwrap execs the real binary itself; a shell would re-split the argv.
@@ -79,7 +85,12 @@ export async function runCommand(
     throw new Error(`Command blocked (no approval recorded): ${command} ${args.join(" ")}`);
   }
   try {
-    const { stdout, stderr } = await execCommandProcess(command, args, workspaceRoot, options.signal, { unconfined: options.unconfined });
+    const cwd = resolveCommandCwd(workspaceRoot);
+    ensurePackageManifest(cwd, command, args);
+    const { stdout, stderr } = await execCommandProcess(command, args, workspaceRoot, options.signal, {
+      unconfined: options.unconfined,
+      chdir: cwd,
+    });
     // L2: output leaves the worker (chat, events): mask secrets first.
     return { stdout: redactText(stdout), stderr: redactText(stderr) };
   } catch (err: any) {

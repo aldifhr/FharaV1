@@ -57,8 +57,22 @@ export function useProjectSlash({
 
   const agentByRole = (...roles: string[]) => roles.map((key) => agents.find((a) => resolveRoleKey(a.role) === key)).find(Boolean);
 
+  const setChatGoal = useMutation(api.conversations.setGoal);
+
   /** Slash commands. Returns true when the draft was handled. */
   const runSlash = async (text: string): Promise<boolean> => {
+    // Plan 043: literal prefix, not another regex. The goal belongs to the
+    // conversation, so it steers every reply until it is cleared.
+    if (text.trimStart().toLowerCase().startsWith("/goal")) {
+      const rest = text.trimStart().slice(5).trim();
+      if (!conversationId) {
+        setChatError("Open a project chat before setting a goal.");
+        return true;
+      }
+      await setChatGoal({ conversationId: conversationId as never, goal: rest || undefined });
+      toast("success", rest ? "Goal set" : "Goal cleared", rest ? rest.slice(0, 80) : undefined);
+      return true;
+    }
     const match = text.match(/^\/(task|research|memory|qa|review|push)\b\s*([\s\S]*)$/i);
     if (!match) return false;
     const command = match[1].toLowerCase();

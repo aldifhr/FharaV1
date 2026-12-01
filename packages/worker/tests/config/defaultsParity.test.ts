@@ -293,10 +293,10 @@ describe("schema defaults equal the removed literals (E1)", () => {
     ORCHESTRATOR_LLM_TIMEOUT_MS: 300_000,
     STAGEHAND_API_KEY: "",
     STAGEHAND_MODEL: "anthropic/claude-sonnet-4-20250514",
-    ORCHESTRATOR_EXECUTION_RUNTIME: "api",
+    ORCHESTRATOR_EXECUTION_RUNTIME: "native-provider",
     ORCHESTRATOR_NATIVE_PROVIDER_COMMAND: "opencode",
     ORCHESTRATOR_NATIVE_TIMEOUT_MS: 600_000,
-    ORCHESTRATOR_OPENCODE_ALLOW_UNISOLATED: false,
+    ORCHESTRATOR_OPENCODE_ALLOW_UNISOLATED: true,
     ORCHESTRATOR_COMMAND_APPROVAL_TIMEOUT_MS: 600_000,
     ORCHESTRATOR_STALL_TIMEOUT_MS: 360_000,
     ORCHESTRATOR_STALL_RETRIES: 1,
@@ -317,9 +317,9 @@ describe("schema defaults equal the removed literals (E1)", () => {
     ORCHESTRATOR_SUBTASK_TIMEOUT_HIGH_MS: 900_000,
     ORCHESTRATOR_TASK_TIMEOUT_HIGH_MS: 2_400_000,
     ORCHESTRATOR_MAX_CONCURRENCY: 1,
-    // L3: isolation auto by default sizes the LLM gate at the parallel default (was 1).
+    // The schema default still sizes the LLM gate for auto; the worker default is local.
     ORCHESTRATOR_MAX_CONCURRENT_LLM_CALLS: 2,
-    ORCHESTRATOR_MAX_PLANNING_ITERATIONS: 1,
+    ORCHESTRATOR_MAX_PLANNING_ITERATIONS: 2,
     ORCHESTRATOR_QA_MAX_FIX_ITERATIONS: 1,
     ORCHESTRATOR_QA_REQUIRED: false,
   };

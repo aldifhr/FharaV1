@@ -38,14 +38,14 @@ describe("acpDispositionForRequest", () => {
   const allow = (policy: OpencodePolicy, subject: unknown, mutating = false) =>
     acpDispositionForRequest(policy, subject, { mutating, workspaceRoot: "D:/work/root" }).disposition;
 
-  it("denies bash commands unless the policy allowlists them", () => {
+  it("denies ACP command execution until it can pass exact-argv and L2 gates", () => {
     expect(allow(READ_ONLY_OPENCODE_POLICY, commandSubject("npm run test"))).toBe("deny");
     const bashAllowed: OpencodePolicy = buildOpencodePolicy({
       permissions: { read: true, write: false, shell: "allowlist", web: false, push: false, options: false },
       mutating: false,
     });
-    expect(allow(bashAllowed, commandSubject("npm run test"), false)).toBe("allow");
-    // Even an allowlisted shell role cannot push.
+    expect(allow(bashAllowed, commandSubject("npm run test"), false)).toBe("deny");
+    // A role-level OpenCode shell rule cannot bypass Fhara's command gate.
     expect(allow(bashAllowed, commandSubject("git push origin main"), false)).toBe("deny");
   });
 
@@ -62,9 +62,9 @@ describe("acpDispositionForRequest", () => {
     ).toBe("deny");
   });
 
-  it("allows in-scope edits for mutating runs and denies out-of-scope ones", () => {
+  it("allows workspace edits for mutating runs; allowedPaths is not a write gate", () => {
     expect(allow(MUTATING_POLICY, toolCallSubject({ kind: "edit", locations: [{ path: "src/a.ts" }] }), true)).toBe("allow");
-    expect(allow(MUTATING_POLICY, toolCallSubject({ kind: "delete", locations: [{ path: "docs/readme.md" }] }), true)).toBe("deny");
+    expect(allow(MUTATING_POLICY, toolCallSubject({ kind: "delete", locations: [{ path: "docs/readme.md" }] }), true)).toBe("allow");
   });
 
   it("denies unknown tool kinds and unknown subject types", () => {
@@ -115,10 +115,10 @@ describe("acpPathAllowed", () => {
     expect(acpPathAllowed(READ_ONLY_OPENCODE_POLICY, "read", path.join(root, "server.key"), root).ok).toBe(false);
   });
 
-  it("denies edits unless the edit map allows the path", () => {
+  it("denies edits for read-only runs and paths outside the workspace", () => {
     expect(acpPathAllowed(READ_ONLY_OPENCODE_POLICY, "edit", path.join(root, "src/a.ts"), root).ok).toBe(false);
     expect(acpPathAllowed(MUTATING_POLICY, "edit", path.join(root, "src/a.ts"), root).ok).toBe(true);
-    expect(acpPathAllowed(MUTATING_POLICY, "edit", path.join(root, "docs/readme.md"), root).ok).toBe(false);
+    expect(acpPathAllowed(MUTATING_POLICY, "edit", path.join(root, "docs/readme.md"), root).ok).toBe(true);
   });
 });
 
@@ -181,7 +181,7 @@ describe("runAcpProvider (fake ACP agent over stdio)", () => {
     expect(result.output).toContain("opt-reject");
     const denial = events.find((e) => e.type === "agent.permission_denied");
     expect(denial).toBeDefined();
-    expect(String(denial?.payload.reason)).toContain("policy denies command");
+    expect(String(denial?.payload.reason)).toContain("exact-argv and L2 gates");
   }, 30_000);
 
   it("serves sandboxed reads through the fs handler and echoes the content", async () => {
@@ -231,7 +231,7 @@ describe("runAcpProvider (fake ACP agent over stdio)", () => {
     await expect(fs.readFile(target, "utf-8")).rejects.toThrow();
   }, 30_000);
 
-  it("writes through the fs handler only inside the allowed scope for a mutating run", async () => {
+  it("writes through the fs handler anywhere in the workspace for a mutating run", async () => {
     const target = path.join(root, "src", "b.ts");
     const outside = path.join(root, "docs", "c.md");
     const results = await Promise.all([
@@ -243,6 +243,7 @@ describe("runAcpProvider (fake ACP agent over stdio)", () => {
         policy: MUTATING_POLICY,
         mutating: true,
         timeoutMs: 30_000,
+        requestWriteApproval: async () => ({ allowed: true, reason: "approved in test" }),
       }),
       runAcpProvider({
         workspacePath: root,
@@ -252,13 +253,30 @@ describe("runAcpProvider (fake ACP agent over stdio)", () => {
         policy: MUTATING_POLICY,
         mutating: true,
         timeoutMs: 30_000,
+        requestWriteApproval: async () => ({ allowed: true, reason: "approved in test" }),
       }),
     ]);
     expect(results[0]?.output).toContain("write ok");
     await expect(fs.readFile(target, "utf-8")).resolves.toBe("written by fake agent\n");
-    expect(results[1]?.output).toContain("write error:");
-    await expect(fs.readFile(outside, "utf-8")).rejects.toThrow();
+    expect(results[1]?.output).toContain("write ok");
+    await expect(fs.readFile(outside, "utf-8")).resolves.toBe("written by fake agent\n");
   }, 45_000);
+
+  it("does not write when the in-process Fhara approval gate rejects", async () => {
+    const target = path.join(root, "src", "rejected.ts");
+    const result = await runAcpProvider({
+      workspacePath: root,
+      prompt: `WRITEFILE: ${target}`,
+      command: "node",
+      args: [helper],
+      policy: MUTATING_POLICY,
+      mutating: true,
+      timeoutMs: 30_000,
+      requestWriteApproval: async () => ({ allowed: false, reason: "Denied by user" }),
+    });
+    expect(result.output).toContain("write error:");
+    await expect(fs.readFile(target, "utf-8")).rejects.toThrow();
+  }, 30_000);
 });
 
 describe("nativeRun routing (driver acp)", () => {

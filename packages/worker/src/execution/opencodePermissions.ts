@@ -50,11 +50,12 @@ export const ROLE_OPERATION_POLICY: Readonly<Record<RoleKey, Readonly<Record<Pol
   devops: Object.freeze({ ...common, write: "allow", shell: "allow", network: "deny" }),
   qa: Object.freeze({ ...common, write: "deny", shell: "allow", network: "deny" }),
   designer: Object.freeze({ ...common, write: "deny", shell: "deny", network: "deny" }),
+  growth: Object.freeze({ ...common, write: "deny", shell: "deny", network: "deny" }),
 });
 
 /**
  * No live role is path-limited by the table itself: Frontend and Backend
- * write code, QA is read-only, and the CTO, Lead and Designer are read-only.
+ * write code, QA is read-only, and the CTO, Lead, Designer and Growth are read-only.
  * Retired roles have no policy row and are refused by `decideToolAccess`.
  */
 export const ROLE_WRITE_SCOPE: Readonly<Partial<Record<RoleKey, readonly string[]>>> = Object.freeze({

@@ -29,7 +29,7 @@ const COPY = {
     grep: (t: string) => `Searching for ${t}`,
     read: (t: string, lines?: string) => `Reading ${t}${lines ? ` (lines ${lines})` : ""}`,
     skill: (t: string) => `Loading skill ${t}`,
-    handoff: (t: string) => `Asking ${t} for help`,
+    handoff: (t: string) => `@${t}`,
   },
 };
 
@@ -108,6 +108,9 @@ export default function ActivityTimeline({
   if (phase === "done" && steps.length === 0 && extras.length === 0 && !reasoning) return null;
 
   const titleKind = activityTitleKind(phase, toolSteps.length, extras.length, handoffSteps.length);
+  // A finished handoff-only reply already shows the delegation as an
+  // @Role → instruction line below; a heading here would repeat it.
+  if (!live && titleKind === "handoff") return null;
   const title =
     titleKind === "thinking"
       ? copy.thinking
@@ -123,9 +126,7 @@ export default function ActivityTimeline({
   const Chevron = open ? ChevronDown : ChevronRight;
 
   // Rows in order; the last one has no connector line below its dot.
-  // A pure handoff is its own title: no step rows repeating it.
-  const rowSteps = titleKind === "handoff" ? [] : steps;
-  const rows: Array<{ key: string; active?: boolean; node: React.ReactNode }> = rowSteps.map((step, i) => ({
+  const rows: Array<{ key: string; active?: boolean; node: React.ReactNode }> = steps.map((step, i) => ({
     key: `s${i}-${step.at}`,
     node: (
       <>

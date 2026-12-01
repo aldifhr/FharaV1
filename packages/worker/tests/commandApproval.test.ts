@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { commandDeniedOutput, waitForCommandApproval, type CommandApprovalApi } from "@/services/runner/commandApproval";
+import { commandDeniedOutput, waitForApprovalDecision, waitForCommandApproval, type CommandApprovalApi } from "@/services/runner/commandApproval";
 
 const request = { taskId: "t1", projectId: "p1", subtaskKey: "s1", command: "npm", args: ["run", "test"] };
 
@@ -71,5 +71,22 @@ describe("waitForCommandApproval", () => {
     api.requestCommandApproval.mockRejectedValueOnce(new Error("Lease lost: x"));
     const out = await waitForCommandApproval(api, request, { sleep: noSleep });
     expect(out).toMatchObject({ allowed: false, via: "error" });
+  });
+});
+
+describe("waitForApprovalDecision", () => {
+  it("waits on an existing native tool approval and returns only the user's decision", async () => {
+    const api = mockApi([{ ...pending, status: "approved", decision: "allow" }]);
+    const out = await waitForApprovalDecision(api, "native-approval", { sleep: noSleep });
+    expect(out).toMatchObject({ allowed: true, via: "allow" });
+    expect(api.getCommandApproval).toHaveBeenCalledWith({ approvalId: "native-approval" });
+    expect(api.cancelCommandApproval).not.toHaveBeenCalled();
+  });
+
+  it("fails closed if the worker lost its lease while the approval was pending", async () => {
+    const api = mockApi([{ ...pending, leaseValid: false }]);
+    const out = await waitForApprovalDecision(api, "native-approval", { sleep: noSleep });
+    expect(out).toMatchObject({ allowed: false, via: "cancelled", reason: "Task lease was lost while waiting for approval" });
+    expect(api.cancelCommandApproval).toHaveBeenCalled();
   });
 });

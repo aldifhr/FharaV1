@@ -18,6 +18,9 @@ import { createFakeApi, createRunnerDeps, testPolicy, testTask } from "./helpers
 const knobs = vi.hoisted(() => ({
   decideAsksUser: false,
   contextDecisions: [] as Array<Record<string, unknown>>,
+  planNeedsClarification: [] as Array<{ question: string; options?: string[] }>,
+  pauseRefused: false,
+  executed: [] as string[],
 }));
 
 vi.mock("../src/orchestrator/decision", async (importOriginal) => {
@@ -71,14 +74,21 @@ vi.mock("../src/orchestrator/planner", () => {
       },
     ],
   };
+  const planned = () => ({
+    ...plan,
+    ...(knobs.planNeedsClarification.length > 0 ? { needsClarification: knobs.planNeedsClarification } : {}),
+  });
   return {
-    createPlan: async () => ({ plan, createdBy: "llm", notes: [] }),
-    heuristicPlan: () => plan,
+    createPlan: async () => ({ plan: planned(), createdBy: "llm", notes: [] }),
+    heuristicPlan: () => planned(),
   };
 });
 
 vi.mock("../src/execution/agentExecutor", () => ({
-  executeSubtask: async () => ({ status: "completed", output: "done" }),
+  executeSubtask: async (input: { subtask: { key: string } }) => {
+    knobs.executed.push(input.subtask.key);
+    return { status: "completed", output: "done" };
+  },
 }));
 
 import { processTask } from "@/services/taskRunner";
@@ -98,6 +108,9 @@ beforeEach(async () => {
   workspace = await fs.mkdtemp(path.join(os.tmpdir(), "fhara-ask-user-"));
   knobs.decideAsksUser = false;
   knobs.contextDecisions = [];
+  knobs.planNeedsClarification = [];
+  knobs.pauseRefused = false;
+  knobs.executed = [];
 });
 
 afterEach(async () => {
@@ -138,7 +151,9 @@ function createDeps() {
     getTaskContext: async () => ({ decisions: knobs.contextDecisions }),
     pauseForInput: async (input: { taskId: string; question: string; options?: string[]; workerId?: string }) => {
       pauses.push(input);
-      return { applied: true, status: "waiting_input" as const };
+      return knobs.pauseRefused
+        ? { applied: false, reason: "task_already_terminal" as const }
+        : { applied: true, status: "waiting_input" as const };
     },
   });
   const policy = testPolicy({
@@ -158,6 +173,43 @@ function createDeps() {
     task: task as unknown as WorkerTask,
   };
 }
+
+describe("processTask plan 068 clarification gate", () => {
+  it("parks before any subtask with recommended criteria options", async () => {
+    knobs.planNeedsClarification = [{
+      question: "Which footer layout should be used?",
+      options: ["(Recommended) Three columns with links and newsletter", "Two columns", "Single centred row"],
+    }];
+    const { deps, completions, pauses, task } = createDeps();
+    await processTask(task, deps);
+
+    expect(pauses).toHaveLength(1);
+    expect(pauses[0]?.question).toContain("Which footer layout should be used?");
+    expect(pauses[0]?.options?.[0]).toContain("(Recommended)");
+    expect(knobs.executed).toEqual([]);
+    expect(completions).toHaveLength(0);
+  });
+
+  it("does not ask again when the user already answered, and executes the plan", async () => {
+    knobs.planNeedsClarification = [{ question: "Which footer layout should be used?" }];
+    knobs.contextDecisions = [{ decision: "user_answer", reason: "two columns", createdAt: 1700000000000 }];
+    const { deps, pauses, task } = createDeps();
+    await processTask(task, deps);
+
+    expect(pauses).toHaveLength(0);
+    expect(knobs.executed).toEqual(["implement"]);
+  });
+
+  it("stops without executing when the pause is refused by the backend", async () => {
+    knobs.planNeedsClarification = [{ question: "Which footer layout should be used?" }];
+    knobs.pauseRefused = true;
+    const { deps, completions, task } = createDeps();
+    await processTask(task, deps);
+
+    expect(knobs.executed).toEqual([]);
+    expect(completions).toHaveLength(0);
+  });
+});
 
 describe("processTask ask_user (plan 013 step 4)", () => {
   it("pauses the task in waiting_input with the question, without completing it", async () => {

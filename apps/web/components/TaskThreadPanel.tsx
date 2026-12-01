@@ -17,7 +17,6 @@ import ReviewSnippet from "./chat/cards/ReviewSnippet";
 import ConfirmDialog, { type ConfirmRequest } from "./ConfirmDialog";
 import TaskHoldNotice from "./TaskHoldNotice";
 import TaskQuestionCard from "./TaskQuestionCard";
-import SystemLineRow from "./chat/SystemLineRow";
 import CtoTurnLine from "./chat/CtoTurnLine";
 import { canReplyTo, roleLabelForName, systemLineText, threadBlockOf } from "@/lib/systemLine";
 import { canRetryTask, isClosedStatus } from "@/lib/taskStatus";
@@ -33,6 +32,8 @@ import { refusalCopy } from "@/lib/taskInput";
 import { useMessageHistory } from "@/lib/useMessageHistory";
 import HistoryBar from "./chat/HistoryBar";
 import TaskLiveActivity from "./chat/TaskLiveActivity";
+import ProjectPreview from "./preview/ProjectPreview";
+import TaskActivity from "./task/TaskActivity";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : "Please try again.");
 const timeOf = (ms?: number) => (ms ? clockTime(ms) : "");
@@ -442,10 +443,14 @@ export default function TaskThreadPanel({
           options={[
             { value: "thread", label: "Thread" },
             { value: "changes", label: "Changes" },
+            { value: "preview", label: "Preview" },
+            { value: "activity", label: "Activity" },
           ]}
         />
         {threadView === "changes" && <ChangesPane taskId={(task as any)._id} />}
-        <div className={`${threadView === "changes" ? "hidden" : ""} shell-scroll h-0 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-5`}>
+        {threadView === "preview" && <ProjectPreview projectId={(task as any).projectId} taskId={(task as any)._id} />}
+        {threadView === "activity" && <TaskActivity taskId={(task as any)._id} />}
+        <div className={`${threadView !== "thread" ? "hidden" : ""} shell-scroll h-0 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-5`}>
           {(taskStatus === "failed" || taskStatus === "rejected" || taskStatus === "cancelled" || taskStatus === "blocked") && (
             <div
               className={
@@ -572,10 +577,7 @@ export default function TaskThreadPanel({
                 />
               ) : null;
             if (!open) return summaryRow;
-            const systemText = systemLineText(m, (name) => roleLabelForName(agents as any[], name));
-            const row = systemText !== null ? (
-              <SystemLineRow key={m._id} id={`thread-message-${m._id}`} text={systemText} time={timeOf(m._creationTime)} />
-            ) : (
+            const row = systemLineText(m, (name) => roleLabelForName(agents as any[], name)) !== null ? null : (
               <div key={m._id} id={`thread-message-${m._id}`} className={rowClass(m)}>
                 {replyButton(m)}
                 <InitialAvatar agent={!isUser} avatarParams={isUser ? undefined : msgAgent?.avatarParams} name={isUser ? "You" : roleLabel(msgAgent?.role)} size={30} />
@@ -618,7 +620,7 @@ export default function TaskThreadPanel({
         </div>
 
         <form
-          className={`${threadView === "changes" ? "hidden" : ""} shrink-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2`}
+          className={`${threadView !== "thread" ? "hidden" : ""} shrink-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2`}
           onSubmit={(event) => {
             event.preventDefault();
             void submit();

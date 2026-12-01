@@ -1,12 +1,11 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { createContext, useCallback, useContext } from "react";
-import { useMutation, useQuery } from "@fhara/runtime/react";
+import { useMutation } from "@fhara/runtime/react";
 import { useRouter } from "@/lib/spaRouter";
 import { api } from "@fhara/runtime/api";
 import Modal from "./Modal";
 import GitInitNote, { useRepoReadinessNote } from "./GitInitNote";
-import { agentName, agentRoleText } from "@/lib/agentRoles";
 import { suggestProjectPath, useUiPref } from "@/lib/uiPrefs";
 
 interface NewProjectContextValue {
@@ -35,13 +34,9 @@ export function NewProjectProvider({ children }: { children: React.ReactNode }) 
   );
 }
 
-type Step = "project" | "team";
-
 function NewProjectModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
-  const agents = useQuery(api.agents.list, {});
   const createProject = useMutation(api.projects.create);
-  const [step, setStep] = useState<Step>("project");
   const [name, setName] = useState("");
   const [workspacePath, setWorkspacePath] = useState("");
   // Lane git-init: a folder that is not a repository (or has no commits) gets the note + Initialize git.
@@ -54,7 +49,6 @@ function NewProjectModal({ open, onClose }: { open: boolean; onClose: () => void
   const [saving, setSaving] = useState(false);
   const [selectingFolder, setSelectingFolder] = useState(false);
   const [desktopReady, setDesktopReady] = useState(false);
-  const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>([]);
 
   useEffect(() => {
     setDesktopReady(Boolean(window.fharaDesktop));
@@ -62,42 +56,27 @@ function NewProjectModal({ open, onClose }: { open: boolean; onClose: () => void
 
   useEffect(() => {
     if (!open) {
-      setStep("project");
       setName("");
       setWorkspacePath("");
       setPathEdited(false);
       setError("");
-      setSelectedAgentIds([]);
     }
   }, [open]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    if (step === "project") {
-      if (!name.trim()) {
-        setError("Project name is required");
-        return;
-      }
-      if (!workspacePath.trim()) {
-        setError("Folder path is required");
-        return;
-      }
-      setStep("team");
+    if (!name.trim()) {
+      setError("Project name is required");
       return;
     }
-    // A project with no agents gets no replies at all.
-    if (selectedAgentIds.length === 0) {
-      setError("Pick at least one agent for this project.");
+    if (!workspacePath.trim()) {
+      setError("Folder path is required");
       return;
     }
     setSaving(true);
     try {
-      const projectId = (await createProject({
-        name,
-        workspacePath,
-        agentIds: selectedAgentIds as never[],
-      })) as unknown as string;
+      const projectId = (await createProject({ name, workspacePath })) as unknown as string;
       if (!projectId) throw new Error("The project was created but no id came back.");
       // Open the new project: navigate first, then close the modal, and fall
       // back to a full navigation if the client router did not move (e.g.
@@ -107,10 +86,8 @@ function NewProjectModal({ open, onClose }: { open: boolean; onClose: () => void
       window.setTimeout(() => {
         if (window.location.pathname !== href) window.location.assign(href);
       }, 2500);
-      setStep("project");
       setName("");
       setWorkspacePath("");
-      setSelectedAgentIds([]);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create project");
@@ -143,10 +120,9 @@ function NewProjectModal({ open, onClose }: { open: boolean; onClose: () => void
   if (!open) return null;
 
   return (
-    <Modal title={step === "project" ? "Add project" : "Select team"} onClose={onClose}>
+    <Modal title="Add project" onClose={onClose}>
       <form onSubmit={handleSubmit} className="mt-4 grid gap-3">
-        {step === "project" ? (
-          <>
+        <>
             <label className="grid gap-1 text-sm">
               Project name
               <input
@@ -158,7 +134,7 @@ function NewProjectModal({ open, onClose }: { open: boolean; onClose: () => void
                 placeholder="E.g. Fhara"
                 required
                 autoFocus
-                className="rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700 dark:bg-gray-800"
+                className="rounded-field border border-line bg-panel px-3 py-2 text-[13px] text-ink outline-none focus-visible:border-line-strong"
               />
             </label>
             <label className="grid gap-1 text-sm">
@@ -172,14 +148,14 @@ function NewProjectModal({ open, onClose }: { open: boolean; onClose: () => void
                   }}
                   placeholder={projectsFolder ? suggestProjectPath(projectsFolder, "my-project") : "C:\\projects\\Fhara"}
                   required
-                  className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700 dark:bg-gray-800"
+                  className="min-w-0 flex-1 rounded-field border border-line bg-panel px-3 py-2 text-[13px] text-ink outline-none focus-visible:border-line-strong"
                 />
                 {desktopReady && (
                   <button
                     type="button"
                     onClick={handleSelectFolder}
                     disabled={selectingFolder}
-                    className="rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-700 disabled:opacity-50"
+                    className="rounded-field border border-line px-3 py-2 text-[13px] text-ink-2 transition hover:bg-hover hover:text-ink disabled:opacity-50"
                   >
                     {selectingFolder ? "..." : "Select"}
                   </button>
@@ -189,69 +165,15 @@ function NewProjectModal({ open, onClose }: { open: boolean; onClose: () => void
             {repoNote.message && (
               <GitInitNote message={repoNote.message} target={{ workspacePath }} compact onDone={repoNote.refresh} />
             )}
+            <p className="text-[12.5px] text-ink-3">All fixed team roles are added automatically. You can still add custom agents later.</p>
           </>
-        ) : (
-          <>
-            <p className="text-sm text-gray-500">Choose agents for the team <span className="font-medium dark:text-white">{name}</span>.</p>
-            <fieldset className="grid gap-2">
-              <div className="flex items-center justify-between">
-                <legend className="text-sm font-medium">Team project</legend>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedAgentIds((current) =>
-                      current.length === (agents ?? []).length
-                        ? []
-                        : (agents ?? []).map((agent) => agent._id)
-                    )
-                  }
-                  className="text-xs font-medium text-ink hover:underline"
-                >
-                  {(agents ?? []).length > 0 && selectedAgentIds.length === (agents ?? []).length
-                    ? "Deselect all"
-                    : "Select all"}
-                </button>
-              </div>
-              <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-gray-200 p-2 dark:border-gray-700">
-                {(agents ?? []).length === 0 && <p className="text-xs text-gray-500 dark:text-gray-400">No agents yet. Create one with + in the Team section of the sidebar.</p>}
-                {(agents ?? []).map((agent, index) => {
-                  const roleText = agentRoleText(agent);
-                  const displayLabel = roleText ? `${agentName(agent)} · ${roleText}` : agentName(agent);
-                  return (
-                  <label key={agent._id} className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={selectedAgentIds.includes(agent._id)}
-                      onChange={(event) =>
-                        setSelectedAgentIds((current) =>
-                          event.target.checked
-                            ? [...current, agent._id]
-                            : current.filter((id) => id !== agent._id)
-                        )
-                      }
-                    />
-                    <span>{displayLabel}</span>
-                  </label>
-                  );
-                })}
-              </div>
-            </fieldset>
-            <button
-              type="button"
-              onClick={() => setStep("project")}
-              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium dark:border-gray-700"
-            >
-              ← Back
-            </button>
-          </>
-        )}
-        {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+        {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
         <button
           type="submit"
-          disabled={saving || (step === "team" && selectedAgentIds.length === 0)}
-          className="mt-1 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-100"
+          disabled={saving}
+          className="mt-1 rounded-field bg-brand px-4 py-2 text-[13px] font-medium text-brand-ink transition-colors hover:bg-brand-hover disabled:opacity-50"
         >
-          {saving ? "Saving..." : step === "project" ? "Next" : "Create project"}
+          {saving ? "Saving..." : "Create project"}
         </button>
       </form>
     </Modal>

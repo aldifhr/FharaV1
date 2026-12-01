@@ -160,6 +160,14 @@ async function pollDecision(
       row = null; // transient: try again next tick
     }
     if (row) {
+      if (row.leaseValid === false) {
+        return giveUp("cancelled", "Task lease was lost while waiting for approval");
+      }
+      // taskStatus "paused": keep waiting (see the header). Terminal tasks
+      // cannot authorize a tool even if a stale approval row says approved.
+      if (row.taskStatus && ["done", "failed", "rejected", "cancelled"].includes(row.taskStatus)) {
+        return giveUp("cancelled", `Task is ${row.taskStatus}`);
+      }
       if (row.status === "approved") {
         ack();
         // Plan 041: "always_exact" is an always-allow scoped to this exact argv.
@@ -175,12 +183,27 @@ async function pollDecision(
       if (row.status === "cancelled") {
         return { allowed: false, via: "cancelled", reason: row.note ?? "Approval was cancelled" };
       }
-      // taskStatus "paused": keep waiting (see the header). Not a give-up.
-      if (row.taskStatus && ["done", "failed", "rejected", "cancelled"].includes(row.taskStatus)) {
-        return giveUp("cancelled", `Task is ${row.taskStatus}`);
-      }
     }
     options.onWaiting?.();
     await sleep(pollMs, options.signal);
+  }
+}
+
+/** Wait on an already-created inline approval row (for native file writes). */
+export async function waitForApprovalDecision(
+  api: CommandApprovalApi,
+  approvalId: string,
+  options: CommandApprovalWaitOptions = {}
+): Promise<CommandApprovalOutcome> {
+  const release = options.holdClock?.();
+  try {
+    return await pollDecision(api, approvalId, options, {
+      now: options.now ?? Date.now,
+      sleep: options.sleep ?? defaultSleep,
+      pollMs: options.pollMs ?? DEFAULT_POLL_MS,
+      timeoutMs: options.timeoutMs ?? COMMAND_APPROVAL_TIMEOUT_MS,
+    });
+  } finally {
+    release?.();
   }
 }

@@ -21,7 +21,7 @@ export function sidebarNavLinks({
     { icon: Brain, label: "Memory", href: projectId ? `/memory?scope=project&project=${projectId}` : "/memory", active: pathname === "/memory" },
   ];
   const development: NavLink[] = [
-    { icon: GitPullRequest, label: "Pull requests", href: "/pull-requests", active: pathname.startsWith("/pull-requests") },
+    { icon: GitPullRequest, label: "Pull requests", href: withProject("/pull-requests"), active: pathname.startsWith("/pull-requests") },
     { icon: GitBranch, label: "Runs", href: withProject("/runs"), active: pathname.startsWith("/runs") },
     { icon: FlaskConical, label: "Orchestrator test", href: withProject("/orchestest"), active: pathname.startsWith("/orchestest") },
   ];

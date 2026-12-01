@@ -7,7 +7,7 @@
  * and the worker.
  *
  * The fixed team is the user-approved roster: CTO, Lead, Frontend, Designer,
- * Backend, DevOps, QA.
+ * Backend, DevOps, QA, Growth.
  */
 
 /** Current roles, in display order. Every role menu reads this list. */
@@ -19,6 +19,7 @@ export const ROLE_KEYS = [
   "devops",
   "qa",
   "designer",
+  "growth",
 ] as const;
 
 export type RoleKey = (typeof ROLE_KEYS)[number];
@@ -78,7 +79,6 @@ export const LEGACY_ROLE_SUCCESSORS: Readonly<Record<string, RoleKey>> = {
   "product analyst": "cto",
   "project lead": "lead",
   "team lead": "lead",
-  growth: "cto",
   orchestrator: "cto",
   planner: "cto",
   architect: "cto",
@@ -265,7 +265,25 @@ export const ROLES: Record<RoleKey, RoleDefinition> = {
     color: "bg-fuchsia-500/10 text-fuchsia-700 ring-fuchsia-500/20 dark:bg-fuchsia-500/20 dark:text-fuchsia-300",
   },
 
-
+  growth: {
+    key: "growth",
+    label: "Growth",
+    title: "Growth Specialist",
+    category: "Growth",
+    description: "Product growth strategy, acquisition, activation, retention, analytics and experiment design.",
+    registryDescription: "Product growth strategy, acquisition, activation, retention, analytics and experimentation.",
+    workerDescription: "Growth strategy and measurable experiment design; read-only analysis, hands implementation to Frontend.",
+    capabilities: ["growth-marketing"],
+    registryCapabilities: ["growth-marketing"],
+    defaultTools: ["read_file"],
+    permissions: { read: true, write: false, shell: "none", web: false, push: false, options: false },
+    priority: 6,
+    maxConcurrency: 2,
+    hint: "Analyze growth opportunities in the existing product and define measurable experiments with a hypothesis, metric and guardrail. Ground claims in what the repo or the user's data actually shows; never invent numbers. Read-only: do not edit files, run commands or push. Hand implementation to Frontend and analytics instrumentation to Backend. Report only your own subtask.",
+    chatSummary: "Product growth: acquisition, activation, retention, referral, monetisation, funnel analytics and experimentation.",
+    defaultPromptKey: "growth",
+    color: "bg-lime-500/10 text-lime-700 ring-lime-500/20 dark:bg-lime-500/20 dark:text-lime-300",
+  },
 
 };
 
@@ -273,10 +291,10 @@ export const ROLES: Record<RoleKey, RoleDefinition> = {
  * Order the fixed-team sync seeds agents in (and appends them to a
  * project's `agentIds`).
  */
-export const FIXED_TEAM_SEED_ORDER: readonly RoleKey[] = ["cto", "lead", "frontend", "designer", "backend", "devops", "qa"];
+export const FIXED_TEAM_SEED_ORDER: readonly RoleKey[] = ["cto", "lead", "frontend", "designer", "backend", "devops", "qa", "growth"];
 
 /** The fixed team as the sidebar and Team list show it, top to bottom. */
-export const FIXED_TEAM_DISPLAY_ORDER: readonly RoleKey[] = ["cto", "lead", "frontend", "designer", "backend", "devops", "qa"];
+export const FIXED_TEAM_DISPLAY_ORDER: readonly RoleKey[] = ["cto", "lead", "frontend", "designer", "backend", "devops", "qa", "growth"];
 
 /** "product-analyst" ? "Product Analyst": the label for a key with no role row. */
 function titleCaseRoleKey(key: string): string {

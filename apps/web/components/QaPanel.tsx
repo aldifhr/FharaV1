@@ -18,11 +18,18 @@ const VIEWPORTS = [
 
 function statusIcon(status: string) {
   return status === "passed"
-    ? <CheckCircle2 size={14} className="text-emerald-600" />
+    ? <CheckCircle2 size={14} className="text-ok" />
     : status === "failed"
-      ? <XCircle size={14} className="text-rose-600" />
-      : <MinusCircle size={14} className="text-amber-500" />;
+      ? <XCircle size={14} className="text-danger" />
+      : <MinusCircle size={14} className="text-warn" />;
 }
+
+/** The verdict chip's tint, from the semantic tokens rather than a palette. */
+const VERDICT_TONE: Record<string, string> = {
+  passed: "bg-ok/12 text-ok",
+  inconclusive: "bg-warn/12 text-warn",
+  failed: "bg-danger/12 text-danger",
+};
 
 const timeLabel = clockTime;
 
@@ -78,55 +85,49 @@ export default function QaPanel({
   if (checks.length === 0 && !evaluation) return null;
 
   return (
-    <section className="overflow-hidden rounded-xl border border-[#e5e3eb] bg-white dark:border-gray-800 dark:bg-gray-900">
-      <header className="flex items-center justify-between border-b border-[#eeeef3] px-3.5 py-2.5 dark:border-gray-800">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">QA checks</h3>
+    <section className="overflow-hidden rounded-card border border-line bg-panel">
+      <header className="flex items-center justify-between border-b border-line px-3.5 py-2.5">
+        <h3 className="text-caption">QA checks</h3>
         {evaluation && (
           <span
-            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-              evaluation.verdict === "passed"
-                ? "bg-emerald-100 text-emerald-700"
-                : evaluation.verdict === "inconclusive"
-                  ? "bg-amber-100 text-amber-700"
-                  : "bg-rose-100 text-rose-700"
-            }`}
+            className={`rounded-field px-2 py-0.5 text-[11px] font-semibold ${VERDICT_TONE[evaluation.verdict] ?? "bg-hover text-ink-2"}`}
           >
             {evaluation.verdict}
           </span>
         )}
       </header>
       {viewportRows.length > 0 && (
-        <ul className="divide-y divide-[#f0eff4] dark:divide-gray-800">
+        <ul className="divide-y divide-line">
           {viewportRows.map((row) => (
             <li key={row.key} className="flex items-center gap-2.5 px-3.5 py-2.5">
-              <row.Icon size={15} className="shrink-0 text-gray-400" />
+              <row.Icon size={15} className="shrink-0 text-ink-3" />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium dark:text-white">
-                  {row.label} <span className="font-normal text-gray-400">{row.width}px</span>
+                <p className="text-[13px] font-medium text-ink">
+                  {row.label} <span className="font-normal text-ink-3">{row.width}px</span>
                 </p>
-                {row.details && <p className="mt-0.5 truncate text-xs text-gray-500">{row.details}</p>}
+                {row.details && <p className="mt-0.5 truncate text-[12px] text-ink-3">{row.details}</p>}
               </div>
-              {row.at && <span className="shrink-0 text-[11px] text-gray-400">{timeLabel(row.at)}</span>}
+              {row.at && <span className="shrink-0 text-[11px] tabular-nums text-ink-3">{timeLabel(row.at)}</span>}
               <span className="shrink-0">{statusIcon(row.status ?? "inconclusive")}</span>
-              <span className="w-20 shrink-0 text-right text-xs font-medium capitalize text-gray-500">{row.status}</span>
+              <span className="w-20 shrink-0 text-right text-[12px] font-medium capitalize text-ink-2">{row.status}</span>
             </li>
           ))}
         </ul>
       )}
       {(mergedChecks.length > 0) && (
-        <div className="border-t border-[#eeeef3] px-3.5 py-3 dark:border-gray-800">
-          <h4 className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Test results</h4>
+        <div className="border-t border-line px-3.5 py-3">
+          <h4 className="text-caption">Test results</h4>
           <ul className="mt-2 space-y-1.5">
             {mergedChecks.map((c, i) => (
-              <li key={`check-${i}`} className="flex items-center gap-2 text-xs dark:text-white">
+              <li key={`check-${i}`} className="flex items-center gap-2 text-[12px] text-ink">
                 {statusIcon(c.status ?? "inconclusive")}
                 <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                {c.details && <span className="hidden max-w-40 truncate text-gray-400 sm:block">{c.details}</span>}
-                <span className="shrink-0 capitalize text-gray-400">{c.status ?? ""}</span>
+                {c.details && <span className="hidden max-w-40 truncate text-ink-3 sm:block">{c.details}</span>}
+                <span className="shrink-0 capitalize text-ink-3">{c.status ?? ""}</span>
               </li>
             ))}
           </ul>
-          {evaluation?.notes && <p className="mt-2 text-xs text-gray-500">{evaluation.notes}</p>}
+          {evaluation?.notes && <p className="mt-2 text-[12px] text-ink-3">{evaluation.notes}</p>}
         </div>
       )}
     </section>

@@ -290,6 +290,7 @@ export interface MappableSubtask {
   objective?: string;
   kind: string;
   requirementIds?: string[];
+  qaAssertions?: Array<{ requirementId: string; visibleText?: string; selector?: string; minCount?: number; packageName?: string }>;
 }
 
 function mentions(subtask: MappableSubtask, tokens: string[]): boolean {
@@ -318,7 +319,17 @@ export function linkSubtasksToRequirements<T extends MappableSubtask>(
       .map((id) => String(id).trim().toLowerCase())
       .map((id) => idMap?.get(id) ?? id)
       .filter((id) => known.has(id));
-    return { ...subtask, requirementIds: [...new Set(declared)] };
+    const qaAssertions = (subtask.qaAssertions ?? [])
+      .map((assertion) => ({
+        ...assertion,
+        requirementId: idMap?.get(assertion.requirementId.trim().toLowerCase()) ?? assertion.requirementId.trim().toLowerCase(),
+      }))
+      .filter((assertion) => known.has(assertion.requirementId) && declared.includes(assertion.requirementId));
+    return {
+      ...subtask,
+      requirementIds: [...new Set(declared)],
+      ...(qaAssertions.length > 0 ? { qaAssertions } : {}),
+    };
   });
   if (requirements.length === 0) return linked;
   if (requirements.length === 1) {
@@ -344,8 +355,8 @@ export function linkSubtasksToRequirements<T extends MappableSubtask>(
 export type EvidenceStatus = "pass" | "fail" | "skipped";
 
 export interface TraceEvidence {
-  /** gate | qa | files */
-  kind: "gate" | "qa" | "files";
+  /** gate | qa | files | command (a completed shell subtask) */
+  kind: "gate" | "qa" | "files" | "command";
   /** Gate id, QA subtask key, or the changed file paths. */
   ref: string;
   status: EvidenceStatus;
@@ -371,8 +382,14 @@ export interface CoverageInput {
   contentsBySubtask?: Record<string, string[]>;
   /** QA nodes whose checks only covered generic reachability / structure. */
   qaStructuralOnly?: Record<string, boolean>;
-  /** Static verification passed, so a structural QA verdict has backing evidence. */
-  verificationPassed?: boolean;
+  /** Browser assertions explicitly linked to requirement ids. */
+  qaRequirementAssertions?: Record<string, Array<{ requirementId: string; status: EvidenceStatus; summary: string }>>;
+  /**
+   * Requirement ids for which the plan declared a required task-specific
+   * assertion. Changed files, build gates and generic QA cannot cover those
+   * ids — only a passing assertion can.
+   */
+  assertionRequired?: string[];
 }
 
 export type RequirementState = "covered" | "missing_evidence" | "uncovered";
@@ -470,17 +487,39 @@ function evidenceFor(subtask: CoverageSubtask, input: CoverageInput, requirement
       summary: result.evidence?.summary ?? "",
     });
   }
+  // Plan 053: a shell node has no acceptance gates and stages no files. A
+  // completed shell subtask means its guarded, approved command ran, which is
+  // the only evidence an install / toolchain request can have.
+  if (subtask.kind === "shell" && subtask.status === "completed") {
+    evidence.push({
+      kind: "command",
+      ref: subtask.key,
+      status: "pass",
+      summary: "Shell command completed",
+    });
+  }
   const qa = input.qaVerdicts?.[subtask.key];
   if (qa) {
-    const structuralOnly =
-      input.qaStructuralOnly?.[subtask.key] === true &&
-      input.verificationPassed !== true &&
-      !(subtask.gateResults ?? []).some((result) => result.status === "pass");
+    const linkedAssertions = (input.qaRequirementAssertions?.[subtask.key] ?? []).filter(
+      (assertion) => assertion.requirementId === requirement.id
+    );
+    const structuralOnly = input.qaStructuralOnly?.[subtask.key] === true;
+    const taskSpecificStatus = linkedAssertions.some((assertion) => assertion.status === "fail")
+      ? "fail"
+      : linkedAssertions.some((assertion) => assertion.status === "pass")
+        ? "pass"
+        : qa === "blocked"
+          ? "skipped"
+          : "fail";
     evidence.push({
       kind: "qa",
       ref: subtask.key,
-      status: qa === "passed" && structuralOnly ? "fail" : qa === "passed" ? "pass" : qa === "failed" ? "fail" : "skipped",
-      summary: structuralOnly ? "QA passed only structural checks; no task-specific evidence" : `QA ${qa}`,
+      status: taskSpecificStatus,
+      summary: linkedAssertions.length > 0
+        ? linkedAssertions.map((assertion) => assertion.summary).join("; ")
+        : structuralOnly || qa === "passed"
+          ? "QA passed only generic checks; no assertion linked to this requirement"
+          : `QA ${qa}`,
     });
   }
   const files = input.filesBySubtask?.[subtask.key] ?? [];
@@ -547,6 +586,12 @@ export function computeRequirementCoverage(input: CoverageInput): CoverageReport
       const refused = active.find((row) => row.acceptanceStatus && BAD_ACCEPTANCE.has(row.acceptanceStatus));
       const failing = active.find((row) => row.evidence.some((item) => item.status === "fail"));
       const passing = active.some((row) => row.evidence.some((item) => item.status === "pass"));
+      const requiresAssertion = (input.assertionRequired ?? []).includes(requirement.id);
+      const asserted = active.some((row) =>
+        (input.qaRequirementAssertions?.[row.key] ?? []).some(
+          (assertion) => assertion.requirementId === requirement.id && assertion.status === "pass"
+        )
+      );
       if (active.length === 0) {
         if (eligible.length > 0 && eligible.every(environmentSkipped)) {
           state = "covered";
@@ -565,6 +610,9 @@ export function computeRequirementCoverage(input: CoverageInput): CoverageReport
         const item = failing.evidence.find((entry) => entry.status === "fail")!;
         state = "missing_evidence";
         reason = `Subtask ${failing.key}: ${item.kind} ${item.ref} failed`;
+      } else if (requiresAssertion && !asserted) {
+        state = "missing_evidence";
+        reason = "No passing requirement-linked assertion (build, changed files and generic QA cannot cover it)";
       } else if (!passing) {
         state = "missing_evidence";
         reason = "No passing evidence (no passing gate, QA verdict, or changed file)";

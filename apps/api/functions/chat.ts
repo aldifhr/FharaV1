@@ -155,6 +155,7 @@ type ChatContextData = {
   history: { authorType: string; content: string; agentId?: string; voice?: string; messageId?: Id<"messages">; taskOffer?: ChatTaskOffer }[];
   contextSummary?: string;
   activeTask?: { title: string; status: string } | null;
+  goal?: string;
   llmProviders?: PoolConnectionPayload[];
   autoCreateChatTasks?: boolean;
 };
@@ -577,6 +578,27 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
         })) as ChatContextData;
 
     const { agents, team: teamAgents, projectName, history, llmProviders } = data;
+    // Plan 043: consume a steer sent while this reply was queued or running.
+    // It is injected into the latest user message for every agent answering
+    // this turn; the stored history is never rewritten.
+    const steerText = await ctx.runMutation(internal.chatReplies.takeSteer, { userMessageId: args.userMessageId });
+    const steeredHistory = steerText
+      ? (() => {
+          let lastUser = -1;
+          for (let i = history.length - 1; i >= 0; i -= 1) {
+            if (history[i].authorType === "user") {
+              lastUser = i;
+              break;
+            }
+          }
+          if (lastUser < 0) return history;
+          return history.map((row, i) =>
+            i === lastUser
+              ? { ...row, content: `${row.content}\n\nAdditional instruction sent during this turn: ${steerText}` }
+              : row,
+          );
+        })()
+      : history;
     const globalConfig = await resolveConfigFromProviders(llmProviders, modelPrefs, resolveOpts);
 
     // Repo snapshot (read-only, workspace-confined) so structural chat questions ("how is this repo structured?") can
@@ -603,7 +625,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
     const agentNameOf = (id: string | undefined) =>
       [...agents, ...(teamAgents ?? [])].find((a) => String(a._id) === String(id ?? ""))?.name;
     const messagesFor = (agentId: string | undefined) =>
-      buildChatMessages(history, { selfAgentId: agentId, nameOf: agentNameOf });
+      buildChatMessages(steeredHistory, { selfAgentId: agentId, nameOf: agentNameOf });
     // The quoted message is named so the agent knows what "this"/"ini"
     // refers to, even when it is older than the history window.
     const quoteLine = quoteInfo ? quoteContextLine(quoteInfo.quote) : undefined;
@@ -615,6 +637,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
         turnReplies,
         team: (teamAgents ?? agents).map((a) => ({ name: a.name, role: a.role })),
         activeTask: personal ? undefined : (data.activeTask ?? null),
+        goal: personal ? undefined : data.goal,
       });
     // System routing lines posted this turn (kept out of the owner's context).
     const handoffLines: string[] = [];
@@ -1450,7 +1473,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
           useToolLoop
             ? {
                 maxCalls: useRepoTools ? callCap : 0, deadline: toolBudget.deadline,
-                requireRead: intent.subtype === "audit" || (mentionsCode(lastUserContent) && !workShaped),
+                requireRead: intent.requiresWorkspace || intent.subtype === "audit" || (mentionsCode(lastUserContent) && !workShaped),
                 ...(skillLoader ? { skillLoader } : {}),
                 ...(offNote && !useRepoTools ? { traceNote: offNote } : {}),
                 intentLine,
@@ -1572,6 +1595,12 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
               if (handoffs >= MAX_HANDOFFS) break;
               if (answered.has(String(mentioned._id))) continue;
               if (queue.some((queued, index) => index > turn && String(queued._id) === String(mentioned._id))) continue;
+              // For implementation work, the handoff selects the task owner;
+              // it is not a chat-only specialist opinion. The worker executes
+              // the task through the existing approval lifecycle. Letting the
+              // teammate answer here produced misleading "I cannot edit files"
+              // bubbles before the task was started.
+              if (workShaped) continue;
               queue.push(mentioned);
               handoffFrom.set(String(mentioned._id), { by: agent.name, request: instruction });
               handoffs += 1;

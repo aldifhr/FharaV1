@@ -1,6 +1,12 @@
 {
-    "version":  1,
-    "skills":  {
-
-               }
+  "version": 2,
+  "skills": {
+    "prove-tests": {
+      "source": "dhruvja/prove-tests",
+      "commit": "8607a2e5cfdce84cf4d774f8aa0010a436ad9d5a",
+      "sourceType": "github",
+      "skillPath": "skills/prove-tests/SKILL.md",
+      "computedHash": "e58a8a2553d26ca3b0010d001f24d58fcf7f0131a64f6e7c508993f92b67c9eb"
+    }
+  }
 }

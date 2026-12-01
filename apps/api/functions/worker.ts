@@ -3,6 +3,7 @@ import { internal } from "@fhara/runtime/api";
 import { v } from "@fhara/runtime/values";
 import { usageLedgerFields } from "./lib/usageLedger";
 import { commandRequestArgs, type CommandRequestResult } from "./lib/commandApprovalKinds";
+import { nativeWriteApprovalArgs } from "./commandApprovals";
 import {
   acceptanceStatusValidator,
   escalationValidator,
@@ -453,18 +454,26 @@ export const requestCommandApproval = action({
   },
 });
 
+/** Native ACP filesystem edits: request permission without pausing the task. */
+export const requestNativeWriteApproval = action({
+  args: { ...tokenArg, ...nativeWriteApprovalArgs },
+  handler: async (ctx, args): Promise<{ status: "auto" | "pending"; approvalId: string; reason: string }> => {
+    return await ctx.runMutation(internal.commandApprovals.requestNativeWrite, withoutToken(args));
+  },
+});
+
 export const getCommandApproval = action({
-  args: { ...tokenArg, approvalId: v.id("approvals") },
+  args: { ...tokenArg, approvalId: v.id("approvals"), workerId: v.optional(v.string()) },
   handler: async (
     ctx,
     args
-  ): Promise<{ status: string; decision: "allow" | "always" | "always_exact" | "deny" | null; note: string | null; taskStatus: string | null } | null> => {
+  ): Promise<{ status: string; decision: "allow" | "always" | "always_exact" | "deny" | null; note: string | null; taskStatus: string | null; leaseValid: boolean } | null> => {
     return await ctx.runQuery(internal.commandApprovals.get, withoutToken(args));
   },
 });
 
 export const cancelCommandApproval = action({
-  args: { ...tokenArg, approvalId: v.id("approvals"), reason: v.string() },
+  args: { ...tokenArg, approvalId: v.id("approvals"), reason: v.string(), workerId: v.optional(v.string()) },
   handler: async (ctx, args): Promise<{ applied: boolean }> => {
     return await ctx.runMutation(internal.commandApprovals.cancel, withoutToken(args));
   },

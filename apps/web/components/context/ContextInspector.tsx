@@ -150,7 +150,7 @@ export default function ContextInspector({ snapshotId }: { snapshotId: string })
       <CallStats stats={snap} />
 
       {snap.error && (
-        <p className="rounded-lg border border-line px-3 py-2 font-mono text-[12px] text-red-600 dark:text-red-400">{snap.error}</p>
+        <p className="rounded-field border border-line px-3 py-2 font-mono text-[12px] text-danger">{snap.error}</p>
       )}
 
       <div>
@@ -249,7 +249,7 @@ export function SnapshotPicker({
               {r.agentRole ? ` · ${roleLabel(r.agentRole)}` : ""}
               {r.subtaskKey ? <span className="text-ink-3"> · {r.subtaskKey}</span> : null}
             </span>
-            {r.error && <span className="shrink-0 text-[12px] text-red-600 dark:text-red-400">error</span>}
+            {r.error && <span className="shrink-0 text-[12px] text-danger">error</span>}
             <span className="shrink-0 text-[12px] tabular-nums text-ink-3">~{formatTokens(r.promptTokens)}</span>
           </button>
         </li>

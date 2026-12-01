@@ -41,7 +41,7 @@ export const ROLE_COLORS = Object.fromEntries(
 ) as Record<RoleKey, string>;
 
 export const NEUTRAL_MENTION_COLOR =
-  "bg-gray-500/10 text-gray-700 ring-gray-500/20 dark:bg-gray-500/20 dark:text-gray-200";
+  "bg-ink-2/10 text-ink-2 ring-ink-2/20";
 
 /**
  * Role prompt templates (apps/api/functions/lib/prompts/roles/*.md) — the same

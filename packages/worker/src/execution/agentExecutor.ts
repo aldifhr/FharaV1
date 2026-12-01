@@ -52,7 +52,6 @@ import { diagnoseDraftParse, parseDraftLenient, type DraftFormat } from "@/utils
 import { tmpdir } from "node:os";
 import { maskStringSecrets, validateFilePath } from "@/governance/tools";
 import { recordLlmSnapshot, withSnapshotScope } from "@/llm/snapshots";
-import { isPathWithinOwnership } from "@/utils/ownershipPaths";
 import { scopeRetryFeedback, scopeViolations } from "@/execution/scopeGuard";
 import { newSyntaxErrors, syntaxRetryFeedback, syntaxWarning, type SyntaxIssue } from "@/execution/editGuards";
 import {
@@ -80,10 +79,9 @@ import { promisify } from "node:util";
 import type { WebClient } from "@/tools/webClient";
 import { exploreRepository } from "./repositoryContext";
 import { preloadOnDemandSkills, type LibraryBodyFetcher } from "./skillLoading";
-import { contentReader, detectEscalation, escalatedError, escalationFromAnswer, isEscalationAllowed } from "./escalation";
+import { contentReader } from "./escalation";
 import { MAX_EDIT_REFLECTIONS, failedEditPaths, resolveEditAnswer, type EditWorkingSet } from "./editAnswer";
 import { editFailureFeedback, type EditFailure } from "@/utils/editBlocks";
-import type { Escalation } from "@/api/functions/lib/subtaskContract";
 import { runResponsiveQa } from "./qa";
 import { wantsVisualQa } from "@/utils/qaIntent";
 import { getMcpRegistry, sessionAllowedForRole, type McpHooks, type McpRunConfig } from "@/mcp/registry";
@@ -241,6 +239,8 @@ export interface SubtaskExecutionInput {
    * hard deny (legacy callers).
    */
   requestCommandApproval?: (command: { command: string; args: string[]; kind?: "run_unconfined" }) => Promise<CommandApprovalOutcome>;
+  /** Permission-mode and user approval gate for each ACP filesystem write. */
+  requestNativeWriteApproval?: (input: { filePath: string; operation: "edit" | "delete" }) => Promise<CommandApprovalOutcome>;
   /**
    * Options review (show_options): store the options, wait for the user's
    * picks and return them as the tool result. Offered only to roles whose
@@ -536,7 +536,7 @@ export async function requestedFilesContext(
 ): Promise<string> {
   const candidates = new Set<string>(explicitPaths);
   for (const match of answer.matchAll(/<[\w-]*tool_call[^>]*>([\s\S]*?)<\/[\w-]*tool_call>/gi)) {
-    for (const token of match[1].split(/[\s,"'{}:\[\]<>]+/)) if (/\.[A-Za-z0-9]{1,6}$/.test(token)) candidates.add(token);
+    for (const token of match[1].split(/[\s,"'{}:[\]<>]+/)) if (/\.[A-Za-z0-9]{1,6}$/.test(token)) candidates.add(token);
   }
   // `@` admits scoped packages (node_modules/@scope/pkg/dist/index.d.ts):
   // the implement prompt asks for library type definitions by path.
@@ -1036,6 +1036,7 @@ async function executeNativeProvider(input: SubtaskExecutionInput): Promise<Subt
     onEvent,
     onChunk: input.onChunk,
     onMessage,
+    requestWriteApproval: input.requestNativeWriteApproval,
   });
 
   if (preRunHead) {
@@ -1055,10 +1056,9 @@ async function executeNativeProvider(input: SubtaskExecutionInput): Promise<Subt
     await input.onTokenUsage(result.inputTokens, result.outputTokens, result.model ?? "native-provider", nativeUsageMeta(result));
   }
 
-  // Staging gate: stage what the provider changed in scope so the
-  // verification and approval flows still review it; revert everything
-  // out of scope (forbidden paths, invalid paths, outside allowedPaths, or
-  // any write from a read-only kind) so it can never reach a commit.
+  // Staging gate: stage role-authorized project changes so the verification
+  // and approval flows review them; revert forbidden/invalid paths and any
+  // write from a read-only kind so it can never reach a commit.
   const mutating = subtask.kind === "code_change" || subtask.kind === "shell";
   const nativePermissions = permissionsForAgent(agent);
   const nativeRoleLabel = (agent.role ?? "").trim() || "agent";
@@ -1106,9 +1106,7 @@ async function executeNativeProvider(input: SubtaskExecutionInput): Promise<Subt
           ? "forbidden path"
           : !validateFilePath(filePath).ok
             ? "invalid path"
-            : !isPathWithinOwnership(filePath, subtask.allowedPaths)
-              ? "outside allowedPaths"
-              : "";
+            : "";
       if (reason) {
         try {
           if (baseline === undefined) await fs.rm(resolved, { force: true });
@@ -1271,24 +1269,6 @@ function baseMessages(input: SubtaskExecutionInput, userContent: string) {
 }
 
 /**
- * Plan 022: the escalated result. A failed outcome (permanent: the error
- * starts with "Escalated (") carrying the escalation in meta; the runner
- * routes it to the CTO / the user instead of retrying or replanning blindly.
- */
-async function escalateOutcome(input: SubtaskExecutionInput, escalation: Escalation): Promise<SubtaskExecutionResult> {
-  await input.onEvent(
-    "agent.escalation",
-    { capability: input.subtask.capability, kind: escalation.kind, source: escalation.source ?? "executor" },
-    "warn"
-  );
-  return {
-    status: "failed",
-    error: escalatedError(escalation),
-    meta: { escalation },
-  };
-}
-
-/**
  * Plan 040: why this agent may not run this subtask kind at all, or null.
  * A code_change needs some write permission, a shell node some shell
  * permission. Read-only kinds (analysis/audit/research/review/qa) are open
@@ -1407,13 +1387,6 @@ async function executeCodeChange(
   }
 
   const firstCallMs = Date.now() - firstCallStartedAt;
-  // Plan 022: an executor that met a decision it must not take alone
-  // (schema change, new dependency, security choice, file outside scope,
-  // ambiguous requirement) stops here — nothing is staged.
-  {
-    const asked = escalationFromAnswer(stripToolCallMarkup(response.content));
-    if (asked) return await escalateOutcome(input, asked);
-  }
   let parsedAnswer = await parseAnswer(response.content);
   let draft = parsedAnswer.draft;
   // A bare list of file paths is a request to read them, not an invalid
@@ -1446,10 +1419,6 @@ async function executeCodeChange(
         servedBy.config.model,
         usageMetaFor(servedBy, response)
       );
-    }
-    {
-      const asked = escalationFromAnswer(stripToolCallMarkup(response.content));
-      if (asked) return await escalateOutcome(input, asked);
     }
     parsedAnswer = await parseAnswer(response.content);
     draft = parsedAnswer.draft;
@@ -1487,10 +1456,6 @@ async function executeCodeChange(
       if (input.onTokenUsage) {
         await input.onTokenUsage(response.inputTokens ?? 0, response.outputTokens ?? 0, servedBy.config.model, usageMetaFor(servedBy, response));
       }
-      {
-        const asked = escalationFromAnswer(stripToolCallMarkup(response.content));
-        if (asked) return await escalateOutcome(input, asked);
-      }
       parsedAnswer = await parseAnswer(response.content, "continue");
       draft = parsedAnswer.draft;
       await onEvent(
@@ -1526,10 +1491,6 @@ async function executeCodeChange(
         ));
         if (input.onTokenUsage) {
           await input.onTokenUsage(response.inputTokens ?? 0, response.outputTokens ?? 0, servedBy.config.model, usageMetaFor(servedBy, response));
-        }
-        {
-          const asked = escalationFromAnswer(stripToolCallMarkup(response.content));
-          if (asked) return await escalateOutcome(input, asked);
         }
         const full = parseCodeChangeAnswer(response.content).draft;
         const byPath = new Map((full?.files ?? []).map((file) => [file.filePath.replace(/^\.\//, ""), file]));
@@ -1715,19 +1676,6 @@ async function executeCodeChange(
     ...(delegation?.findings ? { findings: delegation.findings } : {}),
   };
 
-  {
-    // The retry answer may carry the escalation instead of the first one.
-    const asked = escalationFromAnswer(stripToolCallMarkup(response.content));
-    if (asked) return await escalateOutcome(input, asked);
-    const detected = await detectEscalation({
-      subtask,
-      files: draft.files.slice(0, 5),
-      allowed: input.allowedEscalations,
-      currentContent: contentReader(workspacePath, (filePath) => input.getStagedChange?.(filePath) ?? input.fileChanges.find((change) => change.filePath === filePath)),
-    });
-    if (detected) return await escalateOutcome(input, detected);
-  }
-
   // Syntax gate (R3, Aider lint_edited pattern): staged files that no
   // longer parse go back to the implementer ONCE with the errors and the
   // marked lines; files that still do not parse never reach approval.
@@ -1869,14 +1817,6 @@ async function executeCodeChange(
     const filePathCheck = validateFilePath(file.filePath);
     if (!filePathCheck.ok) {
       return { status: "failed", error: `Refusing to modify protected path (${filePathCheck.reason}): ${file.filePath}` };
-    }
-    if (
-      !isPathWithinOwnership(file.filePath, subtask.allowedPaths) &&
-      // The user (or the CTO) already allowed this exact file: staging it is
-      // what "widen the scope" means, otherwise the answer changes nothing.
-      !isEscalationAllowed(input.allowedEscalations, "out_of_scope", file.filePath)
-    ) {
-      return { status: "failed", error: `Refusing to modify path outside declared ownership: ${file.filePath}` };
     }
     const denied = writeDenial(roleLabel, permissions, file.filePath);
     if (denied) {
@@ -2091,10 +2031,11 @@ async function executeQa(
     // Console errors that name none of these files (or are hydration
     // mismatches) are reported as pre-existing, not as a failed check.
     changedFiles: input.fileChanges.map((change) => change.filePath),
+    requirementAssertions: input.subtask.qaAssertions,
     onCheck: async (check) => {
       await input.onEvent(
         "task.check",
-        { label: check.label, status: check.status, details: check.details },
+        { label: check.label, status: check.status, details: check.details, ...(check.requirementId ? { requirementId: check.requirementId, evidence: check.evidence } : {}) },
         check.status === "failed" ? "error" : "info"
       );
     },
@@ -2116,11 +2057,12 @@ async function executeQa(
   // check actually covers, so a pass is never read as "the requested
   // behaviour was verified" (QA audit P1-8).
   const requested = (input.subtask.description || input.subtask.title || "").trim().slice(0, 400);
+  const assertionCount = input.subtask.qaAssertions?.length ?? 0;
   const scopeNote = report.verdict === "blocked"
     ? ""
     : ` Executed checks cover only: page reachable, rendered with a visible body, no framework overlay, no console/page/network errors${
         visualRegression ? ", screenshot comparison" : ""
-      }. The task-specific criteria were not asserted automatically.`;
+      }${assertionCount > 0 ? `, plus ${assertionCount} requirement-linked exact visible-text assertion(s)` : ". No task-specific criteria were asserted automatically."}`;
   const summary = `QA verdict: ${report.verdict} — ${
     report.verdict === "blocked"
       ? `QA could not run: ${report.blockedReason ?? "environment problem"}`

@@ -589,8 +589,8 @@ export function syncedTools(_current: readonly string[] | undefined, _role: stri
 }
 
 /**
- * Sync the fixed team: seed missing roles and union new default capabilities
- * into existing rows.
+ * Sync the fixed team: seed missing roles, union new default capabilities
+ * into existing rows, and keep every project's team in sync with the roster.
  *
  * - Prompts/descriptions are filled when empty; a prompt that is still an
  *   unedited seed follows the current role template (lib/prompts/roles/);
@@ -674,6 +674,23 @@ export async function syncFixedTeam(ctx: MutationCtx, projectId?: Id<"projects">
     if (project) {
       const combined = Array.from(new Set([...(project.agentIds ?? []), ...createdAgentIds]));
       await ctx.db.patch(project._id, { agentIds: combined });
+    }
+  } else {
+    // Worker boot: fixed-team membership is mandatory for every project, so
+    // a role added to the roster (e.g. Growth) must join existing projects
+    // too, not only projects created after the seed. Idempotent and bounded.
+    const projects = await ctx.db.query("projects").take(500);
+    for (const project of projects) {
+      const current = project.agentIds ?? [];
+      const combined = Array.from(new Set([...current, ...createdAgentIds]));
+      if (combined.length === current.length) continue;
+      await ctx.db.patch(project._id, { agentIds: combined });
+      await recordAudit(ctx, {
+        action: "agent.sync",
+        actor: "system",
+        target: project.name,
+        details: { added: createdAgentIds, reason: "fixed-team roster backfill" },
+      });
     }
   }
 

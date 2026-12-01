@@ -175,7 +175,7 @@ describe("runtime selection", () => {
   });
 
   it("reads the global default from env (new name wins, opencode alias)", () => {
-    expect(executionRuntimeFromEnv({})).toBe("api");
+    expect(executionRuntimeFromEnv({})).toBe("native-provider");
     expect(executionRuntimeFromEnv({ ORCHESTRATOR_EXECUTION_RUNTIME: "opencode" })).toBe("native-provider");
     expect(executionRuntimeFromEnv({ ORCHESTRATOR_RUNTIME: "native-provider" })).toBe("native-provider");
     expect(executionRuntimeFromEnv({ ORCHESTRATOR_EXECUTION_RUNTIME: "api", ORCHESTRATOR_RUNTIME: "native-provider" })).toBe("api");
@@ -326,7 +326,7 @@ describe("executeSubtask on the OpenCode runtime", () => {
     return { base, saved, events };
   }
 
-  it("stages in-scope changes and reverts out-of-scope/forbidden writes", async () => {
+  it("stages changes inside the workspace and reverts forbidden writes (plan 065)", async () => {
     let argv: string[] = [];
     const spawnImpl: SpawnImpl = async (_c, args, opts) => {
       argv = args;
@@ -341,8 +341,10 @@ describe("executeSubtask on the OpenCode runtime", () => {
     const result = await executeSubtask(base);
     expect(result.status).toBe("completed");
     expect(argv[argv.indexOf("-m") + 1]).toBe("fhara/nous");
-    expect(saved.sort()).toEqual(["src/a.ts", "src/b.ts"]);
-    expect(await fs.readFile(path.join(ws, "README.md"), "utf-8")).toBe("readme\n");
+    // allowedPaths is a plan hint, not a write gate: README.md is staged too.
+    // Forbidden paths (.env) are still reverted by the sandbox rules.
+    expect(saved.sort()).toEqual(["README.md", "src/a.ts", "src/b.ts"]);
+    expect(await fs.readFile(path.join(ws, "README.md"), "utf-8")).toBe("hijacked\n");
     await expect(fs.stat(path.join(ws, ".env"))).rejects.toThrow();
     expect(events).toContain("native.change.rejected");
     expect(result.meta).toMatchObject({ runtime: "native-provider", model: "fhara/nous" });

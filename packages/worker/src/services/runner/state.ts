@@ -122,6 +122,16 @@ export function buildStateFromDb(input: {
     appliedFilesBySubtask,
     feedback: [],
   };
+  // Plan 058: escalation counts live on the subtask rows, because answering a
+  // question requeues the task with fresh worker state. Seed them here so both
+  // processTask and resume see the same bound.
+  state.escalationCounts = new Map();
+  for (const subtask of input.subtasks) {
+    const row = subtask as { key?: string; escalationCount?: number; escalation?: { kind?: string } };
+    if (!row.key || !row.escalationCount || !row.escalation?.kind) continue;
+    const signature = `${row.key}:${row.escalation.kind}`;
+    state.escalationCounts.set(signature, Math.max(state.escalationCounts.get(signature) ?? 0, row.escalationCount));
+  }
   const continuations = planContinuations(input.subtasks, input.executions ?? [], input.recordedSteps ?? [], input.now ?? Date.now());
   if (continuations.size > 0) state.continuations = continuations;
   return { state, completedKeys };

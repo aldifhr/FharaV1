@@ -115,8 +115,8 @@ describe("validation-unit: policy env parsing", () => {
     delete process.env.ORCHESTRATOR_MAX_CONCURRENT_LLM_CALLS;
     const p = loadPolicy();
     expect(p.maxConcurrency).toBe(1);
-    // L3: the LLM bound is sized for an auto-isolated task; the per-task gate narrows it.
-    expect(p.maxConcurrentLLMCalls).toBe(2);
+    // The default is local, so the LLM gate starts sequential too.
+    expect(p.maxConcurrentLLMCalls).toBe(1);
     process.env.ORCHESTRATOR_WORKTREE_ISOLATION = "0";
     expect(loadPolicy().maxConcurrentLLMCalls).toBe(1);
     delete process.env.ORCHESTRATOR_WORKTREE_ISOLATION;

@@ -14,6 +14,7 @@ import { internal } from "@fhara/runtime/api";
 import schema from "./schema";
 import { syncedTools } from "./agents";
 import { AGENT_SEED_PROMPTS, PREVIOUS_SEED_PROMPTS } from "./lib/prompts/agents";
+import { FIXED_TEAM_SEED_ORDER } from "./lib/roles";
 
 const modules = import.meta.glob("./**/*.ts");
 const makeT = () => runtimeTest(schema, modules);
@@ -81,6 +82,22 @@ describe("fixed-team sync: unedited seed prompts and fresh seeds", () => {
     expect(again).toHaveLength(synced.length);
   });
 
+  test("worker-boot sync backfills the fixed roster into existing projects", async () => {
+    const t = makeT();
+    const projectId = await t.run(async (ctx) => {
+      const row = await ctx.db.insert("projects", { name: "Existing", workspacePath: "/tmp/existing", agentIds: [] });
+      const growth = (await ctx.db.query("agents").collect()).find((agent) => agent.role === "growth");
+      if (growth) await ctx.db.delete(growth._id);
+      return row;
+    });
+    await t.mutation(internal.agents.syncFixedTeamInternal, {});
+    const growth = (await t.run(async (ctx) => await ctx.db.query("agents").collect())).find((agent) => agent.role === "growth");
+    const project = await t.run((ctx) => ctx.db.get(projectId));
+    expect(growth).toBeTruthy();
+    expect(project?.agentIds).toHaveLength(FIXED_TEAM_SEED_ORDER.length);
+    expect(project?.agentIds).toContain(growth!._id);
+  });
+
   test("fresh seed rows follow the fixed-team policy, including scoped DevOps and read-only Designer", async () => {
     const t = makeT();
     await t.mutation(internal.agents.syncFixedTeamInternal, {});
@@ -92,7 +109,9 @@ describe("fixed-team sync: unedited seed prompts and fresh seeds", () => {
     expect(tools("qa")).not.toContain("write_file");
     expect(tools("cto")).not.toContain("write_file");
     expect(tools("designer")).toEqual(["read_file"]);
+    expect(tools("growth")).toEqual(["read_file"]);
     expect(agents.filter((agent) => agent.role === "designer")).toHaveLength(1);
+    expect(agents.filter((agent) => agent.role === "growth")).toHaveLength(1);
     expect(agents.map((agent) => agent.role)).toContain("devops");
   });
 });

@@ -69,13 +69,13 @@ export default function GithubAccountRow({
   else if (!account.connected) detail = "Not connected. Configure a Git credential helper for github.com, then import it below.";
   else if (account.status === "error") {
     detail = account.errorMessage ?? "Connection error";
-    dot = "bg-red-500";
+    dot = "bg-danger";
   } else if (account.source === "legacy") {
     detail = "Connected through an older per-project token. Import the local git login to make it account-wide.";
-    dot = "bg-amber-500";
+    dot = "bg-warn";
   } else {
     detail = account.login ? `Connected as @${account.login} using local git` : "Connected using local git";
-    dot = "bg-emerald-500";
+    dot = "bg-ok";
   }
 
   return (
@@ -94,7 +94,7 @@ export default function GithubAccountRow({
             {account.connected && (
               <button
                 type="button"
-                className={`${GHOST_BTN} text-red-600 dark:text-red-400`}
+                className={`${GHOST_BTN} text-danger`}
                 onClick={() =>
                   setConfirm({
                     title: "Disconnect GitHub?",

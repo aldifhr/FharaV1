@@ -186,9 +186,7 @@ export function acpDispositionForRequest(
   if (s.type === "command") {
     const command = typeof s.command === "string" ? s.command : "";
     if (!command) return { disposition: "deny", reason: "command subject without a command" };
-    return rule(policy.bash, command) === "allow"
-      ? { disposition: "allow" }
-      : { disposition: "deny", reason: `policy denies command: ${command.slice(0, 100)}` };
+    return { disposition: "deny", reason: `ACP command is not wired through Fhara's exact-argv and L2 gates: ${command.slice(0, 100)}` };
   }
   if (s.type === "tool_call") {
     const tool = asRecord(s.toolCall) ?? {};
@@ -205,8 +203,7 @@ export function acpDispositionForRequest(
           : { disposition: "deny", reason: `policy denies read: ${target}` };
       }
       case "edit":
-      case "delete":
-      case "move": {
+      case "delete": {
         if (!options.mutating) {
           return { disposition: "deny", reason: `read-only subtask: ${kind} denied` };
         }
@@ -215,12 +212,12 @@ export function acpDispositionForRequest(
           ? { disposition: "allow" }
           : { disposition: "deny", reason: `policy denies edit: ${target}` };
       }
+      case "move":
+        return { disposition: "deny", reason: "move operations are not supported by the Fhara ACP client" };
       case "execute": {
         const command = extractCommandFromToolCall(tool);
         if (!command) return { disposition: "deny", reason: "execute request without a command" };
-        return rule(policy.bash, command) === "allow"
-          ? { disposition: "allow" }
-          : { disposition: "deny", reason: `policy denies command: ${command.slice(0, 100)}` };
+        return { disposition: "deny", reason: `ACP execute is not wired through Fhara's exact-argv and L2 gates: ${command.slice(0, 100)}` };
       }
       case "fetch": {
         return policy.webfetch === "allow"
@@ -313,6 +310,8 @@ export interface AcpRunInput {
   onEvent?: EventSink;
   onChunk?: (delta: string) => Promise<void>;
   onMessage?: (text: string) => Promise<void>;
+  /** User/permission-mode gate for each workspace write before ACP applies it. */
+  requestWriteApproval?: (input: { filePath: string; operation: "edit" | "delete" }) => Promise<{ allowed: boolean; reason: string }>;
 }
 
 // The transport reads these streams with a PlatformError channel; node
@@ -455,6 +454,8 @@ export async function runAcpProvider(input: AcpRunInput): Promise<NativeRunResul
   };
 
   const texts: string[] = [];
+  const approvedWriteKeys = new Set<string>();
+  const writeKey = (filePath: string, operation: "edit" | "delete") => JSON.stringify([filePath, operation]);
   const handle = buildHandle(child, kill);
   const startedAt = Date.now();
   let usage: {
@@ -533,11 +534,30 @@ export async function runAcpProvider(input: AcpRunInput): Promise<NativeRunResul
       return Effect.void;
     });
 
-    yield* acp.handleRequestPermission((request) => {
-      const verdict = acpDispositionForRequest(policy ?? readOnlyAcpPolicy(), request.subject, {
+    yield* acp.handleRequestPermission((request) => Effect.promise(async () => {
+      const activePolicy = policy ?? readOnlyAcpPolicy();
+      let verdict = acpDispositionForRequest(activePolicy, request.subject, {
         mutating,
         workspaceRoot: input.workspacePath,
       });
+      const subject = asRecord(request.subject);
+      if (verdict.disposition === "allow" && subject?.type === "tool_call") {
+        const tool = asRecord(subject.toolCall);
+        const kind = typeof tool?.kind === "string" ? tool.kind : "";
+        if (kind === "edit" || kind === "delete") {
+          const target = acpPermissionTarget(subject);
+          const check = target ? acpPathAllowed(activePolicy, "edit", target, input.workspacePath) : null;
+          if (!check?.ok || !check.rel) {
+            verdict = { disposition: "deny", reason: check?.reason ?? `${kind} request without a workspace path` };
+          } else if (!input.requestWriteApproval) {
+            verdict = { disposition: "deny", reason: "no Fhara approval channel for native file writes" };
+          } else {
+            const approval = await input.requestWriteApproval({ filePath: check.rel, operation: kind });
+            if (!approval.allowed) verdict = { disposition: "deny", reason: approval.reason };
+            else approvedWriteKeys.add(writeKey(check.rel, kind));
+          }
+        }
+      }
       const result = acpOutcomeForDisposition(request.options, verdict.disposition);
       if (verdict.disposition === "deny" || result.outcome === "cancelled") {
         const target = acpPermissionTarget(asRecord(request.subject));
@@ -547,13 +567,13 @@ export async function runAcpProvider(input: AcpRunInput): Promise<NativeRunResul
             provider: command,
             action: request.title ?? "permission",
             ...(target ? { target: target.slice(0, 200) } : {}),
-            reason: verdict.reason ?? "no decline option offered by the agent",
+              reason: verdict.reason ?? "no decline option offered by the agent",
           },
           "warn",
         );
       }
-      return Effect.succeed({ outcome: result });
-    });
+      return { outcome: result };
+    }));
 
     yield* acp.handleReadTextFile((request) =>
       Effect.flatMap(
@@ -622,6 +642,12 @@ export async function runAcpProvider(input: AcpRunInput): Promise<NativeRunResul
             Effect.map(
               Effect.tryPromise({
                 try: async () => {
+                  const alreadyApproved = approvedWriteKeys.delete(writeKey(rel, "edit"));
+                  if (!alreadyApproved) {
+                    if (!input.requestWriteApproval) throw new Error("No Fhara approval channel for native file writes");
+                    const approval = await input.requestWriteApproval({ filePath: rel, operation: "edit" });
+                    if (!approval.allowed) throw new Error(approval.reason);
+                  }
                   const abs = path.resolve(input.workspacePath, rel);
                   await fs.mkdir(path.dirname(abs), { recursive: true });
                   await fs.writeFile(abs, request.content, { encoding: "utf-8", mode: 0o600 });

@@ -13,12 +13,55 @@ export type QueuedMessage = {
   status: "queued" | "sending" | "sent" | "failed";
 };
 
-export function useChatQueue(send: (content: string, id: string) => Promise<unknown>, onError?: (message: string) => void) {
-  const [items, setItemsState] = useState<QueuedMessage[]>([]);
+const QUEUE_STORAGE_LIMIT = 50;
+
+const QUEUE_STATUSES = new Set<QueuedMessage["status"]>(["queued", "sending", "sent", "failed"]);
+
+export function loadPersistedQueue(storageKey?: string): QueuedMessage[] {
+  if (!storageKey || typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const rows: QueuedMessage[] = [];
+    for (const value of parsed) {
+      if (!value || typeof value !== "object") continue;
+      const row = value as Record<string, unknown>;
+      if (typeof row.id !== "string" || typeof row.content !== "string") continue;
+      if (!QUEUE_STATUSES.has(row.status as QueuedMessage["status"])) continue;
+      // An in-flight row was interrupted by the reload; replay it as queued
+      // with the same clientId so the server dedupes it instead of double-sending.
+      rows.push({ id: row.id, content: row.content, status: row.status === "sending" ? "queued" : (row.status as QueuedMessage["status"]) });
+      if (rows.length >= QUEUE_STORAGE_LIMIT) break;
+    }
+    return rows;
+  } catch {
+    return [];
+  }
+}
+
+export function useChatQueue(
+  send: (content: string, id: string) => Promise<unknown>,
+  onError?: (message: string) => void,
+  storageKey?: string,
+) {
+  const [items, setItemsState] = useState<QueuedMessage[]>(() => loadPersistedQueue(storageKey));
   const [sending, setSending] = useState(false);
   // Mirror of `items` so async callers (auto-send timers) never read a
   // stale closure.
-  const itemsRef = useRef<QueuedMessage[]>([]);
+  const itemsRef = useRef<QueuedMessage[]>(items);
+  useEffect(() => {
+    if (!storageKey || typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(
+        storageKey,
+        JSON.stringify(items.filter((m) => m.status !== "sent").slice(0, QUEUE_STORAGE_LIMIT)),
+      );
+    } catch {
+      // Storage unavailable or full: the in-memory queue still works.
+    }
+  }, [items, storageKey]);
   const sendingRef = useRef(false);
   const setItems = (update: (q: QueuedMessage[]) => QueuedMessage[]) => {
     setItemsState((q) => {

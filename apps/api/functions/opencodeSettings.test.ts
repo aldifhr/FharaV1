@@ -112,4 +112,34 @@ describe("app-wide OpenCode runtime", () => {
     context = await t.query(internal.orchestration.getRunContext, { taskId });
     expect(context?.nativeDriver).toBe("codex");
   });
+
+  test("a seeded OpenCode provider row does not force the API runtime", async () => {
+    const t = runtimeTest(schema, modules);
+    const projectId = await t.run((ctx) =>
+      ctx.db.insert("projects", { name: "P", workspacePath: "p" })
+    );
+    const taskId = await t.run((ctx) =>
+      ctx.db.insert("tasks", { projectId, title: "t", command: "c", status: "queued" })
+    );
+    await t.run((ctx) =>
+      ctx.db.insert("llmProviders", {
+        name: "OpenCode",
+        provider: "opencode",
+        model: "",
+        baseUrl: "",
+        priority: 0,
+        weight: 1,
+        isEnabled: true,
+        createdAt: Date.now(),
+      })
+    );
+
+    let context = await t.query(internal.orchestration.getRunContext, { taskId });
+    expect(context?.opencodeRuntime).toBeUndefined();
+
+    await t.mutation(api.opencodeSettings.set, { runtime: "opencode", model: "opencode/beam-free" });
+    context = await t.query(internal.orchestration.getRunContext, { taskId });
+    expect(context?.opencodeRuntime).toBe("opencode");
+    expect(context?.opencodeModel).toBe("opencode/beam-free");
+  });
 });

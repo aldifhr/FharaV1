@@ -241,6 +241,9 @@ export default defineSchema({
     approvalMode: v.optional(v.union(v.literal("ask"), v.literal("auto"))),
     mainBranch: v.optional(v.string()),
     worktreesPath: v.optional(v.string()),
+    // Plan 052: per-project worktree cleanup. Unset = inherit the global sweep.
+    worktreeCleanupMode: v.optional(v.union(v.literal("inherit"), v.literal("off"), v.literal("custom"))),
+    worktreeRetentionHours: v.optional(v.number()),
     // Plan 015 (additive): durable shared instructions loaded into the
     // planning prompt on every run, surviving recovery.
     instructions: v.optional(v.string()),
@@ -415,6 +418,8 @@ export default defineSchema({
     updatedAt: v.optional(v.number()),
     branchName: v.optional(v.string()),
     worktreePath: v.optional(v.string()),
+    // Plan 049: explicit per-chat workspace choice. Unset = worker auto policy.
+    workspaceStrategy: v.optional(v.union(v.literal("local"), v.literal("worktree"))),
     assignedAgentIds: v.optional(v.array(v.id("agents"))),
     routingHint: v.optional(routingHintValidator), // P1a (additive): chat's routing decision, a prior for the planner.
     // Plan 063 (additive): when the user's request states a deadline, the
@@ -565,6 +570,9 @@ export default defineSchema({
     acceptanceReason: v.optional(v.string()),
     gateResults: v.optional(v.array(gateResultValidator)),
     escalation: v.optional(escalationValidator),
+    // Plan 058: how many times this subtask has been escalated to the user.
+    // Persisted so answer-requeues and worker restarts cannot reset the bound.
+    escalationCount: v.optional(v.number()),
   })
     .index("by_task", ["taskId"])
     .index("by_task_and_key", ["taskId", "key"])
@@ -725,6 +733,9 @@ export default defineSchema({
     replyOptions: v.optional(v.object({ preferredAgentIds: v.optional(v.array(v.id("agents"))), permissionMode: v.optional(permissionModeValidator), preferredModelRowId: v.optional(v.id("llmModels")) })),
     // Idempotent send (t3code idea #2): the composer's client id; a retried send with the same id returns this row.
     clientId: v.optional(v.string()),
+    // Plan 043: a steer sent while this reply is running. Consumed once at the
+    // LLM boundary, then cleared; never a second turn and never a history rewrite.
+    replySteerText: v.optional(v.string()),
     invokedSkills: invokedSkillsField, // Paradev C3: "/<skill>" — the reply inlines these for this turn only.
     // Agent bubble whose run died (stale sweep / failed run): "Reply interrupted" + Retry. `stopped`: the user pressed Stop.
     interrupted: v.optional(v.boolean()), stopped: v.optional(v.boolean()),
@@ -863,6 +874,13 @@ export default defineSchema({
     createdAt: v.number(),
     updatedAt: v.optional(v.number()),
     lastMessageAt: v.optional(v.number()),
+    // Plan 041: composer settings remembered per project conversation.
+    permissionMode: v.optional(permissionModeValidator),
+    preferredModelRowId: v.optional(v.id("llmModels")),
+    // Plan 043: a durable goal included in this project chat's turn context.
+    goal: v.optional(v.string()),
+    // Plan 049: composer workspace choice applied to tasks created from this chat.
+    workspaceStrategy: v.optional(v.union(v.literal("local"), v.literal("worktree"))),
   })
     .index("by_project", ["projectId"])
     .index("by_project_and_status", ["projectId", "status"])

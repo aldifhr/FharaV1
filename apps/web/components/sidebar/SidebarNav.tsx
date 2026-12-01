@@ -1,20 +1,22 @@
 
 import { Link } from "@/lib/spaRouter";
 import { createPortal } from "react-dom";
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { useQuery } from "@fhara/runtime/react";
 import { api } from "@fhara/runtime/api";
 import { readUiPref } from "@/lib/uiPrefs";
 
 export type NavIcon = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
 
-const ICON_SIZE = 17;
+const ICON_SIZE = 18;
 export const ICON_STROKE = 1.7;
 
+// A nav row is a place to go, so it gets room: 40px tall, 14px label. The
+// lists underneath (needs you, team, projects) keep their compact rows.
 const rowBase =
-  "relative flex h-8 w-full min-w-0 items-center gap-2.5 rounded-field px-2.5 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand/40";
+  "relative flex h-10 w-full min-w-0 items-center gap-3 rounded-card px-3 text-[14px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand/40";
 const rowIdle = "text-ink-2 hover:bg-hover hover:text-ink";
-const rowActive = "bg-brand-soft font-medium text-brand";
+const rowActive = "bg-hover font-medium text-ink";
 
 function ActiveBar() {
   return <span aria-hidden="true" className="absolute inset-y-1.5 left-0 w-[2px] rounded-full bg-brand" />;
@@ -46,9 +48,7 @@ export function NavRow({
       <Icon size={ICON_SIZE} strokeWidth={ICON_STROKE} className={active ? "text-brand" : "text-ink-3"} />
       <span className="min-w-0 flex-1 truncate text-left">{label}</span>
       {count !== undefined && count > 0 && (
-        <span className="rounded-[5px] border border-warn/30 px-1.5 py-px font-mono text-[10.5px] font-semibold tabular-nums text-warn">
-          {count}
-        </span>
+        <span className="shrink-0 font-mono text-[12.5px] font-medium tabular-nums text-ink-3">{count}</span>
       )}
     </>
   );
@@ -64,23 +64,36 @@ export function NavRow({
   );
 }
 
-/** Collapsed rail item: a filled active tile with a hover/focus tooltip in a portal. */
+/**
+ * One tile in the icon rail, with its hover/focus tooltip in a portal.
+ * `variant="tile"` draws a project instead of a line icon; `badge` is the
+ * count of things waiting for the user there.
+ */
 export function RailItem({
   icon: Icon,
+  tile,
   label,
   href,
   onClick,
   active = false,
   dot = false,
+  badge,
+  variant = "icon",
+  surfaceClass,
   buttonRef,
   expanded,
 }: {
-  icon: NavIcon;
+  icon?: NavIcon;
+  tile?: ReactNode;
   label: string;
   href?: string;
   onClick?: () => void;
   active?: boolean;
   dot?: boolean;
+  badge?: number;
+  variant?: "icon" | "tile";
+  /** Overrides the default active/idle surface, e.g. a per-project tile tone. */
+  surfaceClass?: string;
   buttonRef?: React.Ref<HTMLButtonElement>;
   expanded?: boolean;
 }) {
@@ -89,19 +102,32 @@ export function RailItem({
     const r = el.getBoundingClientRect();
     setTip({ x: r.right + 12, y: r.top + r.height / 2 });
   };
+  const box = variant === "tile" ? "h-11 w-11 rounded-card" : "h-10 w-10 rounded-field";
+  const state =
+    surfaceClass ??
+    (active
+      ? variant === "tile"
+        ? "bg-panel text-ink ring-1 ring-line-strong"
+        : "bg-brand text-brand-ink"
+      : "text-ink-2 hover:bg-hover hover:text-ink");
   const common = {
     "aria-label": label,
     onMouseEnter: (e: React.MouseEvent<HTMLElement>) => show(e.currentTarget),
     onMouseLeave: () => setTip(null),
     onFocus: (e: React.FocusEvent<HTMLElement>) => show(e.currentTarget),
     onBlur: () => setTip(null),
-    className: `group relative flex h-10 w-10 shrink-0 items-center justify-center rounded-field outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 ${
-      active ? "bg-brand text-brand-ink" : "text-ink-2 hover:bg-hover hover:text-ink"
-    }`,
+    className: `group relative flex shrink-0 items-center justify-center outline-none transition-colors ${box} ${state}`,
   };
   const inner = (
     <>
-      <Icon size={19} strokeWidth={ICON_STROKE} />
+      {tile ?? (Icon ? <Icon size={19} strokeWidth={ICON_STROKE} /> : null)}
+      {typeof badge === "number" && badge > 0 && (
+        // A count, not a pill (ui rules): a square-cornered marker in the
+        // project list's own style, sitting on the tile's corner.
+        <span className="absolute -right-0.5 -top-0.5 rounded-[5px] border border-warn/40 bg-panel px-1 font-mono text-[10px] font-semibold leading-[14px] tabular-nums text-warn">
+          {badge > 9 ? "9+" : badge}
+        </span>
+      )}
       {dot && <span aria-hidden="true" className="absolute right-2.5 top-2.5 h-1.5 w-1.5 rounded-full bg-warn ring-2 ring-panel" />}
     </>
   );
@@ -167,19 +193,25 @@ export function InboxNav({
   icon,
   active,
   rail,
+  href = "/inbox",
+  projectId,
   onNavigate,
 }: {
   icon: NavIcon;
   active: boolean;
   rail: boolean;
+  /** The workspace column opens the inbox scoped to the project the rail has open. */
+  href?: string;
+  /** Same scope for the count, so the number matches the list it opens. */
+  projectId?: string;
   onNavigate?: () => void;
 }) {
-  const needs = useQuery(api.shell.needsYou, {});
+  const needs = useQuery(api.shell.needsYou, projectId ? { projectId: projectId as never } : {});
   useAttentionNotification(needs?.total);
   const total = needs?.total ?? 0;
   return rail ? (
-    <RailItem icon={icon} label={total ? `Inbox (${total})` : "Inbox"} href="/inbox" active={active} dot={total > 0} onClick={onNavigate} />
+    <RailItem icon={icon} label={total ? `Inbox (${total})` : "Inbox"} href={href} active={active} dot={total > 0} onClick={onNavigate} />
   ) : (
-    <NavRow icon={icon} label="Inbox" href="/inbox" active={active} count={total} onClick={onNavigate} />
+    <NavRow icon={icon} label="Inbox" href={href} active={active} count={total} onClick={onNavigate} />
   );
 }

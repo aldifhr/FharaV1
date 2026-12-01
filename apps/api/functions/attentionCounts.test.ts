@@ -41,6 +41,49 @@ async function seed() {
 }
 
 describe("one definition of 'needs you'", () => {
+  test("overview.get scopes its sections to one project while keeping the tab strip", async () => {
+    const { t, projectId, otherId } = await seed();
+    const all = await t.query(api.overview.get, {});
+    const live = await t.query(api.overview.get, { projectId });
+    const demo = await t.query(api.overview.get, { projectId: otherId });
+
+    // The tab strip still lists both projects with their own counts.
+    expect(live.perProject.map((p) => p._id).sort()).toEqual(all.perProject.map((p) => p._id).sort());
+    expect(live.perProject.find((p) => p._id === projectId)?.done).toBe(
+      all.perProject.find((p) => p._id === projectId)?.done,
+    );
+
+    // Decisions, failures and the run log narrow to the selected project.
+    expect(live.needsYou.total).toBe(1);
+    expect(live.needsYou.items.every((i) => i.projectId === projectId)).toBe(true);
+    expect(demo.needsYou.total).toBe(1);
+    expect(demo.needsYou.items.every((i) => i.projectId === otherId)).toBe(true);
+    expect(live.attentionTasks.every((x) => x.projectId === projectId)).toBe(true);
+    expect(demo.attentionTasks.length).toBe(2);
+    expect(live.taskCounts.total + demo.taskCounts.total).toBe(all.taskCounts.total);
+    expect(live.projectId).toBe(projectId);
+    expect(all.projectId).toBeNull();
+  });
+
+  test("inbox.list scopes to one project when asked", async () => {
+    const { t, projectId, otherId } = await seed();
+    const mine = await t.query(api.inbox.list, { projectId });
+    expect(mine.waitingCount).toBe(1);
+    expect(mine.approvals).toHaveLength(1);
+    expect(mine.questions).toHaveLength(0);
+    expect(mine.failed).toHaveLength(0);
+
+    const theirs = await t.query(api.inbox.list, { projectId: otherId });
+    expect(theirs.waitingCount).toBe(1);
+    expect(theirs.questions).toHaveLength(1);
+    expect(theirs.approvals).toHaveLength(0);
+    // Only the recent failure: the ancient one is outside the window.
+    expect(theirs.failed.map((f) => f.title)).toEqual(["Recent fail"]);
+
+    // Wide scope still uses the shared definition.
+    expect((await t.query(api.inbox.list, {})).waitingCount).toBe(mine.waitingCount + theirs.waitingCount);
+  });
+
   test("sidebar, Overview, Inbox and project badges agree; the bell is the project's slice", async () => {
     const { t, projectId, otherId, applyApproval, askTask, rejectedTask, recentFail } = await seed();
     const needs = await t.query(api.shell.needsYou, {});

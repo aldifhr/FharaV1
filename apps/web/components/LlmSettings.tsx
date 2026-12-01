@@ -83,7 +83,7 @@ const GHOST =
   "inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1 text-[12.5px] text-ink-2 transition hover:bg-hover hover:text-ink disabled:opacity-40";
 const ICON =
   "rounded-md p-1.5 text-ink-3 transition hover:bg-hover hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent";
-const ERROR_TEXT = "text-[12.5px] text-red-600 dark:text-red-400";
+const ERROR_TEXT = "text-[12.5px] text-danger";
 
 /**
  * One row's secondary actions, tucked behind a small menu so a list stays
@@ -121,7 +121,7 @@ function RowMenu({
                 item.onClick();
               }}
               className={`block w-full rounded-md px-2.5 py-1.5 text-left text-[12.5px] transition hover:bg-hover ${
-                item.danger ? "text-red-600 dark:text-red-400" : "text-ink-2 hover:text-ink"
+                item.danger ? "text-danger" : "text-ink-2 hover:text-ink"
               }`}
             >
               {item.label}

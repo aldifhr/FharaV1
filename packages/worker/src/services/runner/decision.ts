@@ -10,8 +10,6 @@ import { decideNext, directNext, judgeObjective, targetAgent } from "@/orchestra
 import { decideWithLlm } from "@/orchestrator/decisionLlm";
 import { toAgentResult } from "./setup";
 import { resolveIssuesForApproval, resolveIssuesForQaPass } from "@/orchestrator/taskContext";
-import type { Escalation } from "@/api/functions/lib/subtaskContract";
-import { handleEscalation } from "./escalation";
 import { handleArchDecision } from "./archDecision";
 import { agentRoleLabel, postSystemLine } from "./systemLines";
 import { captureRunCheckpoint } from "./checkpoints";
@@ -58,12 +56,6 @@ export async function handleNodeOutcome(
   // subtask (best effort; a node settled by an earlier run was captured then).
   if (outcome.status === "completed" && !settledEarlier) await captureRunCheckpoint(ctx, "subtask", node.id);
   let dynamicNodes: SchedulerNode[] | undefined;
-  // Plan 022: an escalated executor stopped for a decision. Its meta is
-  // kept on the execution row (the decision engine never judges it).
-  const escalation =
-    outcome.status === "failed"
-      ? ((outcome.meta as { escalation?: Escalation } | undefined)?.escalation ?? null)
-      : null;
   if (!runCompleted.has(node.id) && executionId) {
     const written = (await deps.api.updateExecution({
       executionId,
@@ -71,30 +63,13 @@ export async function handleNodeOutcome(
       status: outcome.status === "completed" ? "completed" : "failed",
       output: outcome.status === "failed" ? undefined : outcome.output,
       error: outcome.status === "failed" ? outcome.error : undefined,
-      meta: outcome.status === "failed" ? (escalation ? { escalation } : undefined) : outcome.meta,
+      meta: outcome.status === "failed" ? undefined : outcome.meta,
     })) as { applied?: boolean; reason?: string } | null | undefined;
     // Lease fencing: another worker owns this task now. Stop this run
     // cleanly (abort) instead of writing over the new owner's state.
     if (written && written.applied === false && written.reason === "lease_lost") {
       input.taskAbort?.abort(new Error("Lease lost: another worker owns this task"));
     }
-  }
-  if (escalation && outcome.status === "failed") {
-    state.feedback.push(`${node.id}: ${outcome.error}`);
-    await handleEscalation(ctx, node.id, escalation, executionId);
-    if (agent) {
-      await deps.api
-        .appendAgentMessage({
-          projectId: project._id,
-          taskId,
-          agentId: agent._id,
-          content: `Subtask ${node.id} stopped for a decision: ${escalation.reason}`,
-          subtaskKey: node.id,
-          executionId,
-        })
-        .catch(() => undefined);
-    }
-    return undefined;
   }
   // A node that settles completed joins this run's completion set
   // BEFORE the decision engine reads it below, so a finished node is
@@ -137,7 +112,7 @@ export async function handleNodeOutcome(
     const checks = (meta as { checks?: unknown })?.checks;
     if (Array.isArray(checks)) {
       state.qaChecks = {
-        ...(state.qaChecks ?? {}),
+        ...state.qaChecks,
         [node.id]: checks as NonNullable<RunState["qaChecks"]>[string],
       };
     }
@@ -532,7 +507,15 @@ export async function handleNodeOutcome(
           }
           case "replan": {
             ctx.decisionTerminal = true;
-            ctx.replanFeedback = directive.feedback;
+            // Plan 061: the LLM advisor's prose must not replace the keyed
+            // missing list. resolveFailedKeys reads "key: …" facts, so an
+            // unmet objective keeps those keys here; otherwise the replan
+            // freezes the no-op node and re-runs the identical plan.
+            const missing = judgment.unmet?.missing ?? [];
+            ctx.replanFeedback =
+              missing.length > 0
+                ? `objective not satisfied: ${missing.join("; ")}`
+                : directive.feedback;
             break;
           }
           case "ask_user": {

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "@fhara/runtime/api";
 import schema from "./schema";
 import { routedAnswerSubtype } from "./lib/chat/dispatch";
-import { NO_SPEAKER_PREFIX_LINE, buildPlanningGuidance } from "./lib/prompts/chat";
+import { NO_SPEAKER_PREFIX_LINE, STRUCTURED_REPLY_SYSTEM, buildPlanningGuidance } from "./lib/prompts/chat";
 
 /**
  * Live test 4 (items 8e/8f): specialist replies opened with a speaker prefix
@@ -34,12 +34,12 @@ vi.mock("./lib/chat/llm", () => ({
     return { content, reasoning: "", reasoningDurationMs: 0 };
   },
 }));
-const llmIntent = vi.hoisted(() => ({ intent: "ask", subtype: "research" }));
+const llmIntent = vi.hoisted(() => ({ intent: "ask", subtype: "research", requiresWorkspace: false }));
 vi.mock("./lib/chat/classify", () => ({
   classifyIntent: async () => ({
     intent: llmIntent.intent,
     subtype: llmIntent.subtype,
-    requiresWorkspace: false,
+    requiresWorkspace: llmIntent.requiresWorkspace,
     requiresExecution: false,
     confidence: 1,
     reasoning: "test",
@@ -80,21 +80,22 @@ const READ = '{"tool":"read_file","arguments":{"path":"apps/api/functions/schema
 const REVIEWER_PROMPT = "REVIEWER-PERSONA: audit code for bugs and risks.";
 const CTO_PROMPT = "CTO-PERSONA: plan and delegate.";
 
-async function setup() {
+async function setup(autoCreateChatTasks = false) {
   const t = runtimeTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const mk = (name: string, role: string, systemPrompt?: string) =>
       ctx.db.insert("agents", { name, role, status: "idle", isEnabled: true, ...(systemPrompt ? { systemPrompt } : {}) });
     const ctoId = await mk("CTO", "cto", CTO_PROMPT);
     const reviewerId = await mk("Reviewer", "reviewer", REVIEWER_PROMPT);
+    const frontendId = await mk("Frontend", "frontend");
     const designerId = await mk("Designer", "designer");
     const qaId = await mk("QA", "qa");
     const projectId = await ctx.db.insert("projects", {
       name: "P",
       workspacePath: "/repo",
       // This suite pins manual offer idempotency (plan 061 opt-out).
-      autoCreateChatTasks: false,
-      agentIds: [ctoId, reviewerId, designerId, qaId],
+      autoCreateChatTasks,
+      agentIds: [ctoId, reviewerId, frontendId, designerId, qaId],
     });
     await ctx.db.insert("workers", {
       workerId: "w1",
@@ -104,7 +105,7 @@ async function setup() {
       lastHeartbeatAt: Date.now(),
       capabilities: ["repoTools"],
     });
-    return { ctoId, reviewerId, designerId, qaId, projectId };
+    return { ctoId, reviewerId, frontendId, designerId, qaId, projectId };
   });
   return { t, ...ids };
 }
@@ -127,6 +128,7 @@ const callsBy = (name: string) => calls.filter((c) => speaker(c) === name);
 beforeEach(() => {
   llmIntent.intent = "ask";
   llmIntent.subtype = "research";
+  llmIntent.requiresWorkspace = false;
   calls.length = 0;
   queued.count = 0;
   reply = () => "ok";
@@ -205,6 +207,25 @@ describe("no speaker prefixes", () => {
   });
 });
 
+describe("implementation handoffs", () => {
+  test("a chat handoff does not post a read-only specialist reply instead of starting the offered task", async () => {
+    const { t, projectId, frontendId } = await setup();
+    llmIntent.intent = "task";
+    llmIntent.subtype = "implementation";
+    reply = (call) => {
+      if (call.system === STRUCTURED_REPLY_SYSTEM) {
+        return JSON.stringify({ message: "Saya siapkan task untuk perubahan ikon.", handoff: [{ role: "frontend", instruction: "Tambahkan ikon yang relevan ke landing page; laporkan file yang diubah." }] });
+      }
+      return "Saya siapkan task untuk perubahan ikon.";
+    };
+
+    const replies = await ask(t, projectId, "Tambahkan ikon yang sesuai ke landing page tanpa memasang dependency.");
+
+    expect(replies.some((row) => String(row.agentId) === String(frontendId))).toBe(false);
+    expect(replies.some((row) => row.taskOffer?.kind === "implementation")).toBe(true);
+  });
+});
+
 describe("a used Create task offer", () => {
   async function offerReply(t: Awaited<ReturnType<typeof setup>>["t"], projectId: any) {
     reply = () => "Siap, klik Create task untuk menjalankan npm run test.";
@@ -248,4 +269,3 @@ describe("a used Create task offer", () => {
     await expect(t.mutation(api.tasks.createFromCommand, { projectId: other, command: "x", offerMessageId: offer._id })).rejects.toThrow(/does not belong/);
   });
 });
-

@@ -1,3 +1,4 @@
+import { resolveCommandCwd } from "@/tools/commandWorkspace";
 import { runCommand, type SandboxRefusal } from "@/tools/runCommand";
 import { SandboxUnavailableError } from "@/tools/osSandbox";
 import { PtyUnavailableError, runPty, type RunPtyOptions } from "@/tools/runPty";
@@ -115,7 +116,8 @@ export async function runSandboxedShell(
   active = true
 ): Promise<ShellRunResult> {
   const { onEvent, requestUnconfined, ...run } = options;
-  await onEvent?.("shell.command", { command, args, cwd: workspacePath, sandbox: active ? "sandboxed" : "off" }, "info");
+  const cwd = resolveCommandCwd(workspacePath);
+  await onEvent?.("shell.command", { command, args, cwd, sandbox: active ? "sandboxed" : "off" }, "info");
   const first = await runShellCommand(workspacePath, command, args, run);
   if (!first.sandbox) return first;
   await onEvent?.("shell.sandbox_denied", { command, args, reason: first.sandbox }, "warn");
@@ -127,7 +129,7 @@ export async function runSandboxedShell(
     await onEvent?.("shell.unconfined_declined", { command, args, via: outcome.via, reason: outcome.reason }, "warn");
     return note(outcome.reason ?? "declined");
   }
-  await onEvent?.("shell.command", { command, args, cwd: workspacePath, sandbox: "unconfined" }, "info");
+  await onEvent?.("shell.command", { command, args, cwd, sandbox: "unconfined" }, "info");
   const second = await runShellCommand(workspacePath, command, args, { ...run, unconfined: true });
   return { ...second, unconfined: true, stderr: [second.stderr, "(ran without the command sandbox, approved by the user)"].filter(Boolean).join("\n") };
 }

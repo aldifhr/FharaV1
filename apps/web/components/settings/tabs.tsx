@@ -292,12 +292,12 @@ export function VoiceTab() {
       title="Voice input"
       description={
         supported === false
-          ? "This browser has no speech recognition, so the mic button stays hidden. Chrome, Edge and Safari support it."
-          : "Dictate messages with the mic button in the composer. Saved on this device."
+          ? "This browser has no speech recognition, so Voice input stays hidden in the composer tools. Chrome, Edge and Safari support it."
+          : "Dictate messages from Voice input in the composer's tools menu. Saved on this device."
       }
     >
-      <Row label="Mic button" description="Show the voice input button in the message composer.">
-        <Toggle label="Mic button" checked={enabled} onChange={setEnabled} />
+      <Row label="Voice input" description="Show Voice input in the composer's tools menu.">
+        <Toggle label="Voice input" checked={enabled} onChange={setEnabled} />
       </Row>
       <Row label="Language" description="The language speech is recognized in.">
         <Select label="Voice language" value={language as (typeof VOICE_LANGUAGES)[number]["value"]} onChange={setLanguage} options={VOICE_LANGUAGES} />
@@ -732,6 +732,77 @@ export function SourceControlTab() {
 
 // ── Worktrees ───────────────────────────────────────────────────────────
 
+function ProjectWorktreeCleanup() {
+  const projects = useQuery(api.projects.list, {});
+  const save = useMutation(api.projects.setWorktreeCleanup);
+  const toast = useToast();
+  const [projectId, setProjectId] = useState("");
+  const [hours, setHours] = useState("72");
+  const rows = (projects ?? []) as Array<{
+    _id: string;
+    name: string;
+    worktreeCleanupMode?: "inherit" | "off" | "custom";
+    worktreeRetentionHours?: number;
+  }>;
+  const project = rows.find((row) => row._id === projectId);
+  const mode = project?.worktreeCleanupMode ?? "inherit";
+
+  useEffect(() => {
+    if (!projectId && rows.length > 0) setProjectId(rows[0]._id);
+  }, [projectId, rows.length]);
+  useEffect(() => {
+    setHours(String(project?.worktreeRetentionHours ?? 72));
+  }, [projectId]);
+
+  const persist = async (nextMode: "inherit" | "off" | "custom", nextHours?: string) => {
+    if (!projectId) return;
+    const parsed = Number(nextHours ?? hours);
+    const retentionHours = nextMode === "custom" && Number.isFinite(parsed) ? parsed : undefined;
+    try {
+      await save({ projectId: projectId as never, mode: nextMode, ...(retentionHours !== undefined ? { retentionHours } : {}) });
+      toast("success", "Worktree cleanup saved");
+    } catch (err) {
+      toast("error", "Could not save cleanup settings", errorText(err));
+    }
+  };
+
+  if (projects === undefined) return <Row label="Project cleanup" description="Loading projects…" />;
+  if (rows.length === 0) return <Row label="Project cleanup" description="Add a project to set its cleanup rules." />;
+  return (
+    <Row label="Project cleanup" description="Inherit the global window, turn cleanup off, or keep this project's worktrees for a custom number of hours.">
+      <div className="flex flex-wrap items-center gap-2">
+        <Select value={projectId} onChange={setProjectId} options={rows.map((row) => ({ value: row._id, label: row.name }))} label="Project" />
+        <Select
+          value={mode}
+          onChange={(next) => void persist(next)}
+          options={[
+            { value: "inherit" as const, label: "Inherit global" },
+            { value: "off" as const, label: "Cleanup off" },
+            { value: "custom" as const, label: "Custom retention" },
+          ]}
+          label="Cleanup mode"
+        />
+        {mode === "custom" && (
+          <>
+            <input
+              type="number"
+              min={1}
+              max={720}
+              aria-label="Retention hours for this project"
+              className={`${INPUT} w-24`}
+              value={hours}
+              onChange={(event) => setHours(event.target.value)}
+            />
+            <button type="button" className={BUTTON} onClick={() => void persist("custom", hours)}>
+              Save hours
+            </button>
+          </>
+        )}
+      </div>
+    </Row>
+  );
+}
+
 export function WorktreesTab() {
   const runNow = useMutation(api.cronJobs.runNow);
   const jobs = useQuery(api.cronJobs.list, {});
@@ -748,6 +819,7 @@ export function WorktreesTab() {
           unit="hours"
           description="Then the worktree is removed unless its PR is still open. The branch is kept (1–720, default 72)."
         />
+        <ProjectWorktreeCleanup />
         <Row
           label="Clean up now"
           description={`Remove worktrees past retention now. ${sweep?.lastFinishedAt ? `Last cleanup ${relativeTime(sweep.lastFinishedAt)}${sweep.lastResult ? ` · ${sweep.lastResult}` : ""}.` : "Runs every 6 hours."}`}

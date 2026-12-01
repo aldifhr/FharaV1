@@ -109,6 +109,41 @@ export function createSharedTaskContext(input: {
   };
 }
 
+/**
+ * Plan 060: seed the prompt-visible execution history from the subtask rows
+ * already persisted for a task. A re-queued run (user answer, approval resume,
+ * restart) builds a fresh SharedTaskContext; without this the implementer
+ * cannot see the CTO's completed architecture decision and re-escalates it.
+ * Only finished rows with an output are carried; raw escalation reasons are
+ * never promoted to decisions.
+ */
+export function priorExecutionsFromSubtasks(
+  subtasks: ReadonlyArray<{
+    key?: string;
+    title?: string;
+    output?: string | null;
+    status?: string;
+    assignedAgentName?: string;
+    assignedAgentId?: string;
+    capability?: string;
+    attempts?: number;
+  }> | null | undefined
+): ExecutionHistoryEntry[] {
+  const rows = (subtasks ?? []).filter(
+    (row) => row.output && (row.status === "completed" || row.status === "skipped" || row.status === "waiting_approval")
+  );
+  return rows.map((row) => ({
+    agentName: row.assignedAgentName ?? row.capability ?? "Agent",
+    ...(row.assignedAgentId ? { agentId: row.assignedAgentId } : {}),
+    capability: row.capability ?? "",
+    subtaskKey: row.key ?? "",
+    title: row.title ?? "",
+    status: row.status === "completed" || row.status === "waiting_approval" ? ("COMPLETED" as const) : ("SKIPPED" as const),
+    summary: (row.output ?? "").slice(0, 1200),
+    ...(typeof row.attempts === "number" ? { attempt: row.attempts } : {}),
+  }));
+}
+
 export function appendExecution(
   ctx: SharedTaskContext,
   entry: ExecutionHistoryEntry,

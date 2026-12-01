@@ -1,0 +1,21 @@
+# Adapter contract
+
+`prove.py` owns the git diff, the revert worktree, filtering to changed lines, the suppression scan, skipping mutants on logging-only lines, the report and the summary. Adapters need nothing for the suppression scan or the logging-line skip; if a language's suppression comments or logging calls aren't matched, extend `SUPPRESSIONS` or `ARID` in `prove.py`. An adapter, `scripts/adapters/<lang>.py`, owns only the tool commands and their output parsing. Add the language's marker file to `LANG_MARKERS` in `prove.py`.
+
+All paths are POSIX strings relative to the project directory (`--path`). `changed` maps every changed file to the set of added or modified line numbers in the working tree. New files contain all their lines. `tmp` is a scratch directory that is deleted after the run.
+
+| Function | Returns |
+|---|---|
+| `is_source_file(rel) -> bool` | True for code files the checks should look at, production or test. Exclude generated and config files. |
+| `is_test_file(rel) -> bool` | True for test files. `revert` copies these into the base worktree and treats everything else as production. |
+| `unused(project, changed, tmp) -> list[dict]` | `{"file", "symbol", "tool", "line"}`. Use `symbol: "(file)"` and `line: None` for a whole unused file. For a dependency, `file` is the manifest and `line` is the line that declares it. The core keeps items whose `line` is a changed line, or whose `file` changed when `line` is None. |
+| `run_tests(project, files, tmp) -> dict` | `{"tests": [{"id", "file", "line", "status"}], "compile_errors": [rel, ...]}`. `files` lists test files to run (`None` means all). `id` must be stable between head and base, so build it from the file and the test's name, as `<file> > <suite> > <name>`. `line` is the test's first line. `status` is `passed`, `failed` or `skipped`. `compile_errors` lists test files that fail to build or load. |
+| `prepare_worktree(repo, worktree, rel_project) -> None` | Makes the base worktree runnable, for example by linking `node_modules` or a build cache. Called after the head test files are copied in. |
+| `mutate(project, targets, tmp) -> list[dict]` | `targets` maps changed production files to `(start, end)` line ranges. Return `{"file", "line", "mutation", "status"}` with `status` one of `killed`, `survived` or `timeout`, and optionally `"covered": bool` when the tool knows whether any test runs the mutant. Drop mutants that don't compile. The core keeps only mutants on changed lines. |
+| `coverage(project, files, tmp) -> dict` | `{rel: {line: hits}}` for executable lines in `files`, the changed production files. Lines with no entry are treated as not executable. |
+| `inline_tests(text) -> list[tuple[int, int]]` | Optional. 1-based inclusive line spans of test code inside a production file's text, such as Rust `#[cfg(test)] mod tests { ... }`. Omit it when tests only live in test files. |
+
+How the core uses them:
+
+- **revert.** Runs `run_tests` at head on the changed test files. A test counts as new or changed when a changed line falls in its span: from its `line` to the line before the next test in the same file, with trailing blank and closing-bracket lines trimmed. It then creates `git worktree add --detach <tmp> <base>`, copies the head's changed test files in, calls `prepare_worktree`, and runs `run_tests` there. Each test that passed at head becomes `failed`, `still_passes`, or `compile_only` (its file is in `compile_errors` at base but not at head, or it didn't run). Only test source files are copied: changed snapshots, fixtures and data files stay at their base version, so a test that depends on a changed one can show `failed` for that reason alone.
+- **Inline tests.** Restoring a production file from base would also restore its old test module, so with `inline_tests` the core treats a changed production file as a test file when a changed line falls in one of its test spans. Only changed lines inside the spans count toward picking targets. In the base worktree it removes the base file's test spans and appends the head's. A file that is new at head stays absent, so its inline tests come out `compile_only`. `run_tests` must accept these production files in `files`.

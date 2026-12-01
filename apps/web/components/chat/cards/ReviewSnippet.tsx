@@ -53,8 +53,8 @@ export default function ReviewSnippet({ files, approved, completed }: { files: F
         <div className="flex items-center gap-2 px-3 py-2 text-[12px]">
           <span className="min-w-0 flex-1 truncate font-mono text-ink-2">{lead.filePath}</span>
           <span className="shrink-0 tabular-nums font-semibold">
-            <span className="text-[#1f9d55] dark:text-emerald-400">+{stats.added}</span>{" "}
-            <span className="text-[#d83a3a] dark:text-rose-400">−{stats.removed}</span>
+            <span className="text-ok">+{stats.added}</span>{" "}
+            <span className="text-danger">−{stats.removed}</span>
           </span>
         </div>
         <div className="font-mono text-[11.5px] leading-[1.75]">
@@ -63,8 +63,8 @@ export default function ReviewSnippet({ files, approved, completed }: { files: F
               key={index}
               className={`flex gap-2 truncate px-3 ${
                 line.sign === "+"
-                  ? "bg-[#e8f6ec] text-[#1d5c35] dark:bg-[#12301f] dark:text-emerald-200"
-                  : "bg-[#fdf0e6] text-[#7a3b12] dark:bg-[#3a1d14] dark:text-orange-200"
+                  ? "bg-ok/10 text-ok"
+                  : "bg-danger/10 text-danger"
               }`}
             >
               <span className="shrink-0 select-none">{line.sign === "+" ? "+" : "−"}</span>

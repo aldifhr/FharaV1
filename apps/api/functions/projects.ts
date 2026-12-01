@@ -7,6 +7,7 @@ import { changedFields, recordAudit } from "./lib/recordAudit";
 import { permissionModeValidator, type PermissionMode } from "./lib/permissionModes";
 import { normalizeMainBranch } from "./lib/taskBranch";
 import { loadNewProjectDefaults } from "./appSettings";
+import { syncFixedTeam } from "./agents";
 
 function validateWorkspacePath(raw: string): string {
   const workspacePath = raw.trim();
@@ -75,8 +76,37 @@ export const create = mutation({
       ...(defaults.issueIntake ? { issueIntake: { enabled: true } } : {}),
       createdAt: Date.now(),
     });
+    // Every project starts with the full fixed roster; no manual team step.
+    // The sync seeds any missing fixed agent and unions them into agentIds.
+    await syncFixedTeam(ctx, projectId);
     await recordAudit(ctx, { action: "project.create", target: name, projectId });
     return projectId;
+  },
+});
+
+/** Plan 052: per-project worktree cleanup. Unset fields keep the global sweep. */
+export const setWorktreeCleanup = mutation({
+  args: {
+    projectId: v.id("projects"),
+    mode: v.union(v.literal("inherit"), v.literal("off"), v.literal("custom")),
+    retentionHours: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    await assertProjectAccess(ctx, args.projectId);
+    const hours =
+      args.retentionHours === undefined
+        ? undefined
+        : Math.min(Math.max(1, Math.floor(args.retentionHours)), 24 * 30);
+    await ctx.db.patch(args.projectId, {
+      worktreeCleanupMode: args.mode,
+      ...(hours !== undefined ? { worktreeRetentionHours: hours } : {}),
+    });
+    await recordAudit(ctx, {
+      action: "project.update",
+      target: (await ctx.db.get(args.projectId))?.name ?? "project",
+      projectId: args.projectId,
+      details: { changed: ["worktreeCleanupMode", ...(hours !== undefined ? ["worktreeRetentionHours"] : [])] },
+    });
   },
 });
 

@@ -43,10 +43,16 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* Three radius steps for the whole shell: field (inputs, buttons, chips),
+     card (panels, cards) and panel (dialogs, docked frames). The Tailwind
+     steps collapse onto them, so rounded-md/lg/xl/2xl no longer drift apart
+     by a pixel each. */
+  --radius-sm: calc(var(--radius-field) - 2px);
+  --radius-md: var(--radius-field);
+  --radius-lg: var(--radius-field);
+  --radius-xl: var(--radius-card);
+  --radius-2xl: var(--radius-panel);
+  --radius-3xl: var(--radius-panel);
   --animate-accordion-down: accordion-down 0.2s ease-out;
   --animate-accordion-up: accordion-up 0.2s ease-out;
   /* Shell design tokens (workspace redesign). */
@@ -55,6 +61,9 @@
   --color-panel-2: var(--shell-panel-2);
   --color-hover: var(--shell-hover);
   --color-bubble: var(--shell-bubble);
+  /* Outgoing chat bubble: iOS-style accent fill with its own contrast ink. */
+  --color-bubble-sent: var(--shell-bubble-sent);
+  --color-bubble-sent-ink: var(--shell-bubble-sent-ink);
   --color-line: var(--shell-line);
   --color-line-strong: var(--shell-line-strong);
   --color-ink: var(--shell-ink);
@@ -73,6 +82,15 @@
   /* Dashboard restyle (F1). */
   --color-inset: var(--shell-inset);
   --color-dot: var(--shell-dot);
+  --color-scrim: var(--shell-scrim);
+  /* Identity tints (avatars, project tiles, role chips): six tones that stay
+     inside the active palette. Only the ink is a token; fills are its alpha. */
+  --color-tone-1: var(--shell-tone-1);
+  --color-tone-2: var(--shell-tone-2);
+  --color-tone-3: var(--shell-tone-3);
+  --color-tone-4: var(--shell-tone-4);
+  --color-tone-5: var(--shell-tone-5);
+  --color-tone-6: var(--shell-tone-6);
   --color-ok: var(--shell-ok);
   --color-danger: var(--shell-danger);
   --shadow-card: var(--shell-shadow-card);
@@ -83,8 +101,8 @@
   --radius-card: 0.875rem;
   --radius-panel: 1.125rem;
   /* Layout widths: w-sidebar, w-sidebar-rail, w-inspector. */
-  --spacing-sidebar: clamp(268px, 17vw, 300px);
-  --spacing-sidebar-rail: 72px;
+  --spacing-sidebar: clamp(252px, 16vw, 288px);
+  --spacing-sidebar-rail: 64px;
   --spacing-inspector: 460px;
   --animate-shimmer-slide: shimmer-slide var(--speed) ease-in-out infinite alternate;
   --animate-spin-around: spin-around calc(var(--speed) * 2) infinite linear;
@@ -96,8 +114,9 @@
   --font-geist: Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-jetbrains: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
   color-scheme: light;
-  --background: #f6f7fb;
-  --foreground: #151a26;
+  /* Paper palette (50-900): the light theme's canvas, ink and accent. */
+  --background: #f3f1ec;
+  --foreground: #252420;
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
@@ -112,23 +131,23 @@
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(0.985 0 0);
-  --border: rgb(22 28 45 / .09);
-  --input: rgb(22 28 45 / .14);
-  --ring: #6d5efc;
+  --border: rgb(37 36 32 / .10);
+  --input: rgb(37 36 32 / .18);
+  --ring: #6d6c67;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.75rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: #f3f1ec;
+  --sidebar-foreground: #252420;
+  --sidebar-primary: #3c3a36;
+  --sidebar-primary-foreground: #f3f1ec;
+  --sidebar-accent: #edebe6;
+  --sidebar-accent-foreground: #252420;
+  --sidebar-border: rgb(37 36 32 / .10);
+  --sidebar-ring: #6d6c67;
   --color-1: oklch(66.2% 0.225 25.9);
   --color-2: oklch(60.4% 0.26 302);
   --color-3: oklch(69.6% 0.165 251);
@@ -136,31 +155,48 @@
   --color-5: oklch(90.7% 0.231 133);
   --font-heading: var(--font-sans);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  /* Console tokens (light): cool off-white canvas, crisp white cards, one
-     violet accent, semantic ok/warn/danger. */
-  --shell-canvas: #f6f7fb;
+  /* Console tokens (light): the Paper palette. Canvas is paper-50, cards stay
+     white, insets and bubbles are paper-100/200, ink is paper-900/700/600 and
+     the accent is paper-800 (an ink button, since the palette is achromatic).
+     ok/warn/danger stay semantic. */
+  --shell-canvas: #f3f1ec;                                     /* paper 50  */
   --shell-panel: #ffffff;
-  --shell-panel-2: #f2f4f9;
-  --shell-hover: #edf0f7;
-  --shell-line: rgb(22 28 45 / .09);
-  --shell-line-strong: rgb(22 28 45 / .16);
-  --shell-bubble: #f1f3f8;
-  --shell-ink: #151a26;
-  --shell-ink-2: #454d60;
-  --shell-ink-3: #737c90;
-  --shell-inset: #f2f4f8;
-  --shell-dot: #d8dce7;
-  --shell-ok: #0d8a63;
-  --shell-danger: #d64550;
-  --shell-warn: #be8307;
-  --shell-warn-soft: rgb(190 131 7 / .12);
-  --shell-brand: #6d5efc;
-  --shell-brand-2: #8b5cf6;
-  --shell-brand-hover: #5c4de8;
-  --shell-brand-soft: rgb(109 94 252 / .09);
-  --shell-brand-ink: #ffffff;
-  --shell-shadow-card: 0 1px 2px rgb(16 24 40 / .04), 0 6px 16px -10px rgb(16 24 40 / .18);
-  --shell-shadow-pop: 0 16px 40px -12px rgb(16 24 40 / .28), 0 0 0 1px rgb(22 28 45 / .08);
+  --shell-panel-2: #edebe6;                                    /* paper 100 */
+  --shell-hover: color-mix(in oklab, #d9d7d2 55%, #ffffff);    /* paper 200 */
+  --shell-line: rgb(37 36 32 / .10);                           /* paper 900 hairline */
+  --shell-line-strong: rgb(37 36 32 / .18);
+  --shell-bubble: color-mix(in oklab, #d9d7d2 45%, #ffffff);
+  --shell-bubble-sent: #2c66a0;                                /* outgoing chat bubble */
+  --shell-bubble-sent-ink: #ffffff;
+  --shell-ink: #252420;                                        /* paper 900 */
+  --shell-ink-2: #54524e;                                      /* paper 700 */
+  --shell-ink-3: #6d6c67;                                      /* paper 600 */
+  --shell-inset: #edebe6;                                      /* paper 100 */
+  --shell-dot: #d9d7d2;                                        /* paper 200 */
+  /* Semantic ink, dark enough for AA text on the white panel and on both
+     light canvases (the sky ones lose the least contrast). */
+  --shell-ok: #0a6f4f;
+  --shell-danger: #b3282f;
+  --shell-warn: #8a5c00;
+  --shell-warn-soft: rgb(138 92 0 / .12);
+  --shell-brand: #3c3a36;                                      /* paper 800 */
+  --shell-brand-2: #54524e;                                    /* paper 700 */
+  --shell-brand-hover: #252420;                                /* paper 900 */
+  --shell-brand-soft: rgb(37 36 32 / .07);
+  --shell-brand-ink: #f3f1ec;
+  --shell-shadow-card: 0 1px 2px rgb(37 36 32 / .04), 0 8px 20px -14px rgb(37 36 32 / .16);
+  --shell-shadow-pop: 0 16px 40px -12px rgb(37 36 32 / .24), 0 0 0 1px rgb(37 36 32 / .10);
+  /* The scrim behind modals, dialogs and the mobile drawer. One value, so
+     every overlay sits at the same depth; Graphite needs the most. */
+  --shell-scrim: rgb(24 22 18 / .40);
+  /* Identity tints, Paper: warm, desaturated hues that still read AA on white. */
+  --shell-tone-1: #6b5d3f;
+  --shell-tone-2: #3f5f52;
+  --shell-tone-3: #46587a;
+  --shell-tone-4: #6d4c5c;
+  --shell-tone-5: #7a5a3f;
+  --shell-tone-6: #4d4a46;
+
   /* Diff viewer (plan 067): react-diff-viewer takes concrete colours through
      inline styles, so its palette is tokens here instead of hexes in
      components/DiffCard.tsx. Values are the light theme's original ones. */
@@ -184,8 +220,9 @@
 
 .dark {
   color-scheme: dark;
-  --background: #0b0d13;
-  --foreground: #f2f4fa;
+  /* Graphite palette (50-900): the dark theme's canvas, ink and accent. */
+  --background: #1f1e1c;
+  --foreground: #f8f7f4;
   --card: oklch(0.205 0 0);
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
@@ -200,50 +237,65 @@
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --destructive-foreground: oklch(0.985 0 0);
-  --border: rgb(255 255 255 / .09);
-  --input: rgb(255 255 255 / .14);
-  --ring: #a495ff;
+  --border: rgb(248 247 244 / .12);
+  --input: rgb(248 247 244 / .20);
+  --ring: #d9d7d4;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.922 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --sidebar: #1f1e1c;
+  --sidebar-foreground: #f8f7f4;
+  --sidebar-primary: #f8f7f4;
+  --sidebar-primary-foreground: #1f1e1c;
+  --sidebar-accent: color-mix(in oklab, #383a38 60%, #1f1e1c);
+  --sidebar-accent-foreground: #f8f7f4;
+  --sidebar-border: rgb(248 247 244 / .12);
+  --sidebar-ring: #a3a19f;
   --color-1: oklch(66.2% 0.225 25.9);
   --color-2: oklch(60.4% 0.26 302);
   --color-3: oklch(69.6% 0.165 251);
   --color-4: oklch(80.2% 0.134 225);
   --color-5: oklch(90.7% 0.231 133);
-  --shell-canvas: #0b0d13;
-  --shell-panel: #141721;
-  --shell-panel-2: #10131b;
-  --shell-hover: #1d2130;
-  --shell-bubble: #1d2130;
-  --shell-line: rgb(255 255 255 / .09);
-  --shell-line-strong: rgb(255 255 255 / .17);
-  --shell-ink: #f2f4fa;
-  --shell-ink-2: #c2c8d8;
-  --shell-ink-3: #8d95a9;
-  --shell-inset: #1d2130;
-  --shell-dot: #272c3b;
-  --shell-ok: #34c48b;
-  --shell-danger: #ff6b74;
-  --shell-warn: #f6b100;
-  --shell-warn-soft: rgb(246 177 0 / .14);
-  --shell-brand: #a495ff;
-  --shell-brand-2: #8b5cf6;
-  --shell-brand-hover: #b6a9ff;
-  --shell-brand-soft: rgb(164 149 255 / .13);
-  --shell-brand-ink: #0b0d13;
-  --shell-shadow-card: 0 1px 2px rgb(0 0 0 / .3);
-  --shell-shadow-pop: 0 16px 40px -12px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .09);
+  /* Console tokens (dark): the Graphite palette, accent included. Canvas is
+     graphite-900, panels sit between graphite-800 and -900, ink is graphite
+     50/200/400 and the accent is graphite-50 (a white button in dark).
+     ok/warn/danger stay semantic. */
+  --shell-canvas: #1f1e1c;                                       /* graphite 900 */
+  --shell-panel: color-mix(in oklab, #383a38 45%, #1f1e1c);      /* between 800 and 900 */
+  --shell-panel-2: color-mix(in oklab, #383a38 28%, #1f1e1c);
+  --shell-hover: color-mix(in oklab, #383a38 72%, #1f1e1c);
+  --shell-bubble: color-mix(in oklab, #535250 32%, #1f1e1c);
+  --shell-bubble-sent: #1f6fb2;                                 /* outgoing chat bubble */
+  --shell-bubble-sent-ink: #ffffff;
+  --shell-line: rgb(248 247 244 / .11);                         /* graphite 50 hairline */
+  --shell-line-strong: rgb(248 247 244 / .22);
+  --shell-ink: #f8f7f4;                                         /* graphite 50  */
+  --shell-ink-2: #d9d7d4;                                       /* graphite 200 */
+  --shell-ink-3: #a3a19f;                                       /* graphite 400 */
+  --shell-inset: color-mix(in oklab, #383a38 35%, #1f1e1c);
+  --shell-dot: #535250;                                         /* graphite 700 */
+  --shell-ok: #4ecf9a;
+  --shell-danger: #ff7d85;
+  --shell-warn: #f5b53d;
+  --shell-warn-soft: rgb(245 181 61 / .14);
+  --shell-brand: #f8f7f4;                                       /* graphite 50  */
+  --shell-brand-2: #d9d7d4;                                     /* graphite 200 */
+  --shell-brand-hover: #ffffff;
+  --shell-brand-soft: rgb(248 247 244 / .12);
+  --shell-brand-ink: #1f1e1c;
+  --shell-shadow-card: 0 1px 2px rgb(0 0 0 / .35);
+  --shell-shadow-pop: 0 16px 40px -12px rgb(0 0 0 / .62), 0 0 0 1px rgb(248 247 244 / .12);
+  --shell-scrim: rgb(0 0 0 / .62);
+  /* Identity tints, Graphite: the same six hues lifted for a dark canvas. */
+  --shell-tone-1: #d8c9a8;
+  --shell-tone-2: #a9c9b5;
+  --shell-tone-3: #b4c3dd;
+  --shell-tone-4: #d6b8c7;
+  --shell-tone-5: #e0bfa0;
+  --shell-tone-6: #c9c6c0;
+
   /* Diff viewer (plan 067): the dark values of the same tokens. */
   --shell-diff-bg: #111827;
   --shell-diff-fg: #e5e7eb;
@@ -261,6 +313,59 @@
   --shell-diff-title-bg: #1f2937;
   --shell-diff-title-fg: #e5e7eb;
   --shell-diff-title-line: #374151;
+}
+
+/* The Sky palette: a second light theme beside Paper. `data-palette` comes
+   from components/ui/theme-provider.tsx. Only the colour tokens are overridden;
+   the geometry, the diff viewer's light values and ok/warn/danger stay as the
+   Paper block set them. */
+:root[data-palette="sky"] {
+  --background: #f0f8fe;                                       /* sky 50  */
+  --foreground: #01263f;                                       /* sky 900 */
+  --border: rgb(1 38 63 / .10);
+  --input: rgb(1 38 63 / .18);
+  --ring: #4c93c9;                                             /* sky 500 */
+  --sidebar: #f0f8fe;
+  --sidebar-foreground: #01263f;
+  --sidebar-primary: #3071a1;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #dbeefe;
+  --sidebar-accent-foreground: #01263f;
+  --sidebar-border: rgb(1 38 63 / .10);
+  --sidebar-ring: #4c93c9;
+
+  /* Canvas is sky-50, cards stay white, insets and bubbles are sky-100, ink is
+     sky-900/700/600 and the accent is sky-600. */
+  --shell-canvas: #f0f8fe;                                     /* sky 50  */
+  --shell-panel: #ffffff;
+  --shell-panel-2: #dbeefe;                                    /* sky 100 */
+  --shell-hover: color-mix(in oklab, #b5ddff 45%, #ffffff);    /* sky 200 */
+  --shell-bubble: color-mix(in oklab, #dbeefe 80%, #ffffff);
+  --shell-bubble-sent: #3071a1;                                 /* sky 600, outgoing chat bubble */
+  --shell-bubble-sent-ink: #ffffff;
+  --shell-line: rgb(1 38 63 / .10);
+  --shell-line-strong: rgb(1 38 63 / .18);
+  --shell-ink: #01263f;                                        /* sky 900 */
+  --shell-ink-2: #1e5780;                                      /* sky 700 */
+  --shell-ink-3: #3071a1;                                      /* sky 600 */
+  --shell-inset: #dbeefe;
+  --shell-dot: #b5ddff;                                        /* sky 200 */
+  --shell-brand: #3071a1;                                      /* sky 600 */
+  --shell-brand-2: #4c93c9;                                    /* sky 500 */
+  --shell-brand-hover: #1e5780;                                /* sky 700 */
+  --shell-brand-soft: rgb(76 147 201 / .14);
+  --shell-brand-ink: #ffffff;
+  --shell-shadow-card: 0 1px 2px rgb(1 38 63 / .04), 0 8px 20px -14px rgb(1 38 63 / .16);
+  --shell-shadow-pop: 0 16px 40px -12px rgb(1 38 63 / .24), 0 0 0 1px rgb(1 38 63 / .10);
+  --shell-scrim: rgb(8 32 52 / .38);
+  /* Identity tints, Sky: cooler hues from the same family. */
+  --shell-tone-1: #3c5a63;
+  --shell-tone-2: #33506b;
+  --shell-tone-3: #4a4a7a;
+  --shell-tone-4: #6b4a63;
+  --shell-tone-5: #7a5a3f;
+  --shell-tone-6: #35506e;
+
 }
 
 html {
@@ -293,10 +398,15 @@ body {
 }
 
 /* Dashboard restyle (F1) utilities. */
-/* Dotted-grid canvas for the main area. */
+/* Dotted-grid canvas for the main area. The dot is the palette's own faint
+   tone at low opacity, so the texture never reads as a second, off-palette
+   colour on Paper, Sky or Graphite. */
 @utility bg-dots {
   background-color: var(--shell-canvas);
-  background-image: radial-gradient(var(--shell-dot) 1px, transparent 1px);
+  background-image: radial-gradient(
+    color-mix(in oklab, var(--shell-dot) 55%, transparent) 1px,
+    transparent 1px
+  );
   background-size: 16px 16px;
   background-position: -8px -8px;
 }
@@ -405,6 +515,17 @@ textarea {
   }
   html {
     @apply font-sans;
+  }
+  /* One focus ring for the whole shell. It is drawn outside the control, so it
+     stays visible on a filled accent button in every palette (in Graphite the
+     accent button is near-white, which an inset ring the same colour hid). */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--shell-brand-soft);
+    color: var(--shell-ink);
   }
 }
 

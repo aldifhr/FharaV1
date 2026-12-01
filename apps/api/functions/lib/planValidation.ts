@@ -44,6 +44,7 @@ export interface ValidatedSubtask {
   replanReasoning?: string;
   /** Plan 025: the task requirements (ids) this subtask serves. */
   requirementIds?: string[];
+  qaAssertions?: Array<{ requirementId: string; visibleText?: string; selector?: string; minCount?: number; packageName?: string }>;
 }
 
 export interface ValidatedPlan {
@@ -59,6 +60,8 @@ export interface ValidatedPlan {
   replanRemovals?: Array<{ key: string; reasoning: string }>;
   /** Plan 025: the requirements extracted from the request at plan time. */
   requirements?: Requirement[];
+  /** Plan 068: bounded clarification questions, optionally with recommendations. */
+  needsClarification?: Array<{ question: string; options?: string[] }>;
   /** O1: the planner's architecture flag (CTO decision node), kept when stored. */
   architecture?: ArchitectureFlag;
 }
@@ -383,6 +386,7 @@ function validatePlanInner(raw: unknown, maxSubtasks: number, readOnly: boolean)
     const contract = parseContract(value, kind, key);
     errors.push(...contract.errors);
     errors.push(...contractGateErrors({ key, kind, acceptance: contract.contract.acceptance }));
+    const requirementLinks = requirementIdsOf(value.requirementIds).requirementIds ?? [];
 
     subtasks.push({
       key,
@@ -401,7 +405,8 @@ function validatePlanInner(raw: unknown, maxSubtasks: number, readOnly: boolean)
       ...(typeof value.replanReasoning === "string" && value.replanReasoning.trim()
         ? { replanReasoning: value.replanReasoning.trim().slice(0, 1000) }
         : {}),
-      ...requirementIdsOf(value.requirementIds),
+      ...(requirementLinks.length > 0 ? { requirementIds: requirementLinks } : {}),
+      ...qaAssertionsOf(value.qaAssertions, kind, requirementLinks),
     });
   });
 
@@ -450,6 +455,7 @@ function validatePlanInner(raw: unknown, maxSubtasks: number, readOnly: boolean)
       ...(typeof candidate.visualQa === "boolean" ? { visualQa: candidate.visualQa } : {}),
       ...replanRemovalsOf(candidate.replanRemovals),
       ...(requirements.length > 0 ? { requirements } : {}),
+      ...clarificationsOf(candidate.needsClarification),
       ...(architecture?.needed ? { architecture } : {}),
       subtasks: subtasks
         .slice()
@@ -457,6 +463,27 @@ function validatePlanInner(raw: unknown, maxSubtasks: number, readOnly: boolean)
         .map((subtask, index) => ({ ...subtask, order: index })),
     },
   };
+}
+
+/** Plan 068: at most 3 short questions, each with at most 4 recommended options. */
+function clarificationsOf(raw: unknown): { needsClarification?: Array<{ question: string; options?: string[] }> } {
+  if (!Array.isArray(raw)) return {};
+  const questions: Array<{ question: string; options?: string[] }> = [];
+  for (const entry of raw.slice(0, 3)) {
+    if (typeof entry === "string") {
+      if (entry.trim()) questions.push({ question: entry.trim().slice(0, 500) });
+      continue;
+    }
+    if (!entry || typeof entry !== "object") continue;
+    const value = entry as Record<string, unknown>;
+    const question = typeof value.question === "string" ? value.question.trim().slice(0, 500) : "";
+    if (!question) continue;
+    const options = Array.isArray(value.options)
+      ? [...new Set(value.options.filter((option): option is string => typeof option === "string" && option.trim().length > 0).map((option) => option.trim().slice(0, 200)))].slice(0, 4)
+      : [];
+    questions.push({ question, ...(options.length >= 2 ? { options } : {}) });
+  }
+  return questions.length > 0 ? { needsClarification: questions } : {};
 }
 
 /** Planner-provided removal reasons (replan only); malformed entries are dropped. */
@@ -485,6 +512,35 @@ function requirementIdsOf(raw: unknown): { requirementIds?: string[] } {
     ),
   ].slice(0, 12);
   return ids.length > 0 ? { requirementIds: ids } : {};
+}
+
+function qaAssertionsOf(
+  raw: unknown,
+  kind: ValidatedSubtaskKind,
+  requirementIds: string[]
+): { qaAssertions?: Array<{ requirementId: string; visibleText?: string; selector?: string; minCount?: number; packageName?: string }> } {
+  if (raw === undefined) return {};
+  if (kind !== "qa" || !Array.isArray(raw) || raw.length > 5) return {};
+  const assertions: Array<{ requirementId: string; visibleText?: string; selector?: string; minCount?: number; packageName?: string }> = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const value = item as Record<string, unknown>;
+    const requirementId = typeof value.requirementId === "string" ? value.requirementId.trim().toLowerCase() : "";
+    if (!requirementIds.includes(requirementId)) continue;
+    const visibleText = typeof value.visibleText === "string" ? value.visibleText.trim() : "";
+    const selector = typeof value.selector === "string" ? value.selector.trim() : "";
+    const packageName = typeof value.packageName === "string" ? value.packageName.trim() : "";
+    const operators = [visibleText, selector, packageName].filter(Boolean).length;
+    if (operators !== 1) continue;
+    const assertion: { requirementId: string; visibleText?: string; selector?: string; minCount?: number; packageName?: string } = { requirementId };
+    if (visibleText && visibleText.length <= 240) assertion.visibleText = visibleText;
+    if (selector && selector.length <= 240) assertion.selector = selector;
+    if (packageName && packageName.length <= 120 && !packageName.includes("..") && !packageName.startsWith("/")) assertion.packageName = packageName;
+    const minCount = typeof value.minCount === "number" && Number.isInteger(value.minCount) ? value.minCount : undefined;
+    if (minCount !== undefined && minCount >= 1 && minCount <= 20) assertion.minCount = minCount;
+    if (assertion.visibleText || assertion.selector || assertion.packageName) assertions.push(assertion);
+  }
+  return assertions.length > 0 ? { qaAssertions: assertions } : {};
 }
 
 export function findCycle<T extends { key: string; dependencies: string[] }>(

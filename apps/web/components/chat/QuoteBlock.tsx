@@ -37,21 +37,25 @@ export function QuoteBar({ quote, onCancel }: { quote: ChatQuote; onCancel: () =
 }
 
 /** Small quote above a user bubble's text; clicking jumps to the original. */
-export function QuotedSnippet({ quote, onJump }: { quote: ChatQuote | null; onJump?: (messageId: string) => void }) {
+export function QuotedSnippet({ quote, onJump, inverted = false }: { quote: ChatQuote | null; onJump?: (messageId: string) => void; inverted?: boolean }) {
+  const author = inverted ? "text-white/90" : "text-ink-2";
+  const snippet = inverted ? "text-white/65" : "text-ink-3";
+  const line = inverted ? "border-white/50" : "border-line-strong";
+  const hover = inverted ? "hover:bg-white/10" : "hover:bg-hover";
   const body = (
     <>
-      <span className="block font-medium text-ink-2">{quote?.author ?? "Earlier message"}</span>
-      <span className="block truncate text-ink-3">{quote ? quote.snippet || "Message" : "Not in the loaded history"}</span>
+      <span className={`block font-medium ${author}`}>{quote?.author ?? "Earlier message"}</span>
+      <span className={`block truncate ${snippet}`}>{quote ? quote.snippet || "Message" : "Not in the loaded history"}</span>
     </>
   );
-  const cls = "mb-1.5 block w-full min-w-0 max-w-full border-l-2 border-line-strong pl-2.5 text-left text-[12.5px] leading-5";
+  const cls = `mb-1.5 block w-full min-w-0 max-w-full border-l-2 ${line} pl-2.5 text-left text-[12.5px] leading-5`;
   if (!quote || !onJump) return <div className={cls}>{body}</div>;
   return (
     <button
       type="button"
       onClick={() => onJump(quote.messageId)}
       title="Jump to message"
-      className={`${cls} rounded-r-md outline-none transition hover:bg-hover focus-visible:ring-2 focus-visible:ring-ink/30`}
+      className={`${cls} rounded-r-md outline-none transition ${hover} focus-visible:ring-2 focus-visible:ring-white/50`}
     >
       {body}
     </button>

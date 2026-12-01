@@ -186,4 +186,48 @@ describe("pullRequests.list", () => {
     expect(rows.map((r) => r.prNumber)).toEqual([11]);
   });
 
+  test("scopes the list to one project when asked", async () => {
+    const { t, projectId, otherProjectId, taskId } = await seed();
+    await t.run(async (ctx) => {
+      const otherTask = await ctx.db.insert("tasks", {
+        projectId: otherProjectId,
+        title: "Other",
+        command: "other",
+        status: "done",
+      });
+      await ctx.db.insert("taskPushes", {
+        taskId,
+        projectId,
+        branchName: "fhara/t/mine",
+        commitSha: SHA,
+        commitMessage: "Fhara: mine",
+        filesChanged: 1,
+        status: "pushed",
+        attempts: 1,
+        repoFullName: "acme/mine",
+        prNumber: 21,
+        prState: "open",
+        createdAt: 100,
+        updatedAt: 100,
+      });
+      await ctx.db.insert("taskPushes", {
+        taskId: otherTask,
+        projectId: otherProjectId,
+        branchName: "fhara/t/theirs",
+        commitSha: SHA,
+        commitMessage: "Fhara: theirs",
+        filesChanged: 1,
+        status: "pushed",
+        attempts: 1,
+        repoFullName: "acme/theirs",
+        prNumber: 22,
+        prState: "open",
+        createdAt: 100,
+        updatedAt: 100,
+      });
+    });
+    expect((await t.query(api.pullRequests.list, { projectId })).map((r) => r.prNumber)).toEqual([21]);
+    expect((await t.query(api.pullRequests.list, { projectId: otherProjectId })).map((r) => r.prNumber)).toEqual([22]);
+    expect((await t.query(api.pullRequests.list, {})).map((r) => r.prNumber).sort()).toEqual([21, 22]);
+  });
 });

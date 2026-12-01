@@ -189,7 +189,7 @@ export default function PushCard({ data }: { data: PushCardData }) {
               <span className="font-mono text-[13px]">{view.branchName}</span>
             </>
           }
-          subtitle={<span className={view.status === "failed" ? "text-[#c43333] dark:text-rose-300" : undefined}>{subtitle}</span>}
+          subtitle={<span className={view.status === "failed" ? "text-danger" : undefined}>{subtitle}</span>}
           pill={<StatusTag tone={pill.tone}>{pill.label}</StatusTag>}
         />
       }
@@ -292,8 +292,8 @@ export default function PushCard({ data }: { data: PushCardData }) {
           "Files",
           <span className="tabular-nums">
             <span className="text-ink">{view.filesChanged}</span>
-            {typeof additions === "number" && <span className="ml-1.5 text-[#1f9d55] dark:text-emerald-400">+{additions}</span>}
-            {typeof deletions === "number" && <span className="ml-1.5 text-[#d83a3a] dark:text-rose-400">−{deletions}</span>}
+            {typeof additions === "number" && <span className="ml-1.5 text-ok">+{additions}</span>}
+            {typeof deletions === "number" && <span className="ml-1.5 text-danger">−{deletions}</span>}
           </span>
         )}
         {cell("Build (push)", <StatusWord status={build.status} label={build.label} />)}

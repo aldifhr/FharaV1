@@ -257,3 +257,21 @@ describe("retryReply", () => {
     expect(msg.error).toBeUndefined();
   });
 });
+
+describe("plan 043: steer a running reply", () => {
+  test("a steer is stored once and consumed by the reply run", async () => {
+    const { t, projectId, conversationId } = await setup();
+    const id = await userMessage(t, projectId, conversationId, { replyStatus: "replying" });
+    await t.mutation(api.chatReplies.steerReply, { messageId: id as never, text: "  focus on X  " });
+    expect((await t.run((ctx) => ctx.db.get(id)))?.replySteerText).toBe("focus on X");
+    expect(await t.mutation(internal.chatReplies.takeSteer, { userMessageId: id as never })).toBe("focus on X");
+    expect((await t.run((ctx) => ctx.db.get(id)))?.replySteerText).toBeUndefined();
+    expect(await t.mutation(internal.chatReplies.takeSteer, { userMessageId: id as never })).toBeNull();
+  });
+
+  test("a settled reply cannot be steered", async () => {
+    const { t, projectId, conversationId } = await setup();
+    const id = await userMessage(t, projectId, conversationId, { replyStatus: "answered" });
+    await expect(t.mutation(api.chatReplies.steerReply, { messageId: id as never, text: "x" })).rejects.toThrow(/no longer running/);
+  });
+});

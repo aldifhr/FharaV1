@@ -1,4 +1,5 @@
 import { query } from "@fhara/runtime/functions";
+import { v } from "@fhara/runtime/values";
 import type { Id } from "@fhara/runtime/data";
 import { visibleProjects } from "./lib/authz";
 import { collectNeedsYou } from "./shell";
@@ -8,14 +9,21 @@ const OVERVIEW_TASK_LIMIT = 1000;
 const OVERVIEW_APPROVAL_LIMIT = 200;
 const OVERVIEW_AGENT_LIMIT = 200;
 
+/**
+ * The Overview ledger. Without `projectId` it covers every visible project;
+ * with one, the tab strip still lists them all while the sections below show
+ * only that project's decisions, tasks and run log.
+ */
 export const get = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { projectId: v.optional(v.id("projects")) },
+  handler: async (ctx, args) => {
     // Scoped to the projects the caller may see (core H5).
     const projects = (await visibleProjects(ctx)).sort(
       (a, b) => b._creationTime - a._creationTime
     );
     const visible = new Set(projects.map((p) => p._id as string));
+    const scoped = args.projectId ? new Set([args.projectId as string]) : null;
+    const inScope = (projectId: unknown) => !scoped || scoped.has(projectId as string);
     const agents = await ctx.db.query("agents").take(OVERVIEW_AGENT_LIMIT);
     const approvals = (
       await ctx.db
@@ -23,11 +31,12 @@ export const get = query({
         .withIndex("by_status", (q) => q.eq("status", "pending"))
         .order("desc")
         .take(OVERVIEW_APPROVAL_LIMIT)
-    ).filter((a) => visible.has(a.projectId as string));
+    ).filter((a) => visible.has(a.projectId as string) && inScope(a.projectId));
     // Counts cover the most recent OVERVIEW_TASK_LIMIT tasks.
     const recent = await ctx.db.query("tasks").order("desc").take(OVERVIEW_TASK_LIMIT);
     const tasksTruncated = recent.length >= OVERVIEW_TASK_LIMIT;
-    const tasks = recent.filter((t) => visible.has(t.projectId as string));
+    const visibleTasks = recent.filter((t) => visible.has(t.projectId as string));
+    const tasks = visibleTasks.filter((t) => inScope(t.projectId));
 
     const byStatus: Record<string, number> = {};
     for (const t of tasks) byStatus[t.status] = (byStatus[t.status] ?? 0) + 1;
@@ -40,8 +49,10 @@ export const get = query({
       projectName: projectNameById.get(t.projectId as string) ?? "—",
     }));
 
+    // The tab strip keeps every project's counts, even while scoped, so it
+    // stays the index you switch from.
     const perProject = projects.map((p) => {
-      const ptasks = tasks.filter((t) => t.projectId === p._id);
+      const ptasks = visibleTasks.filter((t) => t.projectId === p._id);
       return {
         ...p,
         totalTasks: ptasks.length,
@@ -73,11 +84,13 @@ export const get = query({
 
     // "N things need you": the sidebar's Needs you, same definition and
     // count (shell.ts). Failed tasks are listed apart and never counted.
-    const needsYou = await collectNeedsYou(ctx, new Map(projects.map((p) => [p._id as string, p])));
+    const scopeProjects = scoped ? projects.filter((p) => inScope(p._id)) : projects;
+    const needsYou = await collectNeedsYou(ctx, new Map(scopeProjects.map((p) => [p._id as string, p])));
 
     return {
       needsYou,
       projects,
+      projectId: args.projectId ?? null,
       perProject,
       agents,
       agentByStatus,

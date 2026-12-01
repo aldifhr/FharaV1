@@ -93,7 +93,7 @@ describe("codexArgv", () => {
 });
 
 describe("nativeDriverFromEnv", () => {
-  it("defaults to opencode and accepts codex", () => {
+  it("defaults to opencode (installed CLI owns a terminal) and accepts codex", () => {
     expect(nativeDriverFromEnv({})).toBe("opencode");
     expect(nativeDriverFromEnv({ ORCHESTRATOR_NATIVE_DRIVER: "codex" })).toBe("codex");
   });
@@ -107,15 +107,15 @@ describe("codexGateFor", () => {
     });
   });
 
-  it("refuses without worktree isolation unless the explicit opt-out is set", () => {
-    expect(codexGateFor({ available: true, worktreeIsolation: false, env: {} }).available).toBe(false);
+  it("allows the project checkout by default; refuses only with the opt-out set to 0", () => {
+    expect(codexGateFor({ available: true, worktreeIsolation: false, env: {} })).toEqual({ available: true });
     expect(
       codexGateFor({
         available: true,
         worktreeIsolation: false,
-        env: { ORCHESTRATOR_OPENCODE_ALLOW_UNISOLATED: "1" },
-      })
-    ).toEqual({ available: true });
+        env: { ORCHESTRATOR_OPENCODE_ALLOW_UNISOLATED: "0" },
+      }).available
+    ).toBe(false);
   });
 
   it("allows a detected Codex with isolation", () => {

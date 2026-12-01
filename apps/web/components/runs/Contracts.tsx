@@ -41,20 +41,20 @@ const ACCEPTANCE_LABEL: Record<string, string> = {
 function acceptanceDot(status: string | null): string {
   switch (status) {
     case "accepted":
-      return "bg-emerald-500";
+      return "bg-ok";
     case "rejected":
     case "blocked":
-      return "bg-red-500";
+      return "bg-danger";
     case "escalated":
-      return "bg-orange-500";
+      return "bg-warn";
     default:
       return "bg-ink-3";
   }
 }
 
 function gateMark(status: GateResult["status"] | undefined): { glyph: string; cls: string; label: string } {
-  if (status === "pass") return { glyph: "✓", cls: "text-emerald-600 dark:text-emerald-400", label: "pass" };
-  if (status === "fail") return { glyph: "✕", cls: "text-red-600 dark:text-red-400", label: "fail" };
+  if (status === "pass") return { glyph: "✓", cls: "text-ok", label: "pass" };
+  if (status === "fail") return { glyph: "✕", cls: "text-danger", label: "fail" };
   if (status === "skipped") return { glyph: "–", cls: "text-ink-3", label: "skipped" };
   return { glyph: "·", cls: "text-ink-3", label: "not evaluated" };
 }
@@ -105,13 +105,13 @@ function ContractItem({ row }: { row: ContractRow }) {
             </p>
           )}
           {row.escalation && (
-            <p className="break-words text-orange-700 dark:text-orange-300">
+            <p className="break-words text-warn">
               {ESCALATION_LABELS[row.escalation.kind as EscalationKind] ?? row.escalation.kind}
               {row.escalation.detail ? ` (${row.escalation.detail})` : ""}: {row.escalation.reason}
             </p>
           )}
           {row.acceptanceReason && row.acceptanceStatus !== "escalated" && (
-            <p className="break-words text-red-600 dark:text-red-400">{row.acceptanceReason}</p>
+            <p className="break-words text-danger">{row.acceptanceReason}</p>
           )}
           {row.acceptance.length > 0 && (
             <ul className="space-y-1">

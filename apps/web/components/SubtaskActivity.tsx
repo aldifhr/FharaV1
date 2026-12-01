@@ -23,8 +23,8 @@ export default function SubtaskActivity({ activity, at }: { activity: string; at
   return (
     <p className="ml-[25px] mt-0.5 flex items-center gap-1.5 text-[12.5px] text-ink-3" aria-live="polite">
       <span className="relative flex h-1.5 w-1.5 shrink-0">
-        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sky-500/60" />
-        <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-sky-500" />
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand/40" />
+        <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-brand" />
       </span>
       <span className="min-w-0 truncate">{activity}</span>
       {at ? <span className="shrink-0 tabular-nums">· {elapsedLabel(at, now)}</span> : null}

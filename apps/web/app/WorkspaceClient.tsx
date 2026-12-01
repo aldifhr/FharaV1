@@ -15,6 +15,9 @@ import ThreadNotFound from "@/components/shell/ThreadNotFound";
 import { SectionLoading, WorkspaceProvider, type Agent, type Task, type WorkspaceContextValue } from "./WorkspaceContext";
 import { PANEL_DEFAULT_WIDTH, panelMaxWidthForViewport } from "@/lib/useResizablePanel";
 
+/** Keep the chat airy on narrower desktops: a newly opened thread starts as a rail. */
+const defaultThreadCollapsed = (width: number) => width < 1400;
+
 function WorkspaceShell({
   projectId,
   threadId,
@@ -34,7 +37,7 @@ function WorkspaceShell({
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const panelMaxWidth = panelMaxWidthForViewport(viewportWidth);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
-  const [threadCollapsed, setThreadCollapsed] = useState(false);
+  const [threadCollapsed, setThreadCollapsed] = useState(() => defaultThreadCollapsed(window.innerWidth));
   const [panelWidth, setPanelWidth] = useState(() => Math.min(PANEL_DEFAULT_WIDTH, panelMaxWidth));
   const [highlightAgentId, setHighlightAgentId] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -122,7 +125,7 @@ function WorkspaceShell({
         : takeRequestedThread(projectId);
     requestedThread.current = { projectId, taskId: requested };
     setSelectedTaskId(taskParam ?? requested);
-    setThreadCollapsed(false);
+    setThreadCollapsed(defaultThreadCollapsed(window.innerWidth));
     setSidebarOpen(false);
     userClosedRef.current = false;
   }, [projectId, taskParam]);
@@ -156,7 +159,7 @@ function WorkspaceShell({
     selectedTaskId,
     threadCollapsed,
     highlightAgentId,
-    selectTask: (taskId: string) => { userClosedRef.current = false; setSelectedTaskId(taskId); setThreadCollapsed(false); },
+    selectTask: (taskId: string) => { userClosedRef.current = false; setSelectedTaskId(taskId); setThreadCollapsed(defaultThreadCollapsed(window.innerWidth)); },
     toggleThread: () => setThreadCollapsed((collapsed) => !collapsed),
     closeThread,
     openAgent,
@@ -202,7 +205,7 @@ function WorkspaceShell({
           ) : deepLinked && isDesktop ? (
             // A deep-linked thread replaces the project chat as the main view.
             // Phones keep the chat and show the thread as a full-screen sheet.
-            <main className="min-h-0 min-w-0 flex-1 overflow-hidden bg-dots">
+            <main className="min-h-0 min-w-0 flex-1 overflow-hidden bg-panel">
               {thread}
             </main>
           ) : project ? (
@@ -210,7 +213,7 @@ function WorkspaceShell({
           ) : (
             // Child queries assert project access and would throw for a
             // deleted project; render them only once it is known to exist.
-            <main className="min-h-0 min-w-0 flex-1 bg-dots px-5 py-6" aria-busy="true">
+            <main className="min-h-0 min-w-0 flex-1 bg-panel px-5 py-6" aria-busy="true">
               <SectionLoading />
             </main>
           )}

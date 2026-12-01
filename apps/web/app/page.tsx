@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useMutation, useQuery } from "@fhara/runtime/react";
 import { api } from "@fhara/runtime/api";
-import { Link } from "@/lib/spaRouter";
+import { Link, useSearchParams } from "@/lib/spaRouter";
 import { ArrowUpRight, Plus } from "lucide-react";
 import AppShell from "@/components/shell/AppShell";
 import ProjectAvatar from "@/components/shell/ProjectAvatar";
@@ -121,7 +121,8 @@ function Quiet({ children }: { children: React.ReactNode }) {
  */
 export default function Home() {
   const { openNewProject } = useNewProject();
-  const data = useQuery(api.overview.get, {});
+  const selectedProjectId = useSearchParams().get("project") ?? undefined;
+  const data = useQuery(api.overview.get, selectedProjectId ? { projectId: selectedProjectId as never } : {});
   const active = useQuery(api.executionView.activeByAgent, {}) as Record<string, LeaseEntry> | undefined;
   const approve = useMutation(api.approvals.approve);
   const reject = useMutation(api.approvals.reject);
@@ -137,21 +138,18 @@ export default function Home() {
         word: teamStatusLabel(status[agentId]),
         projectName: projectName.get(String(lease.projectId)) ?? "",
       }))
-      .filter((r) => r.agent);
-  }, [data, active]);
+      .filter((r) => r.agent && (!selectedProjectId || String(r.lease.projectId) === selectedProjectId));
+  }, [data, active, selectedProjectId]);
 
-  const totals = useMemo(() => {
-    if (!data) return { tasks: 0, done: 0 };
-    return data.perProject.reduce(
-      (acc, p) => ({ tasks: acc.tasks + p.totalTasks, done: acc.done + p.done }),
-      { tasks: 0, done: 0 },
-    );
-  }, [data]);
+  const totals = useMemo(
+    () => ({ tasks: data?.taskCounts.total ?? 0, done: data?.taskCounts.byStatus.done ?? 0 }),
+    [data],
+  );
 
   const today = new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
   const attentionCount = data?.needsYou.total ?? 0;
   const failedTasks = data?.attentionTasks ?? [];
-  const totalAgents = data?.agents.length ?? 0;
+  const selectedProjectName = data?.projects.find((p) => p._id === selectedProjectId)?.name;
   const loading = data === undefined || active === undefined;
 
   const statusLine = loading
@@ -166,7 +164,9 @@ export default function Home() {
     <AppShell maxWidth="max-w-[1240px] min-[112.5rem]:max-w-[1440px]" mainClassName="px-6 py-7 max-[979px]:px-4 max-[979px]:py-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-[26px] font-semibold leading-none tracking-[-0.035em] text-ink">Overview</h1>
+          <h1 className="text-[26px] font-semibold leading-none tracking-[-0.035em] text-ink">
+            {selectedProjectName ? `Overview · ${selectedProjectName}` : "Overview"}
+          </h1>
           <p className="mt-2 flex items-center gap-2 text-[12.5px] text-ink-3">
             <span className="font-mono text-[12px] tabular-nums">{today}</span>
             <span aria-hidden="true" className="h-3 w-px bg-line-strong" />
@@ -208,8 +208,16 @@ export default function Home() {
           </div>
         ) : (
           <>
-            {/* Project index: one tab per project, state as a 2px rule. */}
+            {/* Project index: tabs filter the ledger below instead of opening
+                the workspace; the 2px rule still carries each project's state. */}
             <nav aria-label="Projects" className="shell-scroll flex overflow-x-auto border-b border-line">
+              <Link
+                href="/"
+                aria-current={!selectedProjectId ? "page" : undefined}
+                className={`flex shrink-0 items-center border-r border-line px-4 py-3.5 text-[13px] font-medium outline-none transition-colors hover:bg-hover/40 focus-visible:bg-hover/40 ${!selectedProjectId ? "bg-hover/60 text-ink" : "text-ink-2"}`}
+              >
+                All projects
+              </Link>
               {data.perProject.length === 0 ? (
                 <p className="px-4 py-3.5 text-[12.5px] text-ink-3">
                   No projects yet. Add a project folder to get started.
@@ -217,6 +225,7 @@ export default function Home() {
               ) : (
                 data.perProject.map((p) => {
                   const total = p.totalTasks;
+                  const selected = selectedProjectId === p._id;
                   const pct = total > 0 ? Math.round((p.done / total) * 100) : 0;
                   const rule =
                     p.failed > 0
@@ -231,9 +240,10 @@ export default function Home() {
                   return (
                     <Link
                       key={p._id}
-                      href={`/project/${p._id}`}
-                      className="group relative flex min-w-0 shrink-0 items-center gap-2.5 border-r border-line px-4 py-3.5 outline-none transition-colors last:border-r-0 hover:bg-hover/40 focus-visible:bg-hover/40"
-                      title={`${p.done} of ${total} tasks done${p.failed ? `, ${p.failed} failed` : ""}`}
+                      href={selected ? "/" : `/?project=${p._id}`}
+                      aria-current={selected ? "page" : undefined}
+                      className={`group relative flex min-w-0 shrink-0 items-center gap-2.5 border-r border-line px-4 py-3.5 outline-none transition-colors last:border-r-0 hover:bg-hover/40 focus-visible:bg-hover/40 ${selected ? "bg-hover/60" : ""}`}
+                      title={selected ? "Show all projects" : `Show only ${p.name}`}
                     >
                       <ProjectAvatar name={p.name} size={20} />
                       <span className="truncate text-[13px] font-medium text-ink">{p.name}</span>
@@ -260,7 +270,10 @@ export default function Home() {
               note={attentionCount > 0 ? "a decision" : "nothing"}
               action={
                 attentionCount > 0 ? (
-                  <Link href="/inbox" className="text-[11.5px] font-medium text-ink-3 hover:text-ink">
+                  <Link
+                    href={selectedProjectId ? `/inbox?project=${selectedProjectId}` : "/inbox"}
+                    className="text-[11.5px] font-medium text-ink-3 hover:text-ink"
+                  >
                     Inbox
                   </Link>
                 ) : undefined
@@ -335,7 +348,11 @@ export default function Home() {
             <Section
               label="Executing now"
               count={running.length}
-              note={`${totalAgents} on the team`}
+              note={
+                selectedProjectName
+                  ? `${data?.projects.find((p) => p._id === selectedProjectId)?.agentIds?.length ?? 0} on the team`
+                  : `${data?.agents.length ?? 0} on the team`
+              }
             >
               {running.length === 0 ? (
                 <Quiet>No agent is executing. Tasks you start appear here while they run.</Quiet>

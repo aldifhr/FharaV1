@@ -4,6 +4,13 @@ import type { RunContext, RunState } from "./types";
 import { askCtoFirst, ESCALATION_CHOICES, escalationNeedsUser, escalationQuestion, type CtoEscalationResult } from "@/decisionTurn/escalationCto";
 
 /**
+ * Plan 058: at most this many user-facing escalations of the same subtask and
+ * kind. Beyond it the answer is not resolving the decision, so the task ends
+ * with a concrete failure instead of asking again.
+ */
+const MAX_ESCALATION_ASKS = 3;
+
+/**
  * Plan 022: route one executor escalation. The executor already stopped
  * (nothing staged). GOAT G13: a question above the user-only ceiling goes
  * to the user; a technical one inside the CTO's ceiling goes to the CTO's
@@ -29,8 +36,11 @@ export async function handleEscalation(
   const { deps, task, project, taskId, state } = ctx;
   const counts = (state.escalationCounts ??= new Map());
   const signature = `${subtaskKey}:${escalation.kind}`;
-  const repeated = (counts.get(signature) ?? 0) > 0;
-  counts.set(signature, (counts.get(signature) ?? 0) + 1);
+  const seen = counts.get(signature) ?? 0;
+  const repeated = seen > 0;
+  const count = seen + 1;
+  counts.set(signature, count);
+  const loopStopped = count > MAX_ESCALATION_ASKS;
   const permissionMode = normalizePermissionMode((task as { permissionMode?: unknown }).permissionMode);
   let route = routeEscalation(escalation, {
     subtaskKey,
@@ -43,20 +53,20 @@ export async function handleEscalation(
   const userOnly = escalationNeedsUser(ctx, subtaskKey, escalation);
   let cto: CtoEscalationResult = { kind: "skip", reason: userOnly ?? "repeated, stage loop or no replans left" };
   if (userOnly) {
-    route = { route: "ask_user", question: `${escalationQuestion(subtaskKey, escalation)} How should the team proceed?`, ...(escalation.options ? { options: escalation.options } : {}) };
+    route = { route: "ask_user", question: escalationQuestion(subtaskKey, escalation), ...(escalation.options ? { options: escalation.options } : {}) };
   } else if (!repeated && !ctx.inStageLoop && (ctx.input.replansLeft ?? 0) > 0) {
     cto = await askCtoFirst(ctx, subtaskKey, escalation);
     if (cto.kind === "answered") {
       route = { route: "replan", note: `Escalation from subtask ${subtaskKey}: ${escalationQuestion(subtaskKey, escalation)} CTO decision: ${cto.answer}` };
     } else if (cto.kind === "user") {
       const choices = ESCALATION_CHOICES[escalation.kind];
-      route = { route: "ask_user", question: `${escalationQuestion(subtaskKey, escalation)} ${cto.reason}. How should the team proceed?`, ...(choices ? { options: [...choices] } : {}) };
+      route = { route: "ask_user", question: `${cto.reason} ${escalationQuestion(subtaskKey, escalation)}`, ...(choices ? { options: [...choices] } : {}) };
     }
   }
   if (route.route === "replan" && ctx.inStageLoop) {
     route = {
       route: "ask_user",
-      question: `Subtask "${subtaskKey}" stopped during a fix round: ${escalation.reason} How should the team proceed?`,
+      question: `During the fix round, ${escalationQuestion(subtaskKey, escalation)}`,
       ...(escalation.options ? { options: escalation.options } : {}),
     };
   }
@@ -85,6 +95,8 @@ export async function handleEscalation(
         route: route.route,
         permissionMode,
         repeated,
+        count,
+        loopStopped,
         decidedBy: cto.kind === "answered" ? "cto" : userOnly ? "user_only" : cto.kind === "user" ? "cto_escalated" : "policy",
       },
       executionId,
@@ -92,6 +104,33 @@ export async function handleEscalation(
       level: "warn",
     })
     .catch(() => undefined);
+
+  // Plan 058: a question that keeps coming back is not a decision. End the
+  // task through the existing terminal-failure path instead of asking again.
+  if (loopStopped) {
+    const message = `Subtask "${subtaskKey}" was escalated ${count} times without a decision that resolves it. Stopping instead of asking again. State the actual decision (the concrete choice, contract or scope) in your answer and retry the task.`;
+    state.terminalFailure = message;
+    state.feedback.unshift(message);
+    ctx.decisionTerminal = true;
+    await deps.api
+      .logEvent({
+        taskId,
+        projectId: project._id,
+        type: "subtask.escalation_loop_stopped",
+        payload: {
+          subtaskKey,
+          kind: escalation.kind,
+          count,
+          limit: MAX_ESCALATION_ASKS,
+          reason: escalation.reason.slice(0, 500),
+        },
+        executionId,
+        subtaskKey,
+        level: "error",
+      })
+      .catch(() => undefined);
+    return;
+  }
 
   if (route.route === "replan") {
     // The policy's allowance (dependency / schema file) is recorded so the

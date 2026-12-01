@@ -22,6 +22,7 @@ import { stripLeakedToolCallTags } from "./lib/chat/strip";
 type Call = { system: string; msgs: { role: string; content: string }[] };
 const calls: Call[] = [];
 let replyFor: (call: Call) => string = () => "Oke.";
+const llmIntent = vi.hoisted(() => ({ intent: "ask", subtype: "explanation" }));
 
 vi.mock("./lib/chat/llm", () => ({
   cheapestChatConfig: async () => ({ baseUrl: "http://llm.test", apiKey: "k", model: "m", provider: "openai-compatible" }),
@@ -34,8 +35,8 @@ vi.mock("./lib/chat/llm", () => ({
 }));
 vi.mock("./lib/chat/classify", () => ({
   classifyIntent: async () => ({
-    intent: "ask",
-    subtype: "explanation",
+    intent: llmIntent.intent,
+    subtype: llmIntent.subtype,
     requiresWorkspace: false,
     requiresExecution: false,
     confidence: 1,
@@ -72,6 +73,8 @@ async function send(t: Awaited<ReturnType<typeof setup>>["t"], args: { projectId
 beforeEach(() => {
   calls.length = 0;
   replyFor = () => "Oke.";
+  llmIntent.intent = "ask";
+  llmIntent.subtype = "explanation";
   vi.useFakeTimers();
 });
 afterEach(() => {
@@ -195,7 +198,11 @@ describe("(1) a go reply starts the task the CTO offered", () => {
 
   test("a change request creates its task in the same turn; chat-only replies create no extra task", async () => {
     const { t, projectId } = await setup();
+    llmIntent.intent = "task";
+    llmIntent.subtype = "implementation";
     await send(t, { projectId, content: "tambahkan halaman FAQ di frontend" });
+    llmIntent.intent = "ask";
+    llmIntent.subtype = "explanation";
     await send(t, { projectId, content: "keren, makasih" });
     const tasks = await t.run(async (ctx) => ctx.db.query("tasks").collect());
     expect(tasks).toHaveLength(1);
@@ -441,4 +448,3 @@ describe("(5) leaked tool-call tags never reach a stored reply", () => {
     expect((row as any).content).toBe("Oke.");
   });
 });
-

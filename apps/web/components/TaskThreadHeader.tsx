@@ -1,5 +1,4 @@
 
-import { Link } from "@/lib/spaRouter";
 import { ArrowLeft, ArrowUpRight, Minimize2 } from "lucide-react";
 import { InspectorHeader } from "@/components/ui/inspector";
 import { StatusTag } from "@/components/ui/status-tag";
@@ -8,9 +7,7 @@ import PauseResumeButton from "./PauseResumeButton";
 import TaskStopButton from "./TaskStopButton";
 import { taskStatusLabel } from "@/lib/taskStatus";
 import { taskStatusTone } from "@/lib/taskStatusTone";
-import { dueDateLabel, isOverdue } from "@/lib/runFormat";
 import { isWidePanel, toggledPanelWidth } from "@/lib/useResizablePanel";
-import { PERMISSION_MODE_LABELS, normalizePermissionMode } from "@/api/functions/lib/permissionModes";
 
 const HEADER_BUTTON =
   "flex h-8 w-8 shrink-0 items-center justify-center rounded-field text-ink-3 outline-none hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/30";
@@ -24,10 +21,8 @@ function statusLabel(status: string): string {
 }
 
 /**
- * Task thread header on the Inspector shell (dashboard F7, split out of
- * TaskThreadPanel): editable title, a meta line (project, permission mode,
- * trace link), the status as a StatusTag, Pause/Resume + Stop while the task
- * runs, widen/narrow and close on desktop, Back on the phone sheet.
+ * Task thread header on the Inspector shell: editable title, project context,
+ * status, task controls, resize and close actions.
  * `task` undefined is loading, null is gone.
  */
 export default function TaskThreadHeader({
@@ -87,30 +82,8 @@ export default function TaskThreadHeader({
     <InspectorHeader
       icon={back}
       title={<EditableTitle title={task.title} renameRef={{ taskId: String(task._id) }} label="task" />}
-      subtitle={
-        <>
-          Task thread · {projectName ?? "Workspace"}
-          {" · "}
-          <span title="Permission mode">{PERMISSION_MODE_LABELS[normalizePermissionMode(task.permissionMode)]}</span>
-          {/* Plan 063: the deadline the request stated; warn-toned once it passes. */}
-          {typeof task.dueAt === "number" && (
-            <>
-              {" · "}
-              <span
-                className={isOverdue(task.dueAt, !running) ? "text-danger" : undefined}
-                title="Due date"
-              >
-                due {dueDateLabel(task.dueAt)}
-              </span>
-            </>
-          )}
-          {" · "}
-          <Link href={`/runs/${task._id}`} className="underline-offset-2 hover:text-ink hover:underline">
-            View trace
-          </Link>
-        </>
-      }
-      status={<StatusTag tone={taskStatusTone(status, needsYou)}>{statusLabel(status)}{needsYou ? " · Needs you" : ""}</StatusTag>}
+      subtitle={`Task thread · ${projectName ?? "Workspace"}`}
+      status={<StatusTag tone={taskStatusTone(status, needsYou)}>{needsYou ? "Needs you" : statusLabel(status)}</StatusTag>}
       actions={
         <>
           {/* Plan 022: Pause / Resume beside Stop. Only Stop confirms. */}

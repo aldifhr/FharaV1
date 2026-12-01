@@ -504,13 +504,22 @@ function evidenceFor(subtask: CoverageSubtask, input: CoverageInput, requirement
       (assertion) => assertion.requirementId === requirement.id
     );
     const structuralOnly = input.qaStructuralOnly?.[subtask.key] === true;
+    // QA verdict handling: linked task-specific assertions decide first
+    // (fail / pass); otherwise a blocked verdict is a skip, a passed verdict
+    // is passing evidence — unless the QA run was structural-only or made
+    // task-specific assertions that never passed for this requirement.
+    const qaMadeAssertions = (input.qaRequirementAssertions?.[subtask.key] ?? []).length > 0;
     const taskSpecificStatus = linkedAssertions.some((assertion) => assertion.status === "fail")
       ? "fail"
       : linkedAssertions.some((assertion) => assertion.status === "pass")
         ? "pass"
         : qa === "blocked"
           ? "skipped"
-          : "fail";
+          : qa === "passed"
+            ? structuralOnly || qaMadeAssertions
+              ? "fail"
+              : "pass"
+            : "fail";
     evidence.push({
       kind: "qa",
       ref: subtask.key,

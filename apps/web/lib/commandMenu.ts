@@ -36,5 +36,6 @@ export function recentThreads(rows: readonly ThreadItem[] | undefined, limit = R
     }));
 }
 
-/** Where ⌘K "New task" goes: the project's Tasks tab with the create field focused. */
-export const newTaskHref = (projectId: string) => `/project/${projectId}?tab=tasks&compose=1`;
+/** Where ⌘K "New task" goes: the project's Kanban page with the create field focused. */
+export const newTaskHref = (projectId: string) =>
+  `/tasks?project=${encodeURIComponent(projectId)}&compose=1`;

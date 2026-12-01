@@ -509,9 +509,21 @@ export default function ChatComposer({
         )}
 
         {/* One frame: the docked task list, then the input box on top of it. */}
-        <div className={dock ? "rounded-[20px] border border-line bg-panel-2/70 p-2" : undefined}>
+        <div
+          className={
+            dock
+              ? "rounded-[20px] border border-line bg-panel-2/70 p-2 shadow-card transition focus-within:border-brand/40 focus-within:shadow-pop"
+              : undefined
+          }
+        >
           {dock}
-          <div className="rounded-[18px] border border-line-strong/70 bg-panel shadow-card transition focus-within:border-brand/40 focus-within:shadow-pop">
+          <div
+            className={
+              dock
+                ? "rounded-[18px] bg-panel"
+                : "rounded-[18px] border border-line-strong/70 bg-panel shadow-card transition focus-within:border-brand/40 focus-within:shadow-pop"
+            }
+          >
             {quote && onCancelQuote && <QuoteBar quote={quote} onCancel={onCancelQuote} />}
             {formatOpen && (
               <div className="flex items-center gap-0.5 border-b border-line px-4 py-2" role="toolbar" aria-label="Formatting">

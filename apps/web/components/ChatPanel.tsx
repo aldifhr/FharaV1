@@ -534,7 +534,6 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
       .filter((t: any) => t.branchName && !isClosedStatus(t.status))
       .sort((a: any, b: any) => (b.updatedAt ?? b._creationTime) - (a.updatedAt ?? a._creationTime))[0];
   const branch = branchTask ? { name: branchTask.branchName as string, taskId: branchTask._id as string } : null;
-  const openTaskCount = (tasks ?? []).filter((t: any) => !isClosedStatus(t.status)).length;
   const docked = useMemo(() => dockTasks((tasks ?? []) as any[], currentConversationId), [tasks, currentConversationId]);
 
   const [now, setNow] = useState(() => Date.now());
@@ -590,7 +589,7 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
   };
 
   return (
-    <main className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-canvas p-0 min-[980px]:p-3 xl:p-4">
+    <main className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-canvas p-0">
       <QueryBoundary>
         <TeamStatusFeed projectId={projectId} onChange={setLiveStatus} />
       </QueryBoundary>
@@ -598,14 +597,12 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
         <PinsFeed projectId={projectId} onChange={setPins} />
       </QueryBoundary>
 
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border border-line bg-panel shadow-card min-[980px]:rounded-[22px]">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-panel">
       <ChatHeader
         project={project as any}
         agents={agents}
         status={status}
-        tab={tab}
         onTab={handleTabChange}
-        openTaskCount={openTaskCount}
         branch={branch}
         onOpenTask={onSelectTask}
         pins={pins}
@@ -646,7 +643,7 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
         }}
         className="shell-scroll relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-canvas"
       >
-      <div className={tab === "chat" ? "mx-auto w-full max-w-[960px] px-5 pb-10 pt-8 sm:px-8 lg:px-10" : "px-4 pb-6 pt-4 sm:px-8 lg:px-10"}>
+      <div className={tab === "chat" ? "w-full px-4 pb-8 pt-6 sm:px-6 lg:px-8" : "px-4 pb-6 pt-4 sm:px-8 lg:px-10"}>
         {taskErrors
           .filter((event: any) => !dismissedErrors.has(String(event._id)))
           .map((event: any) => (
@@ -726,7 +723,7 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
       )}
 
       {tab === "chat" && (
-        <div className="mx-auto w-full max-w-[960px]">
+        <div className="w-full px-4 sm:px-6 lg:px-8">
         <>
           <AutomationHoldLine />
           <DecisionsTray tray={tray} busy={trayBusy} onAction={(item, action) => void runTrayAction(item, action)} />

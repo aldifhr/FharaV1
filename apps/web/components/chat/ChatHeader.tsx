@@ -1,5 +1,5 @@
 
-import { FileCode2, FolderOpen, Globe, History, Info, Menu, MoreHorizontal, Pencil, PinOff, Plus, Trash2 } from "lucide-react";
+import { FileCode2, FolderOpen, Globe, History, Info, Menu, MoreHorizontal, Pencil, Pin, PinOff, Plus, Trash2 } from "lucide-react";
 import { useQuery } from "@fhara/runtime/react";
 import { api } from "@fhara/runtime/api";
 import InitialAvatar from "../InitialAvatar";
@@ -36,9 +36,7 @@ export default function ChatHeader({
   project,
   agents,
   status,
-  tab,
   onTab,
-  openTaskCount,
   branch,
   onOpenTask,
   pins,
@@ -53,9 +51,7 @@ export default function ChatHeader({
   project: { _id?: string; name?: string; devUrl?: string; workspacePath?: string } | null | undefined;
   agents: Agent[];
   status?: StatusMap;
-  tab: ChatTab;
   onTab: (tab: ChatTab) => void;
-  openTaskCount: number;
   branch: { name: string; taskId: string } | null;
   onOpenTask: (taskId: string) => void;
   pins: PinnedMessage[] | undefined;
@@ -77,32 +73,13 @@ export default function ChatHeader({
   const stacked = agents.slice(0, 3);
   const extraAgents = Math.max(0, agents.length - stacked.length);
   const pinCount = pins?.length ?? 0;
+  const latestPin = pins?.[0];
   const agentRole = (id?: string) => roleLabel(agents.find((a) => a._id === id)?.role);
   // Plan 064: total context (prompt tokens over the project's snapshots) for
   // the header icon; the popover breaks it down per task + chat.
   const contextTotals = useQuery(
     api.contextSnapshots.contextTotals,
     project?._id ? { projectId: project._id as any } : "skip"
-  );
-
-  const tabs = (
-    <div role="tablist" aria-label="Workspace view" className="flex h-full items-center gap-1">
-      {(["chat", "tasks"] as const).map((t) => (
-        <button
-          key={t}
-          type="button"
-          role="tab"
-          aria-selected={tab === t}
-          onClick={() => onTab(t)}
-          className={`relative flex h-8 items-center rounded-lg px-3 text-[13px] capitalize outline-none transition focus-visible:ring-2 focus-visible:ring-ink/30 ${
-            tab === t ? "bg-brand-soft font-semibold text-brand" : "text-ink-2 hover:bg-hover hover:text-ink"
-          }`}
-        >
-          {t}
-          {t === "tasks" && openTaskCount > 0 && <span className={`ml-1.5 rounded-md px-1.5 py-0.5 text-[11px] tabular-nums ${tab === t ? "bg-panel text-brand" : "bg-panel-2 text-ink-3"}`}>{openTaskCount}</span>}
-        </button>
-      ))}
-    </div>
   );
 
   return (
@@ -357,7 +334,32 @@ export default function ChatHeader({
         </div>
       </div>
       <div className="mx-auto flex h-11 w-full max-w-[1200px] items-center border-t border-line/70 px-4 sm:px-6">
-        {tabs}
+        {pins === undefined ? (
+          <div className="flex min-w-0 items-center gap-2 text-[12px] text-ink-3" aria-live="polite">
+            <Pin size={14} aria-hidden="true" className="shrink-0" />
+            <span>Loading pinned messages…</span>
+          </div>
+        ) : latestPin ? (
+          <button
+            type="button"
+            onClick={() => onJumpToPin(latestPin)}
+            aria-label={`Jump to latest pinned message: ${latestPin.content}`}
+            title={latestPin.content}
+            className="group flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left outline-none transition hover:bg-hover focus-visible:ring-2 focus-visible:ring-ink/30"
+          >
+            <Pin size={14} aria-hidden="true" className="shrink-0 text-brand" />
+            <span className="shrink-0 text-[11.5px] font-semibold text-ink-3">Latest pinned</span>
+            <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{latestPin.content}</span>
+            <span className="hidden shrink-0 text-[11px] text-ink-3 sm:block">
+              {latestPin.authorType === "agent" ? agentRole(latestPin.agentId) : "You"} · {formatTime(latestPin._creationTime)}
+            </span>
+          </button>
+        ) : (
+          <div className="flex min-w-0 items-center gap-2 text-[12px] text-ink-3">
+            <Pin size={14} aria-hidden="true" className="shrink-0" />
+            <span>No pinned messages yet</span>
+          </div>
+        )}
       </div>
     </header>
   );

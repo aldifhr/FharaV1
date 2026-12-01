@@ -12,7 +12,6 @@ import InitialAvatar from "../InitialAvatar";
 import { ReasoningLine } from "../ui/trace";
 import MessageText from "./MessageText";
 import OptionCards from "./OptionCards";
-import ActivityTimeline, { hasActivityTimeline } from "./ActivityTimeline";
 import ChatCard from "./cards/ChatCard";
 import { CardSurfaceProvider } from "./cards/CardContext";
 import { qaStatusLine } from "./cards/QaCard";
@@ -26,7 +25,8 @@ import { QuotedSnippet, quoteOf } from "./QuoteBlock";
 import { ChatOpinionLine, useChatOpinions, useRequestMessageOpinion } from "../review/Reviewer";
 import ContextDrawer from "../context/ContextDrawer";
 import ReplyInterrupted, { ReplyCutOff, ReplyStopped } from "./ReplyInterrupted";
-import { CheckedFilesLine, checkedFilesLabel, messageKindOf } from "./messageKinds";
+import { assignmentCardFromTask } from "@/lib/taskAssignmentCard";
+import { messageKindOf } from "./messageKinds";
 import SystemLineRow from "./SystemLineRow";
 import { isRoutingStatus, roleLabelForName, systemLineText } from "@/lib/systemLine";
 import HistoryBar from "./HistoryBar";
@@ -328,8 +328,6 @@ export default function MessageList(props: Props) {
       !m.streaming &&
       !m.content?.trim() &&
       !m.card &&
-      !m.reasoning &&
-      !hasActivityTimeline(m) &&
       !m.interrupted &&
       !m.stopped &&
       !m.cutOff
@@ -401,7 +399,7 @@ export default function MessageList(props: Props) {
       return groupRow ? <div key={m._id}>{groupRow}</div> : null;
     }
     const showSpeaker = boundary || speakerOf(previous) !== speakerOf(m) || Boolean(group && index === group.start);
-    const rowClass = `group relative ${showSpeaker ? "mt-8" : "mt-4"} flex gap-3 rounded-xl transition-colors duration-700 ${flashId === String(m._id) ? "bg-hover" : ""}`;
+    const rowClass = `group relative ${showSpeaker ? "mt-6" : "mt-4"} flex gap-3 rounded-xl transition-colors duration-700 ${flashId === String(m._id) ? "bg-hover" : ""}`;
     const inner = (
       <>
         {index === firstNewIndex && (
@@ -427,7 +425,7 @@ export default function MessageList(props: Props) {
               <SystemLineRow id={`message-${m._id}`} text={systemText} time={formatTime(m._creationTime)} className="my-5" />
             )}
             {m.card && !deferAssignment && (
-              <div className="mx-auto mt-3 w-full max-w-3xl">
+              <div className="mt-3 w-full max-w-3xl">
                 <ChatCard card={m.card} />
               </div>
             )}
@@ -458,12 +456,14 @@ export default function MessageList(props: Props) {
             (tasks ?? []).find((t: any) => String(t._id) === taskCardKey) ?? linkedTask;
           if (!cardTask && !deferredAssignment) return null;
           const resolvedTaskId = String(cardTask?._id ?? taskCardKey);
+          const assignmentCard =
+            deferredAssignment?.card ?? assignmentCardFromTask(cardTask, agents);
           // Plan reviews render as their own Plan card message, not here.
           const pending = pendingItems.filter((a: any) => String(a.taskId) === resolvedTaskId && a.status === "pending" && a.kind !== "plan");
           const qaEvents = (projectEvents ?? []).filter((e: any) => String(e.taskId) === resolvedTaskId && e.type === "task.check");
           return (
             <div className="ml-11 mt-2 space-y-2">
-              {deferredAssignment && <ChatCard card={deferredAssignment.card} />}
+              {assignmentCard && <ChatCard card={assignmentCard} />}
               {pending.map((a: any) => (
                 <ApprovalCard
                   key={a._id}
@@ -487,7 +487,7 @@ export default function MessageList(props: Props) {
   };
 
   const renderUserBody = (m: any) => (
-    <div className="ml-auto flex min-w-0 max-w-[min(85%,42rem)] flex-col items-end">
+    <div className="ml-auto flex min-w-0 max-w-[min(85%,36rem)] flex-col items-end">
       <div className="mb-1 flex items-center gap-1.5 pr-1 text-[12px] text-ink-3">
         {m.pinned && <Pin size={11} className="text-ink" aria-label="Pinned" />}
         <span>{formatTime(m._creationTime)}</span>
@@ -506,7 +506,7 @@ export default function MessageList(props: Props) {
           onEditDraft={onEditDraft && m.content?.trim() ? () => onEditDraft(m) : undefined}
           personal={!m.projectId}
         />}
-        <div className="relative min-w-0 rounded-2xl bg-bubble-sent px-4 py-3 text-bubble-sent-ink [&_p]:my-0">
+        <div className="relative min-w-0 rounded-2xl bg-bubble-sent px-3.5 py-2.5 text-bubble-sent-ink [&_p]:my-0">
           <BubbleTail side="end" className="text-bubble-sent" />
           {m.quotedMessageId && (() => {
             const quoted = timeline.find((q: any) => q._id === m.quotedMessageId);
@@ -559,76 +559,13 @@ export default function MessageList(props: Props) {
           onSecondOpinion={m.projectId && m.content?.trim() && !isLive(m) ? () => void requestOpinion(String(m._id)) : undefined}
           personal={!m.projectId}
         />
-        {hasActivityTimeline(m) && (() => {
-          // Activity timeline replaces the Thought line and the separate
-          // Checked / Unverified lines for replies that carry it.
+        {(() => {
           const hasText = Boolean(m.content?.trim());
-          const live = isLive(m);
+          const showText = hasText || (isLive(m) && !m.card);
+          if (!showText) return null;
           return (
             <>
-              <div className="flex items-start gap-3">
-                <div className="min-w-0 flex-1">
-                  <ActivityTimeline
-                    message={m}
-                    live={live}
-                    checkedLabel={Array.isArray(m.checkedFiles) && m.checkedFiles.length > 0 ? checkedFilesLabel(m.checkedFiles) : null}
-                    unverifiedLabel={Array.isArray(m.unverifiedRefs) && m.unverifiedRefs.length > 0 ? unverifiedRefsLabel(m.unverifiedRefs) : null}
-                  />
-                </div>
-              </div>
-              {hasText && (
-                <div className="relative mt-2 w-fit min-w-0 max-w-[min(100%,48rem)] rounded-2xl bg-bubble px-4 py-3 text-ink [&_p]:my-0">
-                  <BubbleTail side="start" className="text-bubble" />
-                  <HandoffLine handoff={m.handoff} />
-                  {!hasHandoff(m) && (
-                    <MessageText content={parseOptions(m.content).text} isAnimating={live || (conversationTyping && index === timeline.length - 1)} />
-                  )}
-                </div>
-              )}
-              {!live && hasText && (
-                <button type="button" onClick={() => setInspectId(String(m._id))} className="mt-1 text-[12px] text-ink-3 hover:text-ink">
-                  Inspect context
-                </button>
-              )}
-              {hasText && !live && opinions.get(String(m._id)) && <ChatOpinionLine opinion={opinions.get(String(m._id))!} />}
-              {hasText && isOfferUsed(m.taskOffer) && (
-                <TaskCreatedLink taskId={String(m.taskOffer.usedTaskId)} title={taskTitle(String(m.taskOffer.usedTaskId))} onOpen={onSelectTask} />
-              )}
-              {hasText && String(m._id) === suggestTaskId && taskState[String(m._id)] !== "done" && (
-                <CreateTaskButton
-                  busy={taskState[String(m._id)] === "busy"}
-                  onClick={async () => {
-                    const id = String(m._id);
-                    setTaskState((st) => ({ ...st, [id]: "busy" }));
-                    try {
-                      await onCreateTaskFrom?.(id);
-                      setTaskState((st) => ({ ...st, [id]: "done" }));
-                    } catch {
-                      setTaskState((st) => { const { [id]: _drop, ...rest } = st; return rest; });
-                    }
-                  }}
-                />
-              )}
-            </>
-          );
-        })()}
-        {!hasActivityTimeline(m) && (() => {
-          const showReasoning = !m.card && (m.reasoning || !m.content?.trim());
-          const showText = !(m.card && !m.content?.trim());
-          if (!showReasoning && !showText) return null;
-          const hasText = showText && Boolean(m.content?.trim());
-          return (
-            <>
-              {/* Reasoning is meta, so it sits above the bubble; while the
-                  reply has no text yet the bubble itself shows Thinking. */}
-              {showReasoning && hasText && (
-                <div className="mt-1 flex items-start gap-3">
-                  <div className="min-w-0">
-                    <ReasoningLine text={m.reasoning} running={false} seconds={m.reasoningDurationMs} />
-                  </div>
-                </div>
-              )}
-              <div className="relative mt-2 w-fit min-w-0 max-w-[min(100%,48rem)] rounded-2xl bg-bubble px-4 py-3 text-ink [&_p]:my-0">
+              <div className="relative mt-2 w-fit min-w-0 max-w-[min(100%,40rem)] rounded-2xl bg-bubble px-3.5 py-2.5 text-ink [&_p]:my-0">
                 <BubbleTail side="start" className="text-bubble" />
                 {hasText ? (
                   <>
@@ -648,9 +585,6 @@ export default function MessageList(props: Props) {
                 <button type="button" onClick={() => setInspectId(String(m._id))} className="mt-1 text-[12px] text-ink-3 hover:text-ink">
                   Inspect context
                 </button>
-              )}
-              {hasText && !isLive(m) && Array.isArray(m.checkedFiles) && m.checkedFiles.length > 0 && (
-                <CheckedFilesLine files={m.checkedFiles} />
               )}
               {hasText && !isLive(m) && Array.isArray(m.unverifiedRefs) && m.unverifiedRefs.length > 0 && (
                 <UnverifiedRefsLine refs={m.unverifiedRefs} />
@@ -776,14 +710,6 @@ export default function MessageList(props: Props) {
               <BubbleTail side="start" className="text-bubble" />
               <ReasoningLine running />
             </div>
-          </div>
-        </motion.div>
-      )}
-      {conversationTyping && !typingAgent && (
-        <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="mt-6 flex justify-center" aria-live="polite">
-          <div className="relative rounded-2xl bg-bubble px-4 py-3">
-            <BubbleTail side="start" className="text-bubble" />
-            <ReasoningLine running />
           </div>
         </motion.div>
       )}

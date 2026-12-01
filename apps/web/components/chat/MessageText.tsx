@@ -97,7 +97,7 @@ export default function MessageText({
   return (
     <div
       onCopy={masks.length > 0 ? onCopy : undefined}
-      className={`max-w-3xl space-y-2 text-ink ${size === "md" ? "text-[15px] leading-[1.6]" : "text-[14px] leading-[1.55]"}`}
+      className={`max-w-3xl space-y-2 text-current ${size === "md" ? "text-[15px] leading-[1.6]" : "text-[14px] leading-[1.55]"}`}
     >
       <div className="markdown-body">
         <Streamdown

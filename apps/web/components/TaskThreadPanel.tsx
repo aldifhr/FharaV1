@@ -6,9 +6,8 @@ import MessageText from "./chat/MessageText";
 import { roleLabel } from "@/lib/agentRoles";
 import { failureKindLabel, latestFailureKind } from "@/lib/failureKind";
 import ApprovalCard from "./ApprovalCard";
-import ChangesPane, { useThreadView } from "./changes/ChangesPane";
 import TaskThreadHeader from "./TaskThreadHeader";
-import { InspectorSurface, InspectorTabs } from "./ui/inspector";
+import { InspectorSurface } from "./ui/inspector";
 import { StatusTag } from "./ui/status-tag";
 import InitialAvatar from "./InitialAvatar";
 import ChatCard from "./chat/cards/ChatCard";
@@ -17,23 +16,17 @@ import ReviewSnippet from "./chat/cards/ReviewSnippet";
 import ConfirmDialog, { type ConfirmRequest } from "./ConfirmDialog";
 import TaskHoldNotice from "./TaskHoldNotice";
 import TaskQuestionCard from "./TaskQuestionCard";
-import CtoTurnLine from "./chat/CtoTurnLine";
 import { canReplyTo, roleLabelForName, systemLineText, threadBlockOf } from "@/lib/systemLine";
-import { canRetryTask, isClosedStatus } from "@/lib/taskStatus";
+import { canRetryTask } from "@/lib/taskStatus";
 import { useToast } from "./Toasts";
 import { useSequencedEvents } from "@/lib/useSequencedEvents";
 import { Skeleton } from "@/app/WorkspaceContext";
 import { AtSign, Check, ChevronLeft, Loader2 as SendLoader, Paperclip, Reply, RotateCcw, SendHorizontal, X } from "lucide-react";
 import { QuoteBar, QuotedSnippet, quoteOf, type ChatQuote } from "./chat/QuoteBlock";
 import { clockTime } from "@/lib/format";
-import { groupActivity, groupByIndex } from "@/lib/activityGroups";
-import ActivityGroupRow from "./chat/ActivityGroupRow";
 import { refusalCopy } from "@/lib/taskInput";
 import { useMessageHistory } from "@/lib/useMessageHistory";
 import HistoryBar from "./chat/HistoryBar";
-import TaskLiveActivity from "./chat/TaskLiveActivity";
-import ProjectPreview from "./preview/ProjectPreview";
-import TaskActivity from "./task/TaskActivity";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : "Please try again.");
 const timeOf = (ms?: number) => (ms ? clockTime(ms) : "");
@@ -133,10 +126,8 @@ export default function TaskThreadPanel({
   }, [pendingJump, messages]);
   const [sendingReply, setSendingReply] = useState(false);
   const [confirmReq, setConfirmReq] = useState<(ConfirmRequest & { onOk: () => void }) | null>(null);
-  const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>({});
   const [expandedMessageId, setExpandedMessageId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [threadView, setThreadView] = useThreadView(taskId);
   const replyRef = useRef<HTMLTextAreaElement>(null);
 
   // Escape closes the full-screen sheet on phones.
@@ -349,18 +340,6 @@ export default function TaskThreadPanel({
     const agent = message.authorType === "agent" ? agentById(message.agentId) : null;
     return String(agent?.role ?? "").toLowerCase() === "qa" ? index : last;
   }, -1);
-  // Compact activity log: consecutive activity cards from one agent
-  // collapse into one summary row (lib/activityGroups).
-  const replyGroups = groupByIndex(
-    groupActivity(threadReplies, {
-      sameBlock: () => true,
-      agentLabel: (agentId) => {
-        const agent = agentById(agentId);
-        return agent ? roleLabel(agent.role) : undefined;
-      },
-    })
-  );
-
   const needsYou = taskStatus === "needs_approval" || taskStatus === "waiting_input" || pendingApprovals.length > 0;
   const placeholder =
     taskStatus === "waiting_input"
@@ -436,21 +415,7 @@ export default function TaskThreadPanel({
         className="flex h-full min-h-0 flex-col overflow-hidden"
       >
         {header({ needsYou })}
-        <InspectorTabs
-          value={threadView}
-          onChange={setThreadView}
-          label="Task thread view"
-          options={[
-            { value: "thread", label: "Thread" },
-            { value: "changes", label: "Changes" },
-            { value: "preview", label: "Preview" },
-            { value: "activity", label: "Activity" },
-          ]}
-        />
-        {threadView === "changes" && <ChangesPane taskId={(task as any)._id} />}
-        {threadView === "preview" && <ProjectPreview projectId={(task as any).projectId} taskId={(task as any)._id} />}
-        {threadView === "activity" && <TaskActivity taskId={(task as any)._id} />}
-        <div className={`${threadView !== "thread" ? "hidden" : ""} shell-scroll h-0 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-5`}>
+        <div className="shell-scroll h-0 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-5">
           {(taskStatus === "failed" || taskStatus === "rejected" || taskStatus === "cancelled" || taskStatus === "blocked") && (
             <div
               className={
@@ -499,7 +464,6 @@ export default function TaskThreadPanel({
             />
           ))}
           <TaskQuestionCard task={task as any} busy={sendingReply} onAnswer={(answer) => void submitAnswer(answer)} onCancel={askCancel} />
-          <CtoTurnLine taskId={(task as any)._id} />
           {ctoMessages.map((m: any, index: number) => {
             const msgAgent = agentById(m.agentId);
             const isLastCto = index === ctoMessages.length - 1;
@@ -565,19 +529,8 @@ export default function TaskThreadPanel({
           {threadReplies.map((m: any, index: number) => {
             const isUser = m.authorType === "user";
             const msgAgent = isUser ? null : agentById(m.agentId);
-            const group = replyGroups.get(index);
-            const open = group ? (groupOpen[group.id] ?? group.expandedByDefault) : true;
-            const summaryRow =
-              group && index === group.start ? (
-                <ActivityGroupRow
-                  key={`group-${group.id}`}
-                  group={group}
-                  open={open}
-                  onToggle={() => setGroupOpen((prev) => ({ ...prev, [group.id]: !open }))}
-                />
-              ) : null;
-            if (!open) return summaryRow;
-            const row = systemLineText(m, (name) => roleLabelForName(agents as any[], name)) !== null ? null : (
+            if (systemLineText(m, (name) => roleLabelForName(agents as any[], name)) !== null) return null;
+            return (
               <div key={m._id} id={`thread-message-${m._id}`} className={rowClass(m)}>
                 {replyButton(m)}
                 <InitialAvatar agent={!isUser} avatarParams={isUser ? undefined : msgAgent?.avatarParams} name={isUser ? "You" : roleLabel(msgAgent?.role)} size={30} />
@@ -602,7 +555,6 @@ export default function TaskThreadPanel({
                 </div>
               </div>
             );
-            return summaryRow ? [summaryRow, row] : row;
           })}
           {checks.length > 0 && lastQaReplyIndex < 0 && (
             <section>
@@ -613,14 +565,10 @@ export default function TaskThreadPanel({
               {checksList}
             </section>
           )}
-          {/* What the task is doing now: the running node, its tool steps,
-              the streamed output and the last decision reasoning. Hidden once
-              the task reaches a terminal status. */}
-          <TaskLiveActivity taskId={task._id} live={!isClosedStatus(taskStatus)} />
         </div>
 
         <form
-          className={`${threadView !== "thread" ? "hidden" : ""} shrink-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2`}
+          className="shrink-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();

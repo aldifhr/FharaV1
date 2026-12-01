@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { Home, Inbox, MoreHorizontal } from "lucide-react";
+import { Home, Inbox, LayoutDashboard, MoreHorizontal } from "lucide-react";
 import { projectHref } from "@/lib/threadTree";
 import { sidebarNavLinks, type NavLink } from "./navLinks";
 import { InboxNav, NavRow } from "./SidebarNav";
@@ -13,10 +13,12 @@ import { InboxNav, NavRow } from "./SidebarNav";
 export default function WorkspaceNav({
   pathname,
   projectId,
+  tab,
   onNavigate,
 }: {
   pathname: string;
   projectId?: string;
+  tab?: string | null;
   onNavigate?: () => void;
 }) {
   const [more, setMore] = useState(false);
@@ -46,11 +48,20 @@ export default function WorkspaceNav({
         href={projectId ? projectHref(projectId) : "/"}
         active={
           projectId
-            ? pathname === projectHref(projectId) || pathname === `/workspace/${projectId}`
+            ? (pathname === projectHref(projectId) || pathname === `/workspace/${projectId}`) && tab !== "tasks"
             : pathname === "/"
         }
         onClick={onNavigate}
       />
+      {projectId && (
+        <NavRow
+          icon={LayoutDashboard}
+          label="Board"
+          href={`/tasks?project=${encodeURIComponent(projectId)}`}
+          active={pathname === "/tasks"}
+          onClick={onNavigate}
+        />
+      )}
       <InboxNav
         icon={Inbox}
         active={pathname === "/inbox"}

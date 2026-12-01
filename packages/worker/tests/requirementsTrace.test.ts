@@ -264,6 +264,20 @@ describe("coverage check", () => {
     expect(computeRequirementCoverage(base).complete).toBe(false);
   });
 
+  it("a QA verdict that passed is passing evidence when no structural-only flag or linked assertion applies", () => {
+    const single: Requirement[] = [{ id: "r1", text: "Use a monospace font on the landing page", source: "fallback" }];
+    const subtasks = [{ key: "qa", title: "Verify the monospace font", kind: "qa", status: "completed", requirementIds: ["r1"] }];
+    const base = {
+      requirements: single,
+      subtasks,
+      filesBySubtask: { qa: ["src/index.css"] },
+      qaVerdicts: { qa: "passed" },
+    };
+    const report = computeRequirementCoverage(base);
+    expect(report.complete).toBe(true);
+    expect(report.covered).toEqual(["r1"]);
+  });
+
   it("only a passing browser assertion linked to the requirement covers it", () => {
     const requirement: Requirement[] = [{ id: "r1", text: "Add steps explaining how the product works", source: "fallback" }];
     const subtasks = [{ key: "qa", title: "Verify steps", kind: "qa", status: "completed", requirementIds: ["r1"] }];

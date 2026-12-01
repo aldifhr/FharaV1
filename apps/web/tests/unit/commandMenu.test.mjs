@@ -45,6 +45,6 @@ test("recentThreads: empty and undefined input", () => {
   assert.deepEqual(recentThreads([]), []);
 });
 
-test("newTaskHref opens the Tasks tab with compose", () => {
-  assert.equal(newTaskHref("abc"), "/project/abc?tab=tasks&compose=1");
+test("newTaskHref opens the project Kanban page with compose", () => {
+  assert.equal(newTaskHref("projects:abc"), "/tasks?project=projects%3Aabc&compose=1");
 });

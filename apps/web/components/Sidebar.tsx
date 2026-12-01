@@ -146,7 +146,7 @@ export default function Sidebar({
         </div>
 
         <nav aria-label="Workspace" className="shell-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-5 pt-1">
-          <WorkspaceNav pathname={pathname} projectId={scopedProjectId} onNavigate={closeDrawer} />
+          <WorkspaceNav pathname={pathname} projectId={scopedProjectId} tab={searchParams.get("tab")} onNavigate={closeDrawer} />
         </nav>
       </aside>
     </>

@@ -8,20 +8,17 @@ import { useToast } from "./Toasts";
 import { TASK_STATUSES, isClosedStatus, taskStatusLabel } from "@/lib/taskStatus";
 import { SectionLoading, useWorkspace } from "@/app/WorkspaceContext";
 import ConfirmDialog from "./ConfirmDialog";
-import { PR_LANES } from "@/api/functions/lib/prFeedback";
 import BoardTaskCard from "./board/BoardTaskCard";
-import { PHASES, phaseOf, type PrLaneRow } from "./board/boardModel";
+import { phaseOf, type PrLaneRow } from "./board/boardModel";
 import { taskCreationAttempt } from "./taskCreationAttempt";
 
 type TaskRow = any;
 
-// Post-push lanes: derived from the PR facts stored with the push
-// (prFeedback.lanesByProject). A pushed task with a PR lives here instead
-// of in its sprint phase.
 const BOARD_GROUPS: ReadonlyArray<{ key: string; label: string }> = [
-  ...PHASES.filter((p) => p.key !== "done"),
-  ...PR_LANES.map((lane) => ({ key: `pr:${lane.key}`, label: lane.label })),
-  PHASES[PHASES.length - 1],
+  { key: "todo", label: "To do" },
+  { key: "in_progress", label: "In progress" },
+  { key: "review", label: "Review" },
+  { key: "done", label: "Done" },
 ];
 
 export default function TaskBoard({
@@ -76,7 +73,7 @@ export default function TaskBoard({
   const [manual, setManual] = useState("");
   const [creating, setCreating] = useState(false);
   const pendingTaskAttempt = useRef<ReturnType<typeof taskCreationAttempt> | null>(null);
-  // ⌘K "New task" opens this tab with ?compose=1: focus the create field.
+  // ⌘K "New task" opens this page with ?compose=1: focus the create field.
   const compose = useSearchParams().get("compose") === "1";
 
   const subtasksOf = useMemo(() => {
@@ -215,45 +212,64 @@ export default function TaskBoard({
         <p className="py-8 text-center text-sm text-ink-3">No tasks match this filter.</p>
       ) : null}
 
-      {/* Sprint board: agile phases as swimlanes. Each task is indivisible —
-          it lives in exactly one phase, derived from its subtasks. */}
-      <div className={`bg-dots space-y-4 rounded-panel border border-line p-3 ${visible.length ? "" : "hidden"}`} data-testid="task-board-canvas">
+      {/* Keep the board focused: detailed phases and PR state stay on each card. */}
+      <div
+        className={`flex min-h-[55vh] items-stretch gap-3 overflow-x-auto pb-3 ${visible.length ? "" : "hidden"}`}
+        data-testid="task-board-canvas"
+      >
         {BOARD_GROUPS.map((phase) => {
-          // A task with a PR sits in its PR lane once its own run is over.
           const groupOf = (t: TaskRow, subtasks: any[]) => {
             const pr = prOf.get(t._id);
-            return pr && isClosedStatus(t.status) ? `pr:${pr.lane}` : phaseOf(t, subtasks);
+            if (pr && isClosedStatus(t.status)) return pr.lane === "merged" ? "done" : "review";
+            const phase = phaseOf(t, subtasks);
+            if (phase === "planning") return "todo";
+            if (phase === "review") return "review";
+            if (phase === "done") return "done";
+            return "in_progress";
           };
           const inPhase = visible
             .map((t) => ({ t, subtasks: subtasksOf.get(t._id) ?? [] }))
             .filter(({ t, subtasks }) => groupOf(t, subtasks) === phase.key);
-          if (inPhase.length === 0) return null;
           return (
-            <section key={phase.key} className="space-y-2">
-              <header className="flex items-center gap-2 px-0.5">
-                <h3 className="text-caption">{phase.label}</h3>
-                <span className="font-mono text-[11px] tabular-nums text-ink-3">{inPhase.length}</span>
+            <section
+              key={phase.key}
+              aria-label={`${phase.label} tasks`}
+              className="flex w-[300px] shrink-0 flex-col overflow-hidden rounded-xl border border-line bg-panel-2/70"
+            >
+              <header className="flex items-center justify-between gap-2 border-b border-line px-3 py-3">
+                <h3 className="truncate text-[12.5px] font-semibold text-ink">{phase.label}</h3>
+                <span className="shrink-0 rounded-md bg-panel px-2 py-0.5 font-mono text-[11px] tabular-nums text-ink-3">
+                  {inPhase.length}
+                </span>
               </header>
-              {inPhase.map(({ t, subtasks }) => (
-                <BoardTaskCard
-                  key={t._id}
-                  task={t}
-                  subtasks={subtasks}
-                  plan={planOf.get(t._id)}
-                  pendingCount={(pendingApprovals ?? []).filter((a: any) => a.taskId === t._id && a.status === "pending").length}
-                  pr={prOf.get(t._id)}
-                  laneLabel={phase.label}
-                  selected={selectedTaskId === t._id}
-                  // The user's own toggle wins; with none, the selected task starts open.
-                  isOpen={expanded[t._id] ?? selectedTaskId === t._id}
-                  agentById={agentNameById}
-                  contextPromptTokens={contextByTask.get(t._id) as number}
-                  onSelect={() => onSelectTask(t._id)}
-                  onToggle={() => setExpanded((prev) => ({ ...prev, [t._id]: !(prev[t._id] ?? selectedTaskId === t._id) }))}
-                  onStop={() => stopTask({ _id: t._id, title: t.title })}
-                  onDelete={() => deleteTask({ _id: t._id, title: t.title, status: t.status })}
-                />
-              ))}
+              <div className="flex-1 space-y-2 p-2">
+                {inPhase.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-line px-3 py-6 text-center text-[11.5px] text-ink-3">
+                    No tasks
+                  </p>
+                ) : (
+                  inPhase.map(({ t, subtasks }) => (
+                    <BoardTaskCard
+                      key={t._id}
+                      task={t}
+                      subtasks={subtasks}
+                      plan={planOf.get(t._id)}
+                      pendingCount={(pendingApprovals ?? []).filter((a: any) => a.taskId === t._id && a.status === "pending").length}
+                      pr={prOf.get(t._id)}
+                      laneLabel={phase.label}
+                      selected={selectedTaskId === t._id}
+                      // The user's own toggle wins; with none, the selected task starts open.
+                      isOpen={expanded[t._id] ?? selectedTaskId === t._id}
+                      agentById={agentNameById}
+                      contextPromptTokens={contextByTask.get(t._id) as number}
+                      onSelect={() => onSelectTask(t._id)}
+                      onToggle={() => setExpanded((prev) => ({ ...prev, [t._id]: !(prev[t._id] ?? selectedTaskId === t._id) }))}
+                      onStop={() => stopTask({ _id: t._id, title: t.title })}
+                      onDelete={() => deleteTask({ _id: t._id, title: t.title, status: t.status })}
+                    />
+                  ))
+                )}
+              </div>
             </section>
           );
         })}

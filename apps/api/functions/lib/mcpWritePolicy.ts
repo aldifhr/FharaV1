@@ -1,6 +1,6 @@
 /**
- * GOAT G12b: how permission modes (plans/020) govern the Fhara MCP write
- * tools. Pure; the backend (mcpWrite.ts) applies it, tests pin it.
+ * GOAT G12b: how permission modes govern the Fhara MCP write tools. Pure; the
+ * backend (mcpWrite.ts) applies it, tests pin it.
  *
  * An MCP caller holds the worker's MCP bearer token, not the user's
  * approval, so it can never approve anything and never raise a mode:

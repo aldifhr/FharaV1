@@ -51,7 +51,7 @@ import backend internals.
 - Decisions are `APPROVE | REJECT | REVISE | COMPLETE | BLOCKED` in the
   evaluation layer, and `execute | delegate | parallel | replan | complete |
   ask_user` in the decision engine (`orchestrator/decision.ts`). The engine
-  is the only orchestrator path (since plan 013 step 7; flag deleted), maps
+  is the only orchestrator path (the decision engine; flag deleted), maps
   each observation to a validated request; `APPROVE` may spawn a delegation
   subtask, `REVISE` may spawn a fix subtask with structured findings,
   `BLOCKED` halts new scheduling without killing completed work. A refused
@@ -75,7 +75,7 @@ import backend internals.
   `tests/decisionEngine.golden.test.ts` pins the decision event sequences.
 - Dynamic subtasks must be persisted (`upsertDynamicSubtasks`) so recovery keeps
   them. In-memory-only plan mutation is a bug.
-- Review/QA nodes are conditional (plan 005 Phase 3): `reviewMode` defaults to
+- Review/QA nodes are conditional: `reviewMode` defaults to
   `"auto"` (risk signal: auth/security/payments/migrations/concurrency,
   multi-domain, multi-capability). `qaMode` defaults to `"auto"` with
   tightened triggers: browser QA runs only when changes were APPLIED, the
@@ -86,11 +86,11 @@ import backend internals.
   heuristic plans, browser-testing delegation); `"always"` adds it to every
   code change.
 - Stage order after apply: verification loop → QA loop → worktree
-  commit/merge → final decision boundary → acceptance stage (plan 022) →
-  requirement coverage check (plan 025). None of these is gated on QA.
-- Plan 025: requirements come from the request at plan time (planner
-  JSON `requirements` in the same call, deterministic fallback
-  `extractRequirementsFallback`); every subtask maps to `requirementIds`.
+  commit/merge → final decision boundary → acceptance stage →
+  requirement coverage check. None of these is gated on QA.
+- Requirements come from the request at plan time (planner JSON `requirements` in
+  the same call, deterministic fallback `extractRequirementsFallback`); every
+  subtask maps to `requirementIds`.
   `runner/coverage.ts` runs `computeRequirementCoverage` before "done": a
   requirement with no subtask or no passing evidence is a bounded replan
   (`Requirements not covered: …`), and with no replan left the task ends
@@ -115,20 +115,20 @@ import backend internals.
   a completed `code_change` with the same kind/capability/description keeps its
   `priorOutputs` and file changes and is not re-executed. Only `feedback` is
   cleared.
-- Plan 006 Phase 3 context isolation: `context/compaction.ts` owns task vs
+- Phase 3 context isolation: `context/compaction.ts` owns task vs
   chat isolation (`buildTaskPrompt` / `buildChatPrompt`), the deterministic
   compaction trigger (>40 messages or >24k chars), the budget-gated summary
   LLM call (`compactIfNeeded`), and the bounded prompt builder
   (summary + last 12). The worker persists summaries via the backend
   `contextSummaries` table; the chat prompt builder replaces the raw
   last-12 history in `chatContext.getContext`.
-- Plan 006 Phase 4 durable queue: worker claims pending messages with
+- Phase 4 durable queue: worker claims pending messages with
   `claimNextMessage` (same lease pattern as tasks: `leasedBy` /
   `leaseExpiresAt`), `completeMessage` / `failMessage` transition,
   `retryMessage` / `cancelMessage` / `recoverStaleMessages` bound retries
   to 3 attempts. `agentExecutor` delegation proposals write the addressed
   message row (`appendAgentMessage` + `recordDelegation`).
-- Plan 006 Phase 5 tool registry: `governance/registry.ts` exposes
+- Phase 5 tool registry: `governance/registry.ts` exposes
   `tool_search` / `tool_describe` / `tool_call`; the calling agent's
   `supportedTools` is the search scope. Wired for `research`/`audit`
   first behind `ORCHESTRATOR_TOOL_LOOP` (default `false`); `code_change`
@@ -163,7 +163,7 @@ import backend internals.
 - `runCommand` allows exact argv pairs only (`npm run test`, `git status`,
   `git diff --stat`, …). Do not add prefix matching; `npm run test; rm -rf /`
   would pass one.
-- `runPty` (plan 029) is the internal, opt-in TTY path: same exact-argv
+- `runPty` is the internal, opt-in TTY path: same exact-argv
   allowlist, same sandbox-resolved cwd, scrubbed child env; timeout/abort
   kills the whole process tree; output is ANSI-stripped before it reaches
   events/logging. It is NOT in the tool registry or the shell prompt — making
@@ -173,7 +173,7 @@ import backend internals.
   the wait. Waiting out `approvalTimeoutMs` means "not approved".
 - A tool must not write outside the workspace, and must not read `.env`,
   credential files, or another task's workspace.
-- `web_reach` (plan 036) is the read-only Agent Reach web tool for research
+- `web_reach` is the read-only Agent Reach web tool for research
   and audit subtasks. It shells out to the `agent-reach` CLI with an argv
   built from a fixed channel/action table (`tools/agentReach.ts`): public
   channels only (`web`, `v2ex`, `youtube`, `github`, `bilibili`), no write,
@@ -193,7 +193,7 @@ import backend internals.
   provider health (circuit breaker) → fallback chain. Do not hardcode a model.
   The failover chain is armed in every mode; the mode only changes which
   connection a call starts on. The app-wide mode comes from the run context
-  (`llmSelectionMode`, plan 032); an agent's own `llmSelectionPolicy` still
+  (`llmSelectionMode`); an agent's own `llmSelectionPolicy` still
   wins over it. The round-robin cursor is process-local
   (`llm/roundRobin.ts`): it spreads load, it is never correctness state.
 - Provider-health reports are best-effort: a failed report must never fail the
@@ -215,7 +215,7 @@ Subtasks run on one of two runtimes (`execution/nativeProvider.ts`,
   scoped home (Codex reads `~/.codex`). `ORCHESTRATOR_CODEX_MODEL` overrides
   the CLI's model; without it Codex uses its own config. Events and usage
   are mapped onto `native.tool` / `native.run.finished` like OpenCode's.
-- ACP (`acp` runtime, plan 058 step 3): an Agent Client Protocol agent
+- ACP (`acp` runtime): an Agent Client Protocol agent
   (default `claude-code-acp`, `ORCHESTRATOR_ACP_COMMAND` + JSON-array
   `ORCHESTRATOR_ACP_ARGS`) speaks JSON-RPC over stdio via `effect-acp` in
   `execution/acpProvider.ts`. Sessions are per-call processes like OpenCode.
@@ -228,7 +228,7 @@ Subtasks run on one of two runtimes (`execution/nativeProvider.ts`,
   Events reuse `native.run.started` / `native.tool` / `native.run.finished`.
   Study source: upstream t3code docs, not the FharaV2 fork.
 
-Selection (plan 035): the app-wide setting (Settings → LLM & Models) wins.
+Selection: the app-wide setting (Settings → LLM & Models) wins.
 It reaches the worker through the run context (`opencodeRuntime`,
 `opencodeModel`); `resolveOpencodeSelection` is the one place that decides.
 The per-agent `executionRuntime` / `opencodeModel` are legacy: they apply only
@@ -259,7 +259,7 @@ and any write by a read-only subtask are reverted to their pre-run content
 (tool name/status/target only), `native.run.finished` (tokens, exit, timeout);
 text streams through `onChunk`.
 
-Model catalog (plan 034): the models the local CLI can run live on the worker
+Model catalog: the models the local CLI can run live on the worker
 machine, so the worker reads them (`opencode models`, scrubbed env, no config
 override) and publishes the ids through the token-gated
 `worker.reportOpencodeModels`. The agent editor reads the freshest catalog
@@ -281,7 +281,7 @@ was reported yet, or the last report is older than 10 min
 | `WORKER_LEASE_MS` | 60000 | Claim lease |
 | `WORKER_STALE_GRACE_MS` | 30000 | Stale-task recovery grace |
 | `ORCHESTRATOR_*` | per `policy.ts` | Bounds, timeouts, budget mode, authority |
-| `ORCHESTRATOR_DECISION_ENGINE` | — | **Deleted** (plan 013 step 7): the decision engine is the only path; the env var is no longer read. |
+| `ORCHESTRATOR_DECISION_ENGINE` | — | **Deleted**: the decision engine is the only path; the env var is no longer read. |
 | `ORCHESTRATOR_DECISION_LLM` | `ambiguous` | `off` / `ambiguous` / `always` — when the LLM decision advisor is consulted |
 | `ORCHESTRATOR_MAX_DECISION_STEPS` | `20` | Decision-step bound per task run |
 | `ORCHESTRATOR_REVIEW_MODE` | `auto` | `always` / `auto` / `never` — when planning adds review nodes |
@@ -296,15 +296,15 @@ was reported yet, or the last report is older than 10 min
 | `ORCHESTRATOR_MCP_MAX_TOOL_ITERATIONS` | `6` | Bound on tool-loop rounds per subtask |
 | `ORCHESTRATOR_MCP_TIMEOUT_MS` | `30000` | Per-MCP-request timeout; a hung server is killed |
 | `ORCHESTRATOR_MCP_MAX_RESULT_CHARS` | `8000` | Cap on a tool result before it reaches the LLM |
-| `ORCHESTRATOR_AGENT_REACH_ENABLED` | `true` | Plan 036: offer the read-only Agent Reach web tool to agents that declare `web_reach` |
+| `ORCHESTRATOR_AGENT_REACH_ENABLED` | `true` | Offer the read-only Agent Reach web tool to agents that declare `web_reach` |
 | `ORCHESTRATOR_AGENT_REACH_COMMAND` | `agent-reach` | The Agent Reach binary |
 | `ORCHESTRATOR_AGENT_REACH_TIMEOUT_MS` | `60000` | Wall-clock limit per Agent Reach call |
 | `ORCHESTRATOR_AGENT_REACH_MAX_ITEMS` | `10` | Items one call returns (1-20) |
 | `ORCHESTRATOR_AGENT_REACH_MAX_TOOL_ITERATIONS` | `4` | Bound on the web tool-loop rounds per subtask |
 | `WORKER_LLM_MAX_CONCURRENCY` | from policy | Worker-wide LLM gate (set once) |
-| `ORCHESTRATOR_EXECUTION_RUNTIME` | `api` | Global runtime default: `api` or `opencode` (alias `native-provider`); legacy `ORCHESTRATOR_RUNTIME` still read. A per-agent `executionRuntime` overrides it |
+| `ORCHESTRATOR_EXECUTION_RUNTIME` | `native-provider` | Global runtime default: `native-provider` (alias `opencode`) or `api`; legacy `ORCHESTRATOR_RUNTIME` still read. A per-agent `executionRuntime` overrides it |
 | `ORCHESTRATOR_NATIVE_PROVIDER_COMMAND` | `opencode` | OpenCode CLI binary |
-| `ORCHESTRATOR_NATIVE_DRIVER` | `opencode` | Native driver: `opencode` or `codex` (plan 057) |
+| `ORCHESTRATOR_NATIVE_DRIVER` | `opencode` | Native driver: `opencode` (default, agent owns a terminal), `codex`, or `acp` |
 | `ORCHESTRATOR_CODEX_COMMAND` | `codex` | Codex CLI binary for the codex driver |
 | `ORCHESTRATOR_CODEX_MODEL` | — | Codex model id; unset uses the CLI's own config |
 | `ORCHESTRATOR_NATIVE_TIMEOUT_MS` | `600000` | Wall-clock limit per native run; the process tree is killed on expiry |

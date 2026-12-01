@@ -8,10 +8,10 @@
 - `baseline.json` freezes the current known failures; regenerate with
   `pnpm --filter @fhara/worker tsx scripts/eval-classifier.ts --update-baseline`.
 
-## What this gate measures (changed by plan 019)
+## What this gate measures
 
-The deterministic text layer no longer decides a role. Since plan 019 the
-capability — and so the agent — is chosen by the LLM classifier out of the
+The deterministic text layer no longer decides a role. The capability — and so the
+agent — is chosen by the LLM classifier out of the
 agent registry (`orchestrator/semanticClassifier.ts`), and a keyword table
 never names one. The gate therefore scores what the deterministic layer still
 owns: **kind, strategy, investigation and commands**. The per-case
@@ -19,7 +19,7 @@ owns: **kind, strategy, investigation and commands**. The per-case
 classifier by `classifier.model.live.test.ts` (opt-in, paid) and by behaviour
 tests (`tests/registryRouting.test.ts`).
 
-Measured 2026-11-29 (plan 019), 104 cases: kind **83.7%** / full **83.7%**;
+Measured 2026-11-29, 104 cases: kind **83.7%** / full **83.7%**;
 tuning 73 → **83.6% / 83.6%**; held-out 31 → **83.9% / 83.9%**; macro-F1 all
 71.3%. 17 known failures, listed in `baseline.json`:
 
@@ -54,7 +54,7 @@ pins that rule with a unique marker. Proof it is load-bearing: adding a
 `rawReason` field containing the canary made that test **red once**
 (2026-11-25), then the field was removed and the test is green again.
 
-Plan 019 adds two enum values and no free text: `CAPABILITY_NOT_OFFERED` (a
+Adds two enum values and no free text: `CAPABILITY_NOT_OFFERED` (a
 proposed write with no capability the registry offers) and the existing
 `FLAG_OFF`. The capability the model chose is recorded on the existing
 `task.classified` payload as a bounded registry id (`capability`), next to
@@ -81,11 +81,11 @@ auth provider. Trace payloads must therefore stay non-sensitive.
   schema v1, tokens in 47,123 / out 8,751, token prices unavailable in the
   registry so reported cost is 0 (unknown, not free): tuning 73 cases kind
   **56.2%** / full **46.6%**, held-out 31 kind **64.5%** / full **58.1%**.
-  The **v2 prompt** (plan 019: the registry list, fail-closed capability, multi
+  The **v2 prompt**: the registry list, fail-closed capability, multi
   from the model's own concerns) has NOT been re-measured — that run is the
   next step and costs quota. Do not quote v1 numbers as the current quality of
   the model path.
-- `ORCHESTRATOR_SEMANTIC_CLASSIFIER` defaults to on since plan 019. A failed
+- `ORCHESTRATOR_SEMANTIC_CLASSIFIER` defaults to on. A failed
   or unavailable model call still falls back to a read-only research answer
   (never a code change, never a keyword-chosen role), so an install with no
   provider degrades to answering questions instead of misrouting work.
@@ -93,5 +93,5 @@ auth provider. Trace payloads must therefore stay non-sensitive.
   `.md`/`.txt`/plain data files**; verify → research + browser-testing, with a
   test proving the forced plan has no write node; design → research **only for
   the "show options" phase** — if a design task applies artifacts to the repo,
-  this label is invalid and the case must be relabelled. Since plan 019 these
+  this label is invalid and the case must be relabelled. These
   labels describe the model's choice, not the deterministic layer's.

@@ -9,7 +9,7 @@ Vite + React 19 SPA, React Router, Tailwind 4, local runtime React client. Read 
 ```
 app/              routes: /, /project/[projectId],
                   /runs, /pull-requests, /library, /memory, /audit, /activity, /inbox, /search, /improve
-                  (plus the legacy redirects in plan 053)
+                  (plus the legacy redirects)
 app/api/          server-side routes (llm-providers, project-files, …)
 components/       feature components (ChatPanel, TaskBoard, TaskThreadPanel, Settings, …)
 components/ui/    shared primitives

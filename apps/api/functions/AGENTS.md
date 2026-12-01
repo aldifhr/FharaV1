@@ -37,7 +37,7 @@ under `lib/`, so moving logic there never changes a function path.
 | `lib/authz.ts` | Conditional ownership checks (`assertProjectAccess`, `canViewProject`, …). |
 | `lib/llmResolver.ts`, `lib/llmCrypto.ts`, `lib/llmConfig.ts` | Provider pool assembly, key encryption, env-var fallback config. |
 | `lib/avatar.ts` | Default avatar params (shared with the web app). |
-| `lib/reviewer/`, `lib/incidents.ts`, `lib/improve/` | Plan 023: read-only Reviewer (second opinion + shadow notes: prompts, parsers, budgeted read-only loop, shadow scheduling), incident opening (called inside the failing mutation), and Self-Improvement Lab prompt / edit / diff helpers. Modules: `reviewer.ts`, `incidents.ts`, `improve.ts`. |
+| `lib/reviewer/`, `lib/incidents.ts`, `lib/improve/` | Read-only Reviewer (second opinion + shadow notes: prompts, parsers, budgeted read-only loop, shadow scheduling), incident opening (called inside the failing mutation), and Self-Improvement Lab prompt / edit / diff helpers. Modules: `reviewer.ts`, `incidents.ts`, `improve.ts`. |
 
 A `lib/` file imported only by a `"use node"` module may itself need
 `"use node"` when it touches Node APIs (see `lib/chat/repoSnapshot.ts`).
@@ -59,7 +59,7 @@ auth provider by design (recorded decision in `README.md` and `ROADMAP.md`).
 
 - Do not claim the app is authenticated or rate-limited. It is not.
 - Do not "fix" this by adding a fake owner or a hardcoded viewer.
-- Any real auth work is a plan, not a drive-by change.
+- Any real auth work is a real change, not a drive-by one.
 
 ## Schema
 
@@ -106,7 +106,7 @@ the terminal-status guard, the provider mutation token gate, and credential
 cleanliness of `getRunContext`. Extend it when you touch any of the three. Never
 delete a case to get a green run.
 
-- Plan 006 Phase 3 context compaction: `contextSummaries` table with
+- Phase 3 context compaction: `contextSummaries` table with
   `by_conversation` (cursor on `lastCompactAt`, latest-first) and `by_project`
   indexes; internal query `getContextSummaries` + `getLatestContextSummary`;
   internal mutation `insertContextSummary`. `chatContext.getContext` returns
@@ -160,7 +160,7 @@ secret-masked) and read back by the action, which deletes the row.
   snapshot) showed are stored as `messages.unverifiedRefs` and shown as a
   quiet "Unverified: …" line (`lib/chat/refCheck.ts`).
 
-## Traceability and observations (plan 025)
+## Traceability and observations
 
 - `lib/requirements.ts` (pure): requirement extraction fallback, mapping,
   and `computeRequirementCoverage` — the same check the worker runs before

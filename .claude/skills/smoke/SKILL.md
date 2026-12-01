@@ -19,7 +19,7 @@ tests or typecheck; it proves the user-visible path.
   Never edit `.env` to make a smoke test pass.
 - Do not touch an existing dev stack you did not start.
 
-## Step 1 — Write the plan
+## Step 1 — Write the smoke checklist
 
 Before starting anything, write a table with one row per user action:
 
@@ -34,7 +34,7 @@ say so and stop.
 
 ## Step 2 — Choose the smallest stack
 
-| Plan needs | Command |
+| Smoke needs | Command |
 | --- | --- |
 | Web UI only | `npm run dev` (http://localhost:3000) |
 | Worker + backend | `npm run runtime` (Fhara runtime dev + worker in one terminal) |

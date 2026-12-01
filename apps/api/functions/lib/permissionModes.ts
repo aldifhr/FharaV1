@@ -1,8 +1,8 @@
 import { v } from "@fhara/runtime/values";
 
 /**
- * Permission modes (plans/020-permission-modes.md). Each task carries one;
- * the project stores the default for new tasks. Pure and shared by the
+ * Permission modes. Each task carries one; the project stores the default for
+ * new tasks. Pure and shared by the
  * backend (which re-checks every auto-approval server-side), the worker and
  * the web UI.
  *
@@ -38,7 +38,7 @@ export const PERMISSION_MODE_HINTS: Record<PermissionMode, string> = {
   full_access: "Approves everything except push / PR; the Reviewer checks commands first",
 };
 
-/** Anything missing or unknown (pre-020 tasks) is supervised. */
+/** Anything missing or unknown on an existing task stays supervised. */
 export function normalizePermissionMode(value: unknown): PermissionMode {
   return typeof value === "string" && (PERMISSION_MODES as readonly string[]).includes(value)
     ? (value as PermissionMode)
@@ -46,14 +46,17 @@ export function normalizePermissionMode(value: unknown): PermissionMode {
 }
 
 /**
- * The project's default for new tasks. Unset: a project on the legacy
- * `approvalMode: "auto"` switch maps to full access (closest match; it
- * already skipped every approval), anything else to supervised.
+ * The project's default for new tasks. Unset: full access, matching the
+ * T3Code-style default chosen in plan 034. A project on the legacy
+ * `approvalMode: "auto"` switch stays on full access (it already skipped
+ * every approval); an explicit `supervised` or `auto_edits` is preserved.
  */
 export function projectDefaultPermissionMode(
   project: { defaultPermissionMode?: unknown; approvalMode?: unknown } | null | undefined
 ): PermissionMode {
-  if (project?.defaultPermissionMode === undefined && project?.approvalMode === "auto") return "full_access";
+  // Plan 034: a project with no explicit mode starts new tasks in full access.
+  // An explicit mode on the project (or on the task) always wins.
+  if (project?.defaultPermissionMode === undefined) return "full_access";
   return normalizePermissionMode(project?.defaultPermissionMode);
 }
 

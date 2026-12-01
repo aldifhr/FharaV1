@@ -96,7 +96,6 @@ part of the default run. Never weaken a test to make a check pass.
 - `docs/mock-fixtures.md` — synthetic fixtures and the mock LLM.
 - `docs/skills-import.md` — importing skills from GitHub.
 - `docs/worktree-isolation.md` — worktree isolation and parallel steps.
-- `plans/` — design plans and their state (`plans/README.md` is the index).
 - `AGENTS.md`, `apps/api/functions/AGENTS.md`, `packages/worker/AGENTS.md`,
   `apps/web/AGENTS.md` — per-surface rules, checks and non-negotiables.
 

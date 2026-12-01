@@ -58,7 +58,7 @@ cost somebody an afternoon.
 ## Non-negotiable
 
 These protect credentials, user work, and the approval model. Change them only on
-an explicit decision recorded in `plans/`.
+an explicit decision.
 
 1. **Provider keys never leave the backend as plaintext.** Keys are stored as
    AES-256-GCM ciphertext (`apiKeyCiphertext`, `llmCrypto.ts`). Public queries
@@ -74,7 +74,7 @@ an explicit decision recorded in `plans/`.
 4. **Tool sandboxing stays.** Every file tool resolves through
    `resolveSandboxPath` (`packages/worker/src/tools/sandbox.ts`), and
    `runCommand`/`runPty` take one exact argv — never a shell string, never a
-   prefix or substring check. There is no hardcoded command list (plan 024): a
+   prefix or substring check. There is no hardcoded command list: a
    command runs only with an approval row for that exact argv, which the backend
    records from the task's permission mode, a project "Always allow" rule, or the
    user's click; without a row it fails closed. The L2 shell guard (environment
@@ -83,9 +83,9 @@ an explicit decision recorded in `plans/`.
 5. **The human approval gate stays.** `apply_changes`, `git_push`,
    `run_command`, and `merge_pr` require an approval row before they run. Do not
    auto-approve or bypass it for convenience. The only automatic approvals are
-   the task's permission mode (plan 020): recorded as an approved row with
+   the task's permission mode: recorded as an approved row with
    `decidedBy: "auto"`, re-checked by the backend, and never for push / PR.
-   One recorded exception (plan 043, O2): a project that turned on
+   One recorded exception (O2): a project that turned on
    auto-merge may merge a PR whose every commit the user approved for push,
    once all checks and the size/sensitive-path gate pass; it records a
    `merge_pr` row with `decidedBy: "auto"` and an audit row.
@@ -96,7 +96,7 @@ an explicit decision recorded in `plans/`.
    `v.optional`, keep legacy columns until the migration reports clean, and
    never drop a field in the same change that stops writing it.
 
-If a change needs one of these rules changed, stop and write a plan first.
+If a change needs one of these rules changed, stop and escalate for an explicit decision first.
 
 ## Layout
 
@@ -129,6 +129,7 @@ The worker loads `../../.env` relative to its own directory, so the single root
 | Narrow typecheck | `npm run --workspace=@fhara/api typecheck` / `npm run --workspace=@fhara/web typecheck` / `npm run --workspace=@fhara/worker typecheck` |
 | Unused files / deps | `npm run knip` (`npm run knip:all` also reports unused exports) |
 | Checks for changed paths | `pnpm run check:changed` (`-- --list` prints the selection, runs nothing) |
+| Linter ratchet | `pnpm run lint:check` (`pnpm run lint:baseline` records the current diagnostics; baseline may only shrink) |
 | Module naming ratchet | `pnpm run check:naming` (`-- --update` records the current tree) |
 | Test hygiene ratchet | `pnpm run check:test-hygiene` (`-- --update` records the current tree) |
 
@@ -208,20 +209,6 @@ shift) ships before/after captures and no test.
   tracing system; add events there instead of a new log sink.
 - **Dynamic subtasks are persisted** so recovery does not lose them. Keep new
   scheduler state in the database, not only in worker memory.
-
-## Plans
-
-Write `plans/NNN-short-title.md` for any change that touches a non-negotiable
-rule, a schema migration, the orchestrator/planner contract, or more than one
-surface. The format is in [`plans/README.md`](plans/README.md). Update the state
-column in that index when you finish, block, or reject a plan.
-
-Do not create a plan for a typo, a copy sweep, or a single-file bug fix — just
-fix it and report the evidence.
-
-A plan records why; this file records the rules that outlive it. Do not copy a
-plan's field lists, timeouts, or control flow into either place — the types and
-the code already carry those, and anything that can drift will.
 
 ## Skills
 

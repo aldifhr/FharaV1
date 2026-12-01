@@ -1,13 +1,13 @@
 ---
 name: improve
-description: Audit one area of Fhara, prove each finding with path:line, fix the cheap ones, and write a plan for the expensive ones. Use when asked to improve, audit, review, harden, or "find what is wrong" in a file, a module, or a surface.
+description: Audit one area of Fhara, prove each finding with path:line, fix the cheap ones, and propose the expensive ones. Use when asked to improve, audit, review, harden, or "find what is wrong" in a file, a module, or a surface.
 ---
 
 # Improve
 
 Find real problems in one area, prove them, then split them: fix what is cheap
-and safe now; write a plan for what is expensive or touches a non-negotiable
-rule. Never produce a list of vague concerns.
+and safe now; propose what is expensive or touches a non-negotiable rule. Never
+produce a list of vague concerns.
 
 ## Before you start
 
@@ -20,8 +20,7 @@ rule. Never produce a list of vague concerns.
 
 - Read the target files end to end. Do not audit from grep hits alone.
 - Read its callers and its tests.
-- Read the rules that apply: the non-negotiable list, the surface `AGENTS.md`,
-  and any plan in `plans/` that owns the area.
+- Read the rules that apply: the non-negotiable list and the surface `AGENTS.md`.
 
 ## Step 2 — Find findings, ranked by leverage
 
@@ -51,21 +50,20 @@ Fix: the smallest change.
 
 A finding without a concrete failure mode is not a finding. Drop it.
 
-## Step 3 — Split fix vs plan
+## Step 3 — Split fix vs proposal
 
 Fix now when the change is small, local, and touches no non-negotiable rule:
 dead code, an unwired button, a missing `skip`, a copy error, a wrong index on a
 query, a stale doc reference.
 
-Write a plan when the change:
+Propose when the change:
 
 - touches a non-negotiable rule (see the root `AGENTS.md`);
 - changes the schema, a migration, or the orchestrator/planner contract;
 - spans more than one surface;
 - needs a product decision.
 
-Use the template in `plans/README.md`, then add the row to its table. Do not
-implement a plan in the same pass unless the user asks.
+Record the decision in the change description; there is no plan file to write.
 
 ## Step 4 — Fix, then prove
 
@@ -82,10 +80,10 @@ implement a plan in the same pass unless the user asks.
 
 | Finding | Severity | Action | Evidence |
 | --- | --- | --- | --- |
-| Short title — `path:line` | P1/P2/P3 | fixed (sha) / planned (plan file) / rejected (why) | line or test |
+| Short title — `path:line` | P1/P2/P3 | fixed (sha) / rejected (why) | line or test |
 
 Then list the checks you ran, and the findings you deliberately left open with
 the reason.
 
-If you fixed nothing and planned nothing, say so plainly and give the evidence.
+If you fixed nothing, say so plainly and give the evidence.
 An empty audit is a valid result.

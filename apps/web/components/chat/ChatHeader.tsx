@@ -87,7 +87,7 @@ export default function ChatHeader({
 
   const tabs = (
     <div role="tablist" aria-label="Workspace view" className="flex h-full items-center gap-1">
-      {(["chat", "tasks", "files"] as const).map((t) => (
+      {(["chat", "tasks"] as const).map((t) => (
         <button
           key={t}
           type="button"

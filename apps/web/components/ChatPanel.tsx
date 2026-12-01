@@ -74,7 +74,7 @@ function LegacyPinsFeed({ projectId, onChange }: { projectId: string; onChange: 
 const TARGET_KEY = (projectId: string) => `fhara-chat-target-${projectId}`;
 
 export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpenAgent, selectedTaskId, conversationId = null, conversationClosed = false }: Props) {
-  const { openSidebar, openFilesPanel, closeFilesPanel, filesPanelOpen } = useWorkspace();
+  const { openSidebar, openFilesPanel, closeFilesPanel } = useWorkspace();
   const handleTabChange = (next: ChatTab) => {
     if (next === "files") {
       openFilesPanel();
@@ -603,7 +603,7 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
         project={project as any}
         agents={agents}
         status={status}
-        tab={filesPanelOpen ? "files" : tab}
+        tab={tab}
         onTab={handleTabChange}
         openTaskCount={openTaskCount}
         branch={branch}

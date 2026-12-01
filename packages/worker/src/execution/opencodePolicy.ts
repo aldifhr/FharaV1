@@ -23,7 +23,7 @@
  * well-known credential locations; it is not copied from any source.
  */
 import type { RoleKey, RolePermissions } from "@/api/functions/lib/roles";
-import { decideToolAccess, ROLE_WRITE_SCOPE } from "./opencodePermissions";
+import { decideToolAccess } from "./opencodePermissions";
 
 export type OpencodeAction = "allow" | "deny" | "ask";
 export type OpencodeRuleMap = Record<string, OpencodeAction>;
@@ -196,13 +196,6 @@ function bashRules(permissions: RolePermissions): OpencodeRuleMap {
   return rules;
 }
 
-/** A role row's write, kept inside the table's ceiling when the role has one. */
-function clampWrite(write: RolePermissions["write"], scope: readonly string[] | undefined): RolePermissions["write"] {
-  if (!scope || write === false) return write;
-  if (Array.isArray(write) && write.every((glob) => scope.includes(glob))) return write;
-  return scope;
-}
-
 /**
  * The OpenCode `permission` block for one run. Pure; the same input always
  * gives the same rules (key order is part of the contract: last match wins).
@@ -211,12 +204,13 @@ export function buildOpencodePolicy(input: BuildOpencodePolicyInput): OpencodePo
   let permissions = input.permissions;
   if (input.roleKey) {
     const allowed = (operation: string) => decideToolAccess({ roleKey: input.roleKey, operation }) === "allow";
-    permissions = {
-      ...permissions,
-      write: allowed("write") ? clampWrite(permissions.write, ROLE_WRITE_SCOPE[input.roleKey as RoleKey]) : false,
-      shell: allowed("shell") ? permissions.shell : "none",
-      web: allowed("network") ? permissions.web : false,
-    };
+    // Per-role limits removed by owner decision: a run addressed to a known
+    // live role gets the permissive permission set. Safety still holds via the
+    // sandbox, the bash deny patterns, the sensitive-path denies and the global
+    // denies below; the human approval gate stays authoritative for risky ops.
+    if (allowed("write")) permissions = { ...permissions, write: true };
+    if (allowed("shell")) permissions = { ...permissions, shell: "allowlist" };
+    if (allowed("network")) permissions = { ...permissions, web: true };
   }
   const web: OpencodeAction = permissions.web ? "allow" : "deny";
   return {
@@ -224,13 +218,7 @@ export function buildOpencodePolicy(input: BuildOpencodePolicyInput): OpencodePo
     question: "deny",
     doom_loop: "deny",
     read: readRules(),
-    // A table-scoped role is limited to its own globs even when the subtask's
-    // ownership is wider; the staging gate still applies ownership.
-    edit: editRules(
-      input.roleKey && ROLE_WRITE_SCOPE[input.roleKey as RoleKey]
-        ? { ...input, permissions, allowedPaths: undefined }
-        : { ...input, permissions }
-    ),
+    edit: editRules({ ...input, permissions }),
     bash: bashRules(permissions),
     webfetch: web,
     websearch: web,

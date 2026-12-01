@@ -280,6 +280,11 @@ function createDeps(policy: ExecutionPolicy) {
         added: input.subtasks,
         origin: input.subtasks[0]?.origin ?? input.origin ?? "unknown",
       });
+      return {
+        inserted: input.subtasks.map((subtask) => String(subtask.key)),
+        existing: [],
+        payloadUpdated: true,
+      };
     },
     setPlanning: async () => undefined,
     savePlan: async () => 1,

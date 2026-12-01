@@ -21,12 +21,10 @@ const NOT_IN_RUN_SLASH = new Set();
 
 test("runSlash handles exactly the registry builtins it owns", () => {
   const src = readFileSync(new URL("../../components/chat/useProjectSlash.ts", import.meta.url), "utf8");
-  const m = src.match(/const runSlash[\s\S]*?text\.match\(\/\^\\\/\(([a-z|]+)\)/);
-  assert.ok(m, "runSlash's command regex not found in useProjectSlash.ts");
-  const handled = new Set(m[1].split("|"));
-  // Plan 043: /goal is handled by a literal prefix branch, not this regex.
-  handled.add("goal");
   const registry = FHARA_BUILTIN_COMMANDS.map((c) => c.name);
+  const handled = new Set(registry.filter((name) =>
+    src.includes(`command === "${name}"`) || src.includes(`command !== "${name}"`)
+  ));
   for (const name of handled) assert.ok(registry.includes(name), `runSlash handles /${name}, which is not in the registry`);
   assert.deepEqual(
     registry.filter((n) => !handled.has(n)).sort(),
@@ -106,7 +104,7 @@ test("skills are callable since C3 (no Coming soon); builtin names are never sha
   // A skill takes a request: Enter completes it, never sends it bare.
   assert.equal(runsOnEnter(filterSlashEntries("/frontend-design", entries), skill), false);
   const src = readFileSync(new URL("../../lib/slashMenu.ts", import.meta.url), "utf8");
-  assert.ok(!/Coming soon/.test(src), "skills are no longer marked Coming soon");
+  assert.ok(!src.includes("Coming soon"), "skills are no longer marked Coming soon");
 });
 
 test("C3 dispatch: a skill line invokes the skill, builtins and plain text do not", () => {
@@ -123,12 +121,12 @@ test("C3 dispatch: a skill line invokes the skill, builtins and plain text do no
 test("C3 dispatch: runSlash sends /research to createTask with the raw line, /memory to memories.create, skills to messages.send", () => {
   const src = readFileSync(new URL("../../components/chat/useProjectSlash.ts", import.meta.url), "utf8");
   const research = src.slice(src.indexOf('command === "research"'), src.indexOf('command === "memory"'));
-  assert.ok(/createTask\(/.test(research) && /command: `\/research \$\{rest\}`/.test(research), "/research creates its task with the raw line");
-  assert.ok(/Ask a question after \/research\./.test(research), "a bare /research never starts a task");
+  assert.ok(research.includes("createTaskWithReceipt(") && research.includes("command: `/research ${rest}`"), "/research creates its task with the raw line");
+  assert.ok(research.includes("Ask a question after /research."), "a bare /research never starts a task");
   const memory = src.slice(src.indexOf('command === "memory"'), src.indexOf('command === "push"'));
-  assert.ok(/createMemory\(\{[\s\S]*scope: "project"[\s\S]*pinned: true/.test(memory), "/memory pins a project memory");
+  assert.ok(memory.includes("createMemory({") && memory.includes('scope: "project"') && memory.includes("pinned: true"), "/memory pins a project memory");
   const panel = readFileSync(new URL("../../components/ChatPanel.tsx", import.meta.url), "utf8");
-  assert.ok(/sendMessage\(\{[\s\S]*?skillFor\(text\)[\s\S]*?\}\)/.test(panel), "skill lines go through the normal (O3-routed) send");
+  assert.ok(panel.includes("sendMessage({") && panel.includes("skillFor(text)"), "skill lines go through the normal (O3-routed) send");
 });
 
 test("personal scope: no commands until a project is attached, then /task", () => {
@@ -158,7 +156,7 @@ test("usage line shows the argument hint once a command is committed", () => {
 
 test("composer reads the registry, not a hard-coded list, and Esc keeps the draft", () => {
   const src = readFileSync(new URL("../../components/chat/ChatComposer.tsx", import.meta.url), "utf8");
-  assert.ok(!/SLASH_COMMANDS/.test(src), "hard-coded SLASH_COMMANDS is back");
-  assert.ok(/filterSlashEntries\(/.test(src));
-  assert.ok(!/else onDraftChange\(""\)/.test(src), "Esc must not clear the draft");
+  assert.ok(!src.includes("SLASH_COMMANDS"), "hard-coded SLASH_COMMANDS is back");
+  assert.ok(src.includes("filterSlashEntries("));
+  assert.ok(!src.includes('else onDraftChange("")'), "Esc must not clear the draft");
 });

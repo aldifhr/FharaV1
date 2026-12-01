@@ -13,6 +13,7 @@ import { resolveIssuesForApproval, resolveIssuesForQaPass } from "@/orchestrator
 import { handleArchDecision } from "./archDecision";
 import { agentRoleLabel, postSystemLine } from "./systemLines";
 import { captureRunCheckpoint } from "./checkpoints";
+import { DynamicSubtaskPersistenceError } from "./session";
 
 /** Clip a handoff reason on a word boundary, never mid-word. */
 function clipHandoffReason(reasoning: string, max = 300): string {
@@ -614,11 +615,20 @@ export async function handleNodeOutcome(
         return dynamicNodes;
       }
     } catch (err) {
+      const persistenceFailure = err instanceof DynamicSubtaskPersistenceError;
+      if (persistenceFailure) {
+        const message = `Dynamic subtasks were not accepted by persistence: ${err.message}`;
+        state.terminalFailure = message;
+        state.feedback.unshift(message);
+        ctx.decisionTerminal = true;
+      }
       await deps.api
         .logEvent({
           taskId,
           projectId: project._id,
-          type: "orchestrator.evaluation_failed",
+          type: persistenceFailure
+            ? "orchestrator.dynamic_persistence_failed"
+            : "orchestrator.evaluation_failed",
           payload: {
             subtaskKey: node.id,
             message: err instanceof Error ? err.message : String(err),
@@ -628,6 +638,7 @@ export async function handleNodeOutcome(
           level: "warn",
         })
         .catch(() => undefined);
+      if (persistenceFailure) return undefined;
     }
   }
   if (outcome.status === "completed") {

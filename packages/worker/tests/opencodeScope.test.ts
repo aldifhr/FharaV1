@@ -66,10 +66,10 @@ describe("buildOpencodePolicy", () => {
     expect(evaluateOpencodeRule(qa.bash, "rm -rf src")).toBe("deny");
   });
 
-  it("DevOps edit policy stays scoped to infrastructure files", () => {
+  it("DevOps edit policy allows infrastructure and application files now that per-role limits are removed", () => {
     const p = buildOpencodePolicy({ permissions: ROLES.devops.permissions, mutating: true, roleKey: "devops" });
     expect(evaluateOpencodeRule(p.edit, ".github/workflows/ci.yml")).toBe("allow");
-    expect(evaluateOpencodeRule(p.edit, "src/a.ts")).toBe("deny");
+    expect(evaluateOpencodeRule(p.edit, "src/a.ts")).toBe("allow");
     const backend = buildOpencodePolicy({ permissions: ROLES.backend.permissions, mutating: true });
     expect(evaluateOpencodeRule(backend.edit, "src/a.ts")).toBe("allow");
   });

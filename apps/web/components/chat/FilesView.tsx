@@ -1,11 +1,13 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  ChevronLeft,
   ChevronsUpDown,
   FileCode2,
   FileImage,
   FileText,
   FolderX,
+  Search,
 } from "lucide-react";
 
 import {
@@ -55,7 +57,8 @@ function fileIconFor(name: string) {
   return <FileText className="size-4 shrink-0 text-ink-3" />;
 }
 
-export default function FilesView({ project }: { project: any }) {
+export default function FilesView({ project, layout = "workspace" }: { project: any; layout?: "workspace" | "panel" }) {
+  const compact = layout === "panel";
   const workspacePath = (project as any)?.workspacePath as string | undefined;
   const projectId = (project as any)?._id as string | undefined;
   const [files, setFiles] = useState<string[] | null>(null);
@@ -172,87 +175,114 @@ export default function FilesView({ project }: { project: any }) {
 
   if (project && !workspacePath) {
     return (
-      <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line px-6 py-12 text-center">
-        <FolderX size={22} className="text-ink-3" aria-hidden="true" />
-        <p className="text-sm font-medium text-ink">This project has no folder set</p>
-        <p className="max-w-xs text-xs text-ink-3">Add a folder path under More actions → Manage project to browse its files here.</p>
+      <div className={`flex flex-col items-center justify-center gap-3 rounded-2xl border border-line bg-panel px-6 py-12 text-center shadow-card ${compact ? "h-full min-h-0" : "min-h-[360px]"}`}>
+        <span className="flex size-11 items-center justify-center rounded-xl bg-panel-2 text-ink-3">
+          <FolderX size={20} aria-hidden="true" />
+        </span>
+        <div>
+          <p className="text-sm font-semibold text-ink">This project has no folder set</p>
+          <p className="mt-1 max-w-xs text-[13px] leading-5 text-ink-3">Add a folder path under More actions → Manage project to browse its files here.</p>
+        </div>
       </div>
     );
   }
 
+  const explorerClass = compact
+    ? `flex h-full w-full shrink-0 flex-col bg-panel ${selected ? "hidden" : ""}`
+    : `flex w-full shrink-0 flex-col bg-panel md:w-[280px] md:border-r md:border-line ${selected ? "max-md:hidden" : ""}`;
+  const previewClass = compact
+    ? `flex min-h-0 min-w-0 flex-1 flex-col bg-canvas ${selected ? "" : "hidden"}`
+    : `flex min-h-0 min-w-0 flex-1 flex-col bg-canvas ${selected ? "" : "max-md:hidden"}`;
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-row">
-      <div className={`flex w-full shrink-0 flex-col gap-3 md:w-80 ${selected ? "max-md:hidden" : ""}`}>
-        <div className="flex items-end justify-between gap-2">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-ink">Workspace files</p>
-            <p className="truncate text-xs text-ink-3">
-              {files
-                ? `${files.length} of ${totalFiles} file${totalFiles === 1 ? "" : "s"}${truncated ? " (listing truncated)" : ""}`
-                : "Loading workspace…"}
+    <div className={`flex min-w-0 flex-col overflow-hidden ${compact ? "h-full min-h-0" : "h-[calc(100dvh-16rem)] min-h-[360px] rounded-2xl border border-line bg-panel shadow-card md:flex-row"}`}>
+      <aside className={explorerClass}>
+        <div className="flex h-[58px] shrink-0 items-center gap-3 px-4">
+          <span className="flex size-8 items-center justify-center rounded-lg bg-brand-soft text-brand">
+            <FileCode2 size={16} aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[13px] font-semibold text-ink">Explorer</p>
+            <p className="truncate text-[11px] text-ink-3">
+              {files ? `${files.length} of ${totalFiles} files${truncated ? " · listing truncated" : ""}` : "Loading workspace…"}
             </p>
           </div>
         </div>
-        <input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search files…"
-          aria-label="Search files"
-          className="rounded-xl border border-line bg-panel px-3 py-2 text-base outline-none focus:border-ink/30 focus-visible:ring-2 focus-visible:ring-ink/10 sm:text-sm"
-        />
-        <div className="min-h-0 flex-1 overflow-hidden rounded-xl border border-line bg-panel">
+        <div className="shrink-0 px-3 pb-3">
+          <label className="relative block">
+            <Search size={14} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search files…"
+              aria-label="Search files"
+              className="h-9 w-full rounded-lg border border-line bg-canvas pl-9 pr-3 text-[13px] text-ink outline-none transition placeholder:text-ink-3 focus:border-line-strong focus:bg-panel focus-visible:ring-2 focus-visible:ring-brand/15"
+            />
+          </label>
+        </div>
+        <div className="min-h-0 flex-1 overflow-hidden border-t border-line">
           {error ? (
-            <p className="px-3 py-2 text-[12px] text-danger">{error}</p>
+            <p className="px-4 py-3 text-[12px] text-danger">{error}</p>
           ) : !files ? (
-            <p role="status" className="px-3 py-2 text-xs text-ink-3">Loading files…</p>
+            <p role="status" className="px-4 py-3 text-xs text-ink-3">Loading files…</p>
           ) : visible.length === 0 ? (
-            <p className="px-3 py-2 text-xs text-ink-3">
+            <p className="px-4 py-3 text-xs text-ink-3">
               {query ? "No files match your search." : "No files found."}
             </p>
           ) : (
             <Tree
               key={query || "all"}
               initialExpandedItems={initialExpanded}
-              className="h-full py-2"
+              className="h-full pt-10 pb-2"
               indicator
             >
-              <CollapseButton elements={tree} className="bottom-auto top-1">
+              <CollapseButton elements={tree} aria-label="Expand or collapse folders" className="bottom-auto top-1">
                 <ChevronsUpDown className="size-3.5 text-ink-3" />
               </CollapseButton>
               {renderNodes(tree)}
             </Tree>
           )}
         </div>
-      </div>
-      <div className={`h-[calc(100dvh-16rem)] min-h-[320px] min-w-0 flex-1 overflow-hidden rounded-xl border border-line bg-panel ${selected ? "" : "max-md:hidden"}`}>
+      </aside>
+      <section className={previewClass} aria-label="File preview">
         {selected ? (
           <>
-            <div className="flex items-center gap-2 border-b border-line px-4 py-2">
+            <div className="flex h-[50px] shrink-0 items-center gap-2 border-b border-line bg-panel px-3 sm:px-4">
               <button
                 type="button"
                 onClick={() => setSelected(null)}
-                className="rounded-md px-1.5 py-0.5 text-xs font-medium text-ink outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ink/30 md:hidden"
+                className={`flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium text-ink-2 outline-none hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/30 ${compact ? "" : "md:hidden"}`}
               >
-                ← Files
+                <ChevronLeft size={15} aria-hidden="true" /> Files
               </button>
-              <p className="min-w-0 flex-1 truncate font-mono text-xs text-ink-3">{selected}</p>
+              <FileCode2 size={15} aria-hidden="true" className="hidden shrink-0 text-brand sm:block" />
+              <p className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink">{selected}</p>
+              <span className="hidden shrink-0 rounded-md border border-line bg-canvas px-2 py-1 text-[10px] font-medium uppercase tracking-wide text-ink-3 sm:inline-flex">
+                Read only
+              </span>
             </div>
             {imageSrc ? (
-              <img src={imageSrc} alt={selected} className="h-[calc(100%-41px)] w-full object-contain bg-panel-2" />
+              <img src={imageSrc} alt={selected} className="min-h-0 w-full flex-1 object-contain bg-panel-2 p-4" />
             ) : content === "" && binaryNote ? (
-              <p className="flex h-[calc(100%-41px)] items-center justify-center text-sm text-ink-3">{binaryNote}</p>
+              <p className="flex min-h-0 flex-1 items-center justify-center px-6 text-sm text-ink-3">{binaryNote}</p>
             ) : (
-              <pre className="h-[calc(100%-41px)] overflow-auto p-4 font-mono text-xs leading-5">
+              <pre className="shell-scroll min-h-0 flex-1 overflow-auto bg-panel px-5 py-4 font-mono text-[12px] leading-6 text-ink">
                 {content ?? "Loading…"}
               </pre>
             )}
           </>
         ) : (
-          <p className="flex h-full items-center justify-center text-sm text-ink-3">
-            Select a file to preview it.
-          </p>
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+            <span className="flex size-11 items-center justify-center rounded-xl border border-line bg-panel text-ink-3">
+              <FileText size={19} aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-[13px] font-medium text-ink-2">No file open</p>
+              <p className="mt-1 text-xs text-ink-3">Choose a file from the explorer to preview it.</p>
+            </div>
+          </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

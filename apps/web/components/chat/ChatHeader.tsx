@@ -1,5 +1,5 @@
 
-import { History, Info, Menu, MoreHorizontal, Pencil, PinOff, Trash2 } from "lucide-react";
+import { FileCode2, FolderOpen, Globe, History, Info, Menu, MoreHorizontal, Pencil, PinOff, Plus, Trash2 } from "lucide-react";
 import { useQuery } from "@fhara/runtime/react";
 import { api } from "@fhara/runtime/api";
 import InitialAvatar from "../InitialAvatar";
@@ -11,6 +11,8 @@ import { teamStatusLabel, type StatusMap } from "@/lib/teamStatus";
 import { taskRef } from "@/lib/taskDock";
 import { formatTokens } from "@/lib/runFormat";
 import type { AgentRef as Agent } from "@/lib/types";
+import { requestOpenChanges } from "@/lib/changesView";
+import { resolvePreviewUrl } from "@/lib/previewUrl";
 
 export type ChatTab = "chat" | "tasks" | "files";
 
@@ -66,9 +68,11 @@ export default function ChatHeader({
   formatTime: (ms: number) => string;
 }) {
   const infoPop = usePopover();
+  const toolsPop = usePopover();
   const rosterPop = usePopover<HTMLSpanElement>();
   const morePop = usePopover();
   const app = appLabel(project);
+  const browserUrl = resolvePreviewUrl({ devUrl: project?.devUrl }).url;
   const headerMeta = app && app !== project?.name ? app : `${agents.length} teammates`;
   const stacked = agents.slice(0, 3);
   const extraAgents = Math.max(0, agents.length - stacked.length);
@@ -82,7 +86,7 @@ export default function ChatHeader({
   );
 
   const tabs = (
-    <div role="tablist" aria-label="Workspace view" className="flex h-full items-center gap-7">
+    <div role="tablist" aria-label="Workspace view" className="flex h-full items-center gap-1">
       {(["chat", "tasks", "files"] as const).map((t) => (
         <button
           key={t}
@@ -90,12 +94,12 @@ export default function ChatHeader({
           role="tab"
           aria-selected={tab === t}
           onClick={() => onTab(t)}
-          className={`relative flex h-full items-center text-[14px] capitalize outline-none transition focus-visible:ring-2 focus-visible:ring-ink/30 ${
-            tab === t ? "font-medium text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-brand" : "text-ink-2 hover:text-ink"
+          className={`relative flex h-8 items-center rounded-lg px-3 text-[13px] capitalize outline-none transition focus-visible:ring-2 focus-visible:ring-ink/30 ${
+            tab === t ? "bg-brand-soft font-semibold text-brand" : "text-ink-2 hover:bg-hover hover:text-ink"
           }`}
         >
           {t}
-          {t === "tasks" && openTaskCount > 0 && <span className="ml-1.5 tabular-nums text-ink-3">{openTaskCount}</span>}
+          {t === "tasks" && openTaskCount > 0 && <span className={`ml-1.5 rounded-md px-1.5 py-0.5 text-[11px] tabular-nums ${tab === t ? "bg-panel text-brand" : "bg-panel-2 text-ink-3"}`}>{openTaskCount}</span>}
         </button>
       ))}
     </div>
@@ -105,7 +109,7 @@ export default function ChatHeader({
     <header className="shrink-0 border-b border-line bg-panel pt-[env(safe-area-inset-top)]">
       {/* Same column as the transcript and the composer, so the project name
           lines up with the messages under it on a wide window. */}
-      <div className="mx-auto flex h-[72px] w-full max-w-[960px] items-center gap-4 px-5 sm:px-8">
+      <div className="mx-auto flex h-[68px] w-full max-w-[1200px] items-center gap-4 px-4 sm:px-6">
         <button type="button" onClick={onOpenDrawer} aria-label="Open projects and team" className={`${iconButtonClass} -ml-1 min-[980px]:hidden`}>
           <Menu size={18} />
         </button>
@@ -164,10 +168,72 @@ export default function ChatHeader({
               )}
         </div>
 
-
-        <div className="mx-auto hidden h-full md:flex">{tabs}</div>
-
-        <div className="ml-auto flex items-center gap-0.5 md:ml-0">
+        <div className="ml-auto flex items-center gap-0.5">
+          <div className="relative" ref={toolsPop.ref}>
+            <button
+              type="button"
+              onClick={toolsPop.toggle}
+              aria-expanded={toolsPop.open}
+              aria-label="Open project tools"
+              title="Quick tools"
+              className={iconButtonClass}
+            >
+              <Plus size={17} />
+            </button>
+            {toolsPop.open && (
+              <div role="menu" aria-label="Project tools" className={`${popoverClass} right-0 w-56`}>
+                <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-ink-3">Project tools</p>
+                {browserUrl ? (
+                  <a
+                    href={browserUrl}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    role="menuitem"
+                    onClick={() => toolsPop.setOpen(false)}
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-[14px] hover:bg-hover"
+                  >
+                    <Globe size={15} className="text-ink-3" /> Browser preview
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled
+                    title="Set a project dev URL to open a browser preview."
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-[14px] text-ink-3 disabled:opacity-60"
+                  >
+                    <Globe size={15} /> Browser preview unavailable
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={!branch}
+                  onClick={() => {
+                    if (!branch) return;
+                    toolsPop.setOpen(false);
+                    requestOpenChanges(branch.taskId);
+                    onOpenTask(branch.taskId);
+                  }}
+                  title={branch ? "Open the current task's diff." : "A task branch is needed to view a diff."}
+                  className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-[14px] hover:bg-hover disabled:cursor-not-allowed disabled:text-ink-3 disabled:hover:bg-transparent"
+                >
+                  <FileCode2 size={15} className="text-ink-3" /> Task diff
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    toolsPop.setOpen(false);
+                    onTab("files");
+                  }}
+                  className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-[14px] hover:bg-hover"
+                >
+                  <FolderOpen size={15} className="text-ink-3" /> Workspace files
+                </button>
+              </div>
+            )}
+          </div>
           <div className="relative" ref={infoPop.ref}>
             <button
               type="button"
@@ -290,7 +356,9 @@ export default function ChatHeader({
           </div>
         </div>
       </div>
-      <div className="h-10 px-5 md:hidden">{tabs}</div>
+      <div className="mx-auto flex h-11 w-full max-w-[1200px] items-center border-t border-line/70 px-4 sm:px-6">
+        {tabs}
+      </div>
     </header>
   );
 }

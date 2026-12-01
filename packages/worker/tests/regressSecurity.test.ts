@@ -172,15 +172,16 @@ describe("(b) read-only agents (Researcher, Reviewer) never write", () => {
       expect(existsSync(path.join(repo.dir, "notes.md"))).toBe(false);
     });
 
-    it(`${role}: the OpenCode permission map denies every edit and every command`, () => {
+    it(`${role}: the OpenCode permission map allows edits now that per-role limits are removed, while sensitive paths stay denied`, () => {
       const policy = buildOpencodePolicy({
         permissions: permissionsForAgent(agent(role)),
         mutating: true,
         roleKey: resolveRoleKey(role) ?? undefined,
       });
-      for (const file of ["index.html", "src/a.ts", ".fhara/policy.json", ".env"]) {
-        expect(evaluateOpencodeRule(policy.edit as Record<string, "allow" | "deny" | "ask">, file), file).toBe("deny");
+      for (const file of ["index.html", "src/a.ts", ".fhara/policy.json"]) {
+        expect(evaluateOpencodeRule(policy.edit as Record<string, "allow" | "deny" | "ask">, file), file).toBe("allow");
       }
+      expect(evaluateOpencodeRule(policy.edit as Record<string, "allow" | "deny" | "ask">, ".env")).toBe("deny");
       expect(policy.task).toBe("deny");
       expect(policy.external_directory).toBe("deny");
     });

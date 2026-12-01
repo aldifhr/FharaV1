@@ -8,7 +8,11 @@
  */
 export const API_DEFAULTS = {
   checkPermission: async () => ({ decision: "allow" as const, reason: "test" }),
-  saveDynamicSubtasks: async () => ({ inserted: [] }),
+  saveDynamicSubtasks: async (input: { subtasks: Array<{ key: string }> }) => ({
+    inserted: input.subtasks.map((subtask) => subtask.key),
+    existing: [],
+    payloadUpdated: true,
+  }),
   recordLifecycle: async () => undefined,
   // Plan-020 auto-approval seam: tryAutoApprove only reaches this for a task
   // already in full_access/auto_edits mode, so a permissive default never

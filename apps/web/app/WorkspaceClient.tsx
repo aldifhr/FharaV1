@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "@/lib/spaRouter";
 import { AnimatePresence, motion } from "framer-motion";
 import Sidebar from "@/components/Sidebar";
 import TaskThreadPanel from "@/components/TaskThreadPanel";
+import ProjectFilesPanel from "@/components/ProjectFilesPanel";
 import { useMutation, useQuery } from "@fhara/runtime/react";
 import ConfirmDialog, { type ConfirmRequest } from "@/components/ConfirmDialog";
 import { useToast } from "@/components/Toasts";
@@ -33,6 +34,7 @@ function WorkspaceShell({
   // `?task=` survives from older links; thread links otherwise hand the
   // thread over in app state (see `lib/pendingThread.ts`).
   const taskParam = searchParams.get("task");
+  const filesTabParam = searchParams.get("tab") === "files";
   const isDesktop = useMediaQuery(DESKTOP_QUERY, true);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const panelMaxWidth = panelMaxWidthForViewport(viewportWidth);
@@ -41,6 +43,7 @@ function WorkspaceShell({
   const [panelWidth, setPanelWidth] = useState(() => Math.min(PANEL_DEFAULT_WIDTH, panelMaxWidth));
   const [highlightAgentId, setHighlightAgentId] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [filesPanelOpen, setFilesPanelOpen] = useState(false);
   const userClosedRef = useRef(false);
   /** The deep link (`project:thread`) whose selection was applied; see the deep-link effect. */
   const appliedLinkRef = useRef<string | null>(null);
@@ -127,8 +130,13 @@ function WorkspaceShell({
     setSelectedTaskId(taskParam ?? requested);
     setThreadCollapsed(defaultThreadCollapsed(window.innerWidth));
     setSidebarOpen(false);
+    setFilesPanelOpen(false);
     userClosedRef.current = false;
   }, [projectId, taskParam]);
+
+  useEffect(() => {
+    setFilesPanelOpen(filesTabParam);
+  }, [projectId, filesTabParam]);
 
   // Deep link (`/project/:projectId/:threadId`): a task id opens its thread
   // once the link is resolved. Applied once per thread id: a later task-list
@@ -141,6 +149,7 @@ function WorkspaceShell({
     if (appliedLinkRef.current === key) return;
     appliedLinkRef.current = key;
     if (linkView !== "task") return;
+    setFilesPanelOpen(false);
     setThreadCollapsed(false);
     setSelectedTaskId(threadId);
   }, [projectId, threadId, linkView]);
@@ -148,20 +157,31 @@ function WorkspaceShell({
   const closeThread = () => {
     userClosedRef.current = true;
     setSelectedTaskId(null);
+    setFilesPanelOpen(false);
     // A deep-linked thread is the main view: closing it returns to the project chat.
     if (deepLinked) router.replace(`/project/${projectId}`);
   };
 
+  const openFilesPanel = useCallback(() => setFilesPanelOpen(true), []);
+  const closeFilesPanel = useCallback(() => setFilesPanelOpen(false), []);
   const value: WorkspaceContextValue = {
     projectId,
     agents: agents as Agent[] | undefined,
     tasks: tasks as Task[] | undefined,
     selectedTaskId,
     threadCollapsed,
+    filesPanelOpen,
     highlightAgentId,
-    selectTask: (taskId: string) => { userClosedRef.current = false; setSelectedTaskId(taskId); setThreadCollapsed(defaultThreadCollapsed(window.innerWidth)); },
+    selectTask: (taskId: string) => {
+      userClosedRef.current = false;
+      setFilesPanelOpen(false);
+      setSelectedTaskId(taskId);
+      setThreadCollapsed(defaultThreadCollapsed(window.innerWidth));
+    },
     toggleThread: () => setThreadCollapsed((collapsed) => !collapsed),
     closeThread,
+    openFilesPanel,
+    closeFilesPanel,
     openAgent,
     deleteTask,
     openSidebar: () => setSidebarOpen(true),
@@ -182,6 +202,18 @@ function WorkspaceShell({
       onClose={closeThread}
     />
   ) : null;
+
+  const filesPanel = filesPanelOpen && project ? (
+    <ProjectFilesPanel
+      project={project}
+      panelWidth={panelWidth}
+      panelMaxWidth={panelMaxWidth}
+      fullScreen={!isDesktop}
+      onPanelWidthChange={setPanelWidth}
+      onClose={closeFilesPanel}
+    />
+  ) : null;
+  const rightPanel = filesPanel ?? thread;
 
   return (
     <WorkspaceProvider value={value}>
@@ -220,18 +252,18 @@ function WorkspaceShell({
           {isDesktop ? (
             !deepLinked && project && (
               <motion.div
-                animate={{ width: selectedTaskId ? (threadCollapsed ? 44 : panelWidth) : 0 }}
+                animate={{ width: filesPanelOpen ? panelWidth : selectedTaskId ? (threadCollapsed ? 44 : panelWidth) : 0 }}
                 transition={{ duration: 0.24, ease: [0.32, 0.72, 0, 1] }}
                 className="h-full min-h-0 shrink-0 overflow-hidden"
               >
-                <AnimatePresence initial={false}>{thread}</AnimatePresence>
+                <AnimatePresence initial={false}>{rightPanel}</AnimatePresence>
               </motion.div>
             )
           ) : (
             <AnimatePresence>
-              {selectedTaskId && project && (
+              {rightPanel && project && (
                 <motion.div
-                  key="thread-sheet"
+                  key={filesPanelOpen ? "files-sheet" : "thread-sheet"}
                   initial={{ opacity: 0, y: 24 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 24 }}
@@ -239,9 +271,9 @@ function WorkspaceShell({
                   className="fixed inset-0 z-40 flex flex-col bg-panel"
                   role="dialog"
                   aria-modal="true"
-                  aria-label="Task thread"
+                  aria-label={filesPanelOpen ? "Project files" : "Task thread"}
                 >
-                  {thread}
+                  {rightPanel}
                 </motion.div>
               )}
             </AnimatePresence>

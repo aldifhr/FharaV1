@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useAction, useMutation, useQuery } from "@fhara/runtime/react";
 import { useSearchParams } from "@/lib/spaRouter";
 import { Loader2, Plus } from "lucide-react";
@@ -11,6 +11,7 @@ import ConfirmDialog from "./ConfirmDialog";
 import { PR_LANES } from "@/api/functions/lib/prFeedback";
 import BoardTaskCard from "./board/BoardTaskCard";
 import { PHASES, phaseOf, type PrLaneRow } from "./board/boardModel";
+import { taskCreationAttempt } from "./taskCreationAttempt";
 
 type TaskRow = any;
 
@@ -74,6 +75,7 @@ export default function TaskBoard({
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [manual, setManual] = useState("");
   const [creating, setCreating] = useState(false);
+  const pendingTaskAttempt = useRef<ReturnType<typeof taskCreationAttempt> | null>(null);
   // ⌘K "New task" opens this tab with ?compose=1: focus the create field.
   const compose = useSearchParams().get("compose") === "1";
 
@@ -130,8 +132,15 @@ export default function TaskBoard({
     const text = manual.trim();
     if (!text || creating) return;
     setCreating(true);
+    const attempt = taskCreationAttempt(pendingTaskAttempt.current, projectId, text);
+    pendingTaskAttempt.current = attempt;
     try {
-      const taskId = await createTask({ projectId: projectId as any, command: text });
+      const taskId = await createTask({
+        projectId: projectId as any,
+        command: text,
+        idempotencyKey: attempt.idempotencyKey,
+      });
+      if (pendingTaskAttempt.current === attempt) pendingTaskAttempt.current = null;
       setManual("");
       onSelectTask(taskId as any);
     } catch (err) {

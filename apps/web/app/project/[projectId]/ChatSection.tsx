@@ -11,7 +11,7 @@ function ChatSection() {
 
   useEffect(() => {
     const requested = searchParams.get("tab");
-    setTab(requested === "tasks" || requested === "files" ? requested : "chat");
+    setTab(requested === "tasks" ? "tasks" : "chat");
   }, [projectId, searchParams]);
 
   return (

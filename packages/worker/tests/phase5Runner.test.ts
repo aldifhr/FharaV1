@@ -164,7 +164,7 @@ interface Captured {
 
 function createDeps(
   policy: ExecutionPolicy,
-  options: { seedFails?: boolean } = {}
+  options: { seedFails?: boolean; contextSeedFails?: boolean } = {}
 ) {
   const plan = chainPlan();
   const captured: Captured = { completions: [], events: [], subtasks: [] };
@@ -279,7 +279,10 @@ function createDeps(
       if (options.seedFails) throw new Error("usage backend unavailable");
       return { calls: 0, inputTokens: 0, outputTokens: 0 };
     },
-    getTaskContext: async () => null,
+    getTaskContext: async () => {
+      if (options.contextSeedFails) throw new Error("context backend unavailable");
+      return null;
+    },
     upsertTaskContext: async () => undefined,
     setPlanning: async () => undefined,
     savePlan: async () => 1,
@@ -358,5 +361,13 @@ describe("processTask budget enforcement (Phase 5)", () => {
     expect(seedFailures[0]?.level).toBe("warn");
     expect(String(seedFailures[0]?.payload?.message)).toContain("usage backend unavailable");
     expect(captured.completions[0]?.status).toBe("done");
+  });
+
+  it("task-context seed failure surfaces as budget.seed_failed", async () => {
+    const { deps, captured, task } = createDeps(BASE_POLICY, { contextSeedFails: true });
+    await processTask(task, deps);
+    const seedFailures = captured.events.filter((e) => e.type === "budget.seed_failed");
+    expect(seedFailures).toHaveLength(1);
+    expect(String(seedFailures[0]?.payload?.message)).toContain("context backend unavailable");
   });
 });

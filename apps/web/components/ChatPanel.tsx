@@ -74,7 +74,16 @@ function LegacyPinsFeed({ projectId, onChange }: { projectId: string; onChange: 
 const TARGET_KEY = (projectId: string) => `fhara-chat-target-${projectId}`;
 
 export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpenAgent, selectedTaskId, conversationId = null, conversationClosed = false }: Props) {
-  const { openSidebar } = useWorkspace();
+  const { openSidebar, openFilesPanel, closeFilesPanel, filesPanelOpen } = useWorkspace();
+  const handleTabChange = (next: ChatTab) => {
+    if (next === "files") {
+      openFilesPanel();
+      setTab("chat");
+      return;
+    }
+    closeFilesPanel();
+    setTab(next);
+  };
   const toast = useToast();
   const project = useQuery(api.projects.get, { projectId: projectId as any });
   const { rows: messages, history } = useMessageHistory({ kind: "project", projectId }, useQuery(api.messages.listByProject, { projectId: projectId as any }));
@@ -351,7 +360,8 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
   const addToQueue = async (composed?: string) => {
     const text = (composed ?? draft).trim();
     if (!text) return false;
-    queue.add(await mentions.attachMentionedFiles(text));
+    const added = queue.add(await mentions.attachMentionedFiles(text));
+    if (!added) return false;
     return clearDraft();
   };
 
@@ -580,7 +590,7 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
   };
 
   return (
-    <main className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-panel">
+    <main className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-canvas p-0 min-[980px]:p-3 xl:p-4">
       <QueryBoundary>
         <TeamStatusFeed projectId={projectId} onChange={setLiveStatus} />
       </QueryBoundary>
@@ -588,12 +598,13 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
         <PinsFeed projectId={projectId} onChange={setPins} />
       </QueryBoundary>
 
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border border-line bg-panel shadow-card min-[980px]:rounded-[22px]">
       <ChatHeader
         project={project as any}
         agents={agents}
         status={status}
-        tab={tab}
-        onTab={setTab}
+        tab={filesPanelOpen ? "files" : tab}
+        onTab={handleTabChange}
         openTaskCount={openTaskCount}
         branch={branch}
         onOpenTask={onSelectTask}
@@ -633,9 +644,9 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
           setShowScrollDown(tab === "chat" && dist > 120);
           if (dist <= 120) markSeen();
         }}
-        className="shell-scroll relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        className="shell-scroll relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-canvas"
       >
-      <div className={tab === "chat" ? "mx-auto w-full max-w-[960px] px-5 pb-10 pt-7 sm:px-8 lg:px-10" : "px-4 pb-6 pt-4 sm:px-8 lg:px-10"}>
+      <div className={tab === "chat" ? "mx-auto w-full max-w-[960px] px-5 pb-10 pt-8 sm:px-8 lg:px-10" : "px-4 pb-6 pt-4 sm:px-8 lg:px-10"}>
         {taskErrors
           .filter((event: any) => !dismissedErrors.has(String(event._id)))
           .map((event: any) => (
@@ -791,6 +802,7 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
         </>
         </div>
       )}
+      </div>
     </main>
   );
 }

@@ -25,17 +25,15 @@ import { conversationReplyCapability, pickPlannerModelSource, UNROUTED_CONVERSAT
 import { researchFanoutPlan, researchFanoutRequest } from "@/prompts/research";
 import { wantsVisualQa } from "@/utils/qaIntent";
 import { defaultGatesForKind } from "@/api/functions/lib/subtaskContract";
-import {
-  extractRequirementsFallback,
-  linkSubtasksToRequirements,
-  normalizeLlmRequirements,
-  type Requirement,
-} from "@/api/functions/lib/requirements";
+import { isBudgetExhaustedError } from "@/utils/budgetError";
+import type { Requirement } from "@/api/functions/lib/requirements";
 
 // The visual-QA intent heuristic lives in `@/utils/qaIntent` (the executor
 // reads it too); re-exported for existing importers.
 export { wantsVisualQa } from "@/utils/qaIntent";
 import type { ExecutionPolicy } from "./policy";
+import { parsePlanDue, withRequirements } from "./plannerResponse";
+export { parsePlanDue, withRequirements } from "./plannerResponse";
 
 export interface PlannerInput {
   command: string;
@@ -124,40 +122,6 @@ export interface PlannerResult {
 import type { RoutingAdjustment } from "./planRouting";
 export type { RoutingAdjustment };
 
-/**
- * Plan 063: normalize the planner's top-level `due` output to a due date
- * (ms epoch). Only an ISO date string (YYYY-MM-DD, optionally with a time)
- * or a ms number is accepted; anything unparsable or already in the past
- * (beyond a day of slack) is dropped — a wrong date is worse than none.
- */
-function isDigits(value: string): boolean {
-  return value.length > 0 && [...value].every((ch) => ch >= "0" && ch <= "9");
-}
-
-export function parsePlanDue(value: unknown, now = Date.now()): number | undefined {
-  const slackMs = 24 * 60 * 60 * 1000;
-  if (typeof value === "number") return Number.isFinite(value) && value > now - slackMs ? value : undefined;
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  if (trimmed.length < 10) return undefined;
-  const datePart = trimmed.slice(0, 10);
-  if (datePart[4] !== "-" || datePart[7] !== "-") return undefined;
-  const year = datePart.slice(0, 4);
-  const month = datePart.slice(5, 7);
-  const day = datePart.slice(8, 10);
-  if (!isDigits(year) || !isDigits(month) || !isDigits(day)) return undefined;
-  let timePart: string | undefined;
-  if (trimmed.length >= 16 && (trimmed[10] === "T" || trimmed[10] === " ") && trimmed[13] === ":") {
-    const hh = trimmed.slice(11, 13);
-    const mm = trimmed.slice(14, 16);
-    if (isDigits(hh) && isDigits(mm)) timePart = `${hh}:${mm}`;
-  }
-  // A bare date parses as UTC midnight; noon local keeps the calendar day
-  // stable in every timezone the app runs in.
-  const ms = Date.parse(timePart ? `${datePart}T${timePart}:00` : `${datePart}T12:00:00`);
-  return Number.isFinite(ms) && ms > now - slackMs ? ms : undefined;
-}
-
 export async function createPlan(input: PlannerInput): Promise<PlannerResult> {
   const notes: string[] = [];
   // Cancellation is terminal for planning (Phase 4 hardening): an
@@ -196,87 +160,135 @@ export async function createPlan(input: PlannerInput): Promise<PlannerResult> {
       // a single task-wide config, unless no resolver was threaded in.
       // Plan 027: the planner needs structured output and room for its prompt.
       const planningPrompt = buildPlanningPrompt(input);
-        let handles: FallbackHandle[];
-        if (input.llmResolver) {
-          handles = input.llmResolver.handlesFor(orchestrator, { callRole: "planner" });
-        } else if (input.llmConfig) {
-          handles = [{
-            connectionId: "",
-            connectionName: "(task config)",
-            config: input.llmConfig,
-            provider: createProviderForAgent(orchestrator, input.llmConfig),
-          }];
-        } else {
-          throw new Error("No global LLM model is configured. Add a connection and a model in Settings → LLM & Models.");
-        }
-      const { result: response, servedBy } = await withSnapshotScope({ callRole: "planner", agentId: orchestrator._id, agentRole: orchestrator.role }, () => runLlmCallWithFallback(handles, [
-        { role: "user", content: planningPrompt },
-      ], {
-        health: input.llmResolver ? providerHealth : undefined,
-        signal: input.signal,
-        taskGate: input.llmTaskGate,
-      }));
-      // Usage is always recorded: runLlmCallWithFallback estimates it
-      // (flagged) when the provider omitted it.
-      if (input.onTokenUsage) {
-        const model = servedBy.config.model;
-        await input.onTokenUsage(
-          response.inputTokens ?? 0,
-          response.outputTokens ?? 0,
-          model,
-          orchestrator.name,
-          orchestrator._id,
-          usageMetaFor(servedBy, response, "planner")
-        );
+      let handles: FallbackHandle[];
+      if (input.llmResolver) {
+        handles = input.llmResolver.handlesFor(orchestrator, { callRole: "planner" });
+      } else if (input.llmConfig) {
+        handles = [{
+          connectionId: "",
+          connectionName: "(task config)",
+          config: input.llmConfig,
+          provider: createProviderForAgent(orchestrator, input.llmConfig),
+        }];
+      } else {
+        throw new Error("No global LLM model is configured. Add a connection and a model in Settings → LLM & Models.");
       }
-      const parsed = extractJson(response.content);
-      const executorField = (parsed as Record<string, unknown> | null)?.executor;
-      const ctoDecision = parseCtoDecision(executorField);
-      // Plan 063: a deadline the request stated rides on the plan (never invented).
-      const dueAt = parsePlanDue((parsed as Record<string, unknown> | null)?.due);
-      const validation = validatePlan(
-        parsed && typeof parsed === "object" && !Array.isArray(parsed)
-          ? {
-              ...(parsed as Record<string, unknown>),
-              goal:
-                (parsed as Record<string, unknown>).goal ??
-                (parsed as Record<string, unknown>).summary ??
-                input.command,
-            }
-          : parsed,
-        input.policy.maxSubtasks,
-        { taskKind: input.classification.kind, commands: input.classification.commands }
-      );
-      if (validation.notes) notes.push(...validation.notes);
-      if (validation.ok && validation.plan) {
-        const hinted = applyPlanningHints(splitForComplexity(validation.plan, input, notes), input.agents, {
-          command: input.command,
-          classification: input.classification,
-          policy: input.policy,
-          routingKind: input.routingHint?.kind,
-          hasQaUrl: input.hasQaUrl,
-        });
+
+      const callPlanner = async (messages: Parameters<typeof runLlmCallWithFallback>[1]) => {
+        const { result, servedBy } = await withSnapshotScope(
+          { callRole: "planner", agentId: orchestrator._id, agentRole: orchestrator.role },
+          () => runLlmCallWithFallback(handles, messages, {
+            health: input.llmResolver ? providerHealth : undefined,
+            signal: input.signal,
+            taskGate: input.llmTaskGate,
+          })
+        );
+        if (input.onTokenUsage) {
+          await input.onTokenUsage(
+            result.inputTokens ?? 0,
+            result.outputTokens ?? 0,
+            servedBy.config.model,
+            orchestrator.name,
+            orchestrator._id,
+            usageMetaFor(servedBy, result, "planner")
+          );
+        }
+        return result.content;
+      };
+
+      const parseResponse = (content: string): { result?: PlannerResult; errors: string[] } => {
+        let value: unknown;
+        try {
+          value = extractJson(content);
+        } catch (error) {
+          return {
+            errors: [`invalid JSON: ${error instanceof Error ? error.message : String(error)}`],
+          };
+        }
+        const parsed = value as Record<string, unknown> | null;
+        const ctoDecision = parseCtoDecision(parsed?.executor);
+        // Plan 063: a deadline the request stated rides on the plan (never invented).
+        const dueAt = parsePlanDue(parsed?.due);
+        const validation = validatePlan(
+          value && typeof value === "object" && !Array.isArray(value)
+            ? {
+                ...(value as Record<string, unknown>),
+                goal: parsed?.goal ?? parsed?.summary ?? input.command,
+              }
+            : value,
+          input.policy.maxSubtasks,
+          { taskKind: input.classification.kind, commands: input.classification.commands }
+        );
+        if (!validation.ok || !validation.plan) {
+          return { errors: validation.errors };
+        }
+        if (validation.notes) notes.push(...validation.notes);
+        const hinted = applyPlanningHints(
+          splitForComplexity(validation.plan, input, notes),
+          input.agents,
+          {
+            command: input.command,
+            classification: input.classification,
+            policy: input.policy,
+            routingKind: input.routingHint?.kind,
+            hasQaUrl: input.hasQaUrl,
+          }
+        );
         const normalized = normalizePlannerCapabilities(
           hinted,
           input.agents,
           input.classification.suggestedCapabilities[0],
-          notes,
+          notes
         );
         const routed = ensureRoutable(normalized, input.agents);
-        if (routed) {
-          const plan = withRequirements(withDefaultContracts(gateArchitecture(regateQa(routed.plan, input), input, notes)), input, parsed);
-          return {
+        if (!routed) {
+          throw new Error("Planner output references capabilities that no enabled agent can serve");
+        }
+        const plan = withRequirements(
+          withDefaultContracts(gateArchitecture(regateQa(routed.plan, input), input, notes)),
+          input,
+          value
+        );
+        return {
+          errors: [],
+          result: {
             plan: dueAt ? { ...plan, dueAt } : plan,
             createdBy: "orchestrator",
             notes,
             droppedHintKeys: routed.dropped,
             routingAdjustments: routed.adjustments,
             ctoDecision,
-          };
+          },
+        };
+      };
+
+      let content = await callPlanner([{ role: "user", content: planningPrompt }]);
+      let parsed = parseResponse(content);
+      if (!parsed.result) {
+        if (input.signal?.aborted) {
+          throw new Error("Planning aborted: the task was cancelled or timed out");
         }
-        throw new Error("Planner output references capabilities that no enabled agent can serve");
+        input.assertBudgetForCall?.();
+        content = await callPlanner([
+          { role: "user", content: planningPrompt },
+          { role: "assistant", content },
+          {
+            role: "user",
+            content: [
+              "The plan above failed validation:",
+              ...parsed.errors.map((error) => `- ${error}`),
+              "Return one corrected JSON plan. It must contain at least one actionable subtask, use only capabilities available to the project team, and preserve the user's request.",
+            ].join("\n"),
+          },
+        ]);
+        parsed = parseResponse(content);
       }
-      throw new Error(`Planner output failed validation: ${validation.errors.join("; ")}`);
+      if (!parsed.result) {
+        throw new Error(
+          `Planner output failed validation after one correction attempt: ${parsed.errors.join("; ")}`
+        );
+      }
+      return parsed.result;
     } catch (error) {
       // An abort is NOT planner unavailability: rethrow so the caller ends
       // the cancelled task instead of executing a plan built after it.
@@ -285,6 +297,7 @@ export async function createPlan(input: PlannerInput): Promise<PlannerResult> {
           ? error
           : new Error("Planning aborted: the task was cancelled or timed out");
       }
+      if (isBudgetExhaustedError(error)) throw error;
       throw new Error(
         `LLM planner unavailable: ${error instanceof Error ? error.message : String(error)}`
       );
@@ -347,29 +360,6 @@ export function withDefaultContracts(plan: ExecutionPlan): ExecutionPlan {
  * requirement no subtask declared is linked by name where a subtask names
  * it, and otherwise stays unmapped for the coverage check to report.
  */
-export function withRequirements(plan: ExecutionPlan, input: Pick<PlannerInput, "command" | "request" | "requirements">, parsed: unknown): ExecutionPlan {
-  const request = input.request ?? input.command;
-  let requirements: Requirement[];
-  let idMap: Map<string, string> | undefined;
-  if (input.requirements && input.requirements.length > 0) {
-    requirements = input.requirements;
-  } else {
-    const raw =
-      parsed && typeof parsed === "object" && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>).requirements
-        : undefined;
-    const normalized = normalizeLlmRequirements(raw, request);
-    requirements = normalized?.requirements ?? extractRequirementsFallback(request);
-    idMap = normalized?.idMap;
-  }
-  if (requirements.length === 0) return plan;
-  return {
-    ...plan,
-    requirements,
-    subtasks: linkSubtasksToRequirements(plan.subtasks, requirements, idMap),
-  };
-}
-
 /**
  * High/ultra requests: one code_change node per concern (see
  * concernSplit). Room is left for the review/QA hints added afterwards.

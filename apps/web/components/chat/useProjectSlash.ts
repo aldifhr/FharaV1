@@ -10,7 +10,7 @@
  * is unchanged and the routed owner carries the skill. `slashEntries` feeds
  * the composer's "/" menu: project builtins, then this team's skills.
  */
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useMutation, useQuery } from "@fhara/runtime/react";
 import { useRouter } from "@/lib/spaRouter";
 import { api } from "@fhara/runtime/api";
@@ -19,6 +19,8 @@ import { resolveRoleKey } from "@/api/functions/lib/roles";
 import { skillInvocation, skillsUsedBy, slashMenuEntries } from "@/lib/slashMenu";
 import type { PermissionMode } from "@/api/functions/lib/permissionModes";
 import { useToast } from "../Toasts";
+import { collapseWhitespace, parseProjectSlash } from "./projectSlashParser";
+import { taskCreationAttempt } from "../taskCreationAttempt";
 
 type TeamAgent = { _id: string; role: string };
 
@@ -58,13 +60,29 @@ export function useProjectSlash({
   const agentByRole = (...roles: string[]) => roles.map((key) => agents.find((a) => resolveRoleKey(a.role) === key)).find(Boolean);
 
   const setChatGoal = useMutation(api.conversations.setGoal);
+  const pendingTaskAttempt = useRef<ReturnType<typeof taskCreationAttempt> | null>(null);
+
+  const createTaskWithReceipt = async (args: any) => {
+    const attempt = taskCreationAttempt(
+      pendingTaskAttempt.current,
+      projectId,
+      String(args.command ?? "")
+    );
+    pendingTaskAttempt.current = attempt;
+    const taskId = await createTask({ ...args, idempotencyKey: attempt.idempotencyKey });
+    if (pendingTaskAttempt.current === attempt) pendingTaskAttempt.current = null;
+    return taskId;
+  };
 
   /** Slash commands. Returns true when the draft was handled. */
   const runSlash = async (text: string): Promise<boolean> => {
-    // Plan 043: literal prefix, not another regex. The goal belongs to the
-    // conversation, so it steers every reply until it is cleared.
-    if (text.trimStart().toLowerCase().startsWith("/goal")) {
-      const rest = text.trimStart().slice(5).trim();
+    const parsed = parseProjectSlash(text);
+    if (!parsed) return false;
+    const { command, rest } = parsed;
+    if (!slashEntries.some((entry) => entry.entryKind === "command" && entry.name === command)) {
+      return false;
+    }
+    if (command === "goal") {
       if (!conversationId) {
         setChatError("Open a project chat before setting a goal.");
         return true;
@@ -73,10 +91,6 @@ export function useProjectSlash({
       toast("success", rest ? "Goal set" : "Goal cleared", rest ? rest.slice(0, 80) : undefined);
       return true;
     }
-    const match = text.match(/^\/(task|research|memory|qa|review|push)\b\s*([\s\S]*)$/i);
-    if (!match) return false;
-    const command = match[1].toLowerCase();
-    const rest = match[2].trim();
     if (command === "task") {
       if (!rest) {
         setChatError("Describe the task after /task.");
@@ -84,7 +98,7 @@ export function useProjectSlash({
       }
       const content = await mentions.attachMentionedFiles(rest);
       const assignees = mentions.mentionedIds;
-      const taskId = await createTask({
+      const taskId = await createTaskWithReceipt({
         projectId: projectId as never,
         permissionMode,
         command: content,
@@ -100,7 +114,7 @@ export function useProjectSlash({
         setChatError("Ask a question after /research.");
         return true;
       }
-      const taskId = await createTask({
+      const taskId = await createTaskWithReceipt({
         projectId: projectId as never,
         permissionMode,
         command: `/research ${rest}`,
@@ -119,7 +133,7 @@ export function useProjectSlash({
       await createMemory({
         scope: "project",
         projectId: projectId as never,
-        title: rest.replace(/\s+/g, " ").slice(0, 60).trim(),
+        title: collapseWhitespace(rest).slice(0, 60),
         content: rest,
         pinned: true,
       });
@@ -132,6 +146,7 @@ export function useProjectSlash({
       else toast("info", "No push is waiting", "A push shows up here once a task branch is ready.");
       return true;
     }
+    if (command !== "qa" && command !== "review") return false;
     const agent = command === "qa" ? agentByRole("qa") : agentByRole("reviewer");
     if (!agent) {
       setChatError(`No ${command === "qa" ? "QA" : "reviewer"} on this project's team.`);

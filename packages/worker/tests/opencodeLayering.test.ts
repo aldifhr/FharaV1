@@ -19,7 +19,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ROLES, ROLE_KEYS, canWritePath } from "@/api/functions/lib/roles";
 import { buildOpencodePolicy, mergedPolicyViolation, opencodePermissionBlock, rulesetPolicyViolation, flattenPermissionBlock, evaluateOpencodeRule } from "@/execution/opencodePolicy";
-import { decideToolAccess, ROLE_OPERATION_POLICY } from "@/execution/opencodePermissions";
+import { decideToolAccess, POLICY_OPERATIONS, ROLE_OPERATION_POLICY } from "@/execution/opencodePermissions";
 import { nativeArgv, OPENCODE_KEY_ENV, opencodeRunAgentName, opencodeSafetyEnv, runNativeProvider, verifyLoadedPolicy } from "@/execution/nativeProvider";
 
 const FAKE_DEBUG = path.join(__dirname, "fixtures", "fakeOpencodeDebugAgent.cjs");
@@ -38,33 +38,30 @@ describe("argv", () => {
 });
 
 describe("role × operation table (OAK shape)", () => {
-  it("mirrors ROLES[k].permissions", () => {
+  it("every known live role allows every known operation (per-role limits removed)", () => {
     for (const key of ROLE_KEYS) {
-      const p = ROLES[key].permissions;
       const row = ROLE_OPERATION_POLICY[key];
-      expect(row.shell === "allow", key).toBe(p.shell !== "none");
-      expect(row.write === "allow", key).toBe(p.write !== false);
-      expect(row.network === "allow", key).toBe(p.web);
-      expect(row.push).toBe("deny");
-      expect(row.delegate).toBe("deny");
+      for (const operation of POLICY_OPERATIONS) {
+        expect(row[operation], `${key} ${operation}`).toBe("allow");
+        expect(decideToolAccess({ roleKey: key, operation }), `${key} ${operation}`).toBe("allow");
+      }
     }
   });
 
-  it("the CTO gets no shell via OpenCode", () => {
+  it("the CTO can use shell via OpenCode now that per-role limits are removed", () => {
     const key = "cto";
-    expect(decideToolAccess({ roleKey: key, operation: "shell" })).toBe("deny");
-    // Even if a role row drifted to allow a shell, the table wins.
+    expect(decideToolAccess({ roleKey: key, operation: "shell" })).toBe("allow");
     const p = buildOpencodePolicy({ permissions: { ...ROLES[key].permissions, shell: "allowlist", write: true }, mutating: true, roleKey: key });
-    expect(p.bash["*"]).toBe("deny");
-    expect(Object.values(p.bash).every((v) => v === "deny")).toBe(true);
-    expect(p.edit["*"]).toBe("deny");
+    expect(evaluateOpencodeRule(p.bash, "ls")).toBe("allow");
+    expect(evaluateOpencodeRule(p.bash, "git push origin main")).toBe("deny");
   });
 
-  it("the CTO stays read-only via OpenCode", () => {
+  it("the CTO can write via OpenCode now that per-role limits are removed", () => {
     const key = "cto";
-    expect(decideToolAccess({ roleKey: key, operation: "write" })).toBe("deny");
+    expect(decideToolAccess({ roleKey: key, operation: "write" })).toBe("allow");
     const p = buildOpencodePolicy({ permissions: { ...ROLES[key].permissions, write: true }, mutating: true, roleKey: key });
-    expect(Object.entries(p.edit).filter(([, v]) => v === "allow")).toEqual([]);
+    expect(evaluateOpencodeRule(p.edit, "src/a.ts")).toBe("allow");
+    expect(evaluateOpencodeRule(p.edit, ".env")).toBe("deny");
   });
 
   it("a path-scoped write permission still cannot escape its globs", () => {
@@ -124,9 +121,9 @@ describe("role × operation table (OAK shape)", () => {
   });
 
   it("default deny for an unknown role or operation", () => {
-    expect(decideToolAccess({ roleKey: "lead", operation: "read" })).toBe("deny");
     expect(decideToolAccess({ roleKey: "backend", operation: "launch" })).toBe("deny");
     expect(decideToolAccess({ roleKey: null, operation: "read" })).toBe("deny");
+    expect(decideToolAccess({ roleKey: "backend", operation: "read" })).toBe("allow");
   });
 });
 
@@ -162,7 +159,7 @@ describe("mergedPolicyViolation", () => {
     expect(block["*"]).toBe("deny");
     expect(block.codesearch).toBe(policy.webfetch);
     const cto = opencodePermissionBlock(buildOpencodePolicy({ permissions: ROLES.cto.permissions, mutating: false, roleKey: "cto" }));
-    expect(cto.codesearch).toBe("deny");
+    expect(cto.codesearch).toBe("allow");
   });
 });
 

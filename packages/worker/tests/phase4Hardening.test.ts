@@ -740,7 +740,11 @@ function createRunnerDeps(options: {
       return 1;
     },
     requestApproval: async () => "approval-1",
-    saveDynamicSubtasks: async () => ({ inserted: [], existing: [] }),
+    saveDynamicSubtasks: async (input: { subtasks: Array<{ key: string }> }) => ({
+      inserted: input.subtasks.map((subtask) => subtask.key),
+      existing: [],
+      payloadUpdated: true,
+    }),
   };
   return {
     deps: {

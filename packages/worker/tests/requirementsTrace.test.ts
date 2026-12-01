@@ -444,7 +444,11 @@ function createDeps(plan: ExecutionPlan) {
     getTaskTokenUsage: async () => ({ calls: 0, inputTokens: 0, outputTokens: 0 }),
     getTaskContext: async () => null,
     upsertTaskContext: async () => undefined,
-    saveDynamicSubtasks: async () => undefined,
+    saveDynamicSubtasks: async (input: { subtasks: Array<{ key: string }> }) => ({
+      inserted: input.subtasks.map((subtask) => subtask.key),
+      existing: [],
+      payloadUpdated: true,
+    }),
     setPlanning: async () => undefined,
     savePlan: async () => 1,
     requestApproval: async () => "approval-1",

@@ -22,6 +22,7 @@ import type { WorkerAgent, WorkerApi, WorkerSubtask, WorkerTask } from "@/worker
 const mockState = vi.hoisted(() => ({
   executed: [] as string[],
   recommend: null as null | { targetCapability: string; reason: string },
+  persistenceResult: "accepted" as "accepted" | "stale" | "lease_lost",
 }));
 
 vi.mock("../src/execution/agentExecutor", () => ({
@@ -103,6 +104,7 @@ beforeEach(async () => {
   workspace = await fs.mkdtemp(path.join(os.tmpdir(), "fhara-p6-delegation-"));
   mockState.executed = [];
   mockState.recommend = null;
+  mockState.persistenceResult = "accepted";
 });
 
 afterEach(async () => {
@@ -213,7 +215,14 @@ function createDeps() {
     recordDelegation: async () => undefined,
     saveDynamicSubtasks: async (input: Record<string, unknown>) => {
       captured.dynamic.push(input);
-      return null;
+      if (mockState.persistenceResult === "stale") {
+        return { inserted: [], existing: [], payloadUpdated: false, stale: true };
+      }
+      if (mockState.persistenceResult === "lease_lost") {
+        return { inserted: [], existing: [], payloadUpdated: false, refused: "lease_lost" };
+      }
+      const subtasks = input.subtasks as Array<{ key: string }>;
+      return { inserted: subtasks.map((subtask) => subtask.key), existing: [], payloadUpdated: true };
     },
     completeTask: async (input: Record<string, unknown>) => {
       captured.completions.push(input);
@@ -277,5 +286,19 @@ describe("phase6 delegation: scenario E (unnecessary delegation)", () => {
     expect(String(decisionEvent?.payload.reasoning)).toContain(
       "proposing agent can serve this capability"
     );
+  });
+});
+
+describe("phase6 delegation: stale persistence refusal", () => {
+  it("fails closed instead of executing a dynamically spawned subtask", async () => {
+    mockState.recommend = { targetCapability: "security-audit", reason: "needs a security audit" };
+    mockState.persistenceResult = "stale";
+    const { deps, captured, task } = createDeps();
+
+    await processTask(task, deps);
+
+    expect(mockState.executed).toEqual(["impl"]);
+    expect(captured.events.some((event) => event.type === "orchestrator.dynamic_persistence_failed")).toBe(true);
+    expect(captured.completions.some((completion) => completion.status === "failed")).toBe(true);
   });
 });

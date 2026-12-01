@@ -409,7 +409,7 @@ export default function ChatComposer({
     "absolute bottom-full left-0 z-30 mb-2 max-h-64 w-full overflow-y-auto rounded-xl border border-line bg-panel py-1 shadow-[0_12px_32px_-12px_rgba(20,20,40,0.3)]";
 
   return (
-    <div className="shrink-0 bg-panel px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 sm:px-6">
+    <div className="shrink-0 bg-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6">
       <div className="relative flex flex-col gap-2">
         {slashOpen && (
           <SlashMenu
@@ -509,9 +509,9 @@ export default function ChatComposer({
         )}
 
         {/* One frame: the docked task list, then the input box on top of it. */}
-        <div className={dock ? "rounded-[20px] border border-line bg-panel-2 p-2" : undefined}>
+        <div className={dock ? "rounded-[20px] border border-line bg-panel-2/70 p-2" : undefined}>
           {dock}
-          <div className="rounded-[18px] border border-line bg-panel shadow-[0_10px_30px_-20px_rgba(20,20,40,0.35)] transition focus-within:border-line-strong focus-within:shadow-[0_14px_36px_-20px_rgba(20,20,40,0.45)]">
+          <div className="rounded-[18px] border border-line-strong/70 bg-panel shadow-card transition focus-within:border-brand/40 focus-within:shadow-pop">
             {quote && onCancelQuote && <QuoteBar quote={quote} onCancel={onCancelQuote} />}
             {formatOpen && (
               <div className="flex items-center gap-0.5 border-b border-line px-4 py-2" role="toolbar" aria-label="Formatting">

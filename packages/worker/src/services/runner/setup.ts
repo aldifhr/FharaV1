@@ -151,7 +151,7 @@ export async function seedBudgetFromPersisted(input: {
   try {
     const priorUsage = await deps.api.getTaskTokenUsage?.({ taskId });
     const snapshot = (
-      await deps.api.getTaskContext?.({ taskId }).catch(() => null)
+      await deps.api.getTaskContext?.({ taskId })
     )?.budgetSnapshot as BudgetSnapshot | undefined;
     if (snapshot) {
       budget.restoreExtras({

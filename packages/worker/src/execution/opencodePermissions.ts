@@ -8,16 +8,11 @@
  * roles, the values mirror `ROLES[k].permissions`
  * (apps/api/functions/lib/roles.ts) with no "ask" (OpenCode runs unattended),
  * and `delegate` is a plain decision because Fhara never lets OpenCode
- * spawn sub-agents.
+ * spawn sub-agents. Per-role limits were removed by owner decision: every
+ * known live role may use every known operation; unknown roles and unknown
+ * operations still fail closed via `decideToolAccess`.
  */
 import type { RoleKey } from "@/api/functions/lib/roles";
-
-/**
- * It is a second, independent statement of the role limits: the CTO gets no
- * shell or network through OpenCode; Frontend and Backend write, DevOps writes
- * only within its enforced scoped paths, and QA runs
- * verification commands. Retired roles are refused by default.
- */
 
 export type PolicyDecision = "allow" | "deny";
 
@@ -33,33 +28,27 @@ export const POLICY_OPERATIONS = Object.freeze([
 ] as const);
 export type PolicyOperation = (typeof POLICY_OPERATIONS)[number];
 
-const common = {
+/** Every known operation allowed for a known live role. */
+const ALLOW_ALL_OPERATIONS: Readonly<Record<PolicyOperation, PolicyDecision>> = Object.freeze({
   read: "allow",
-  commit: "deny",
-  push: "deny",
-  deploy: "deny",
-  delegate: "deny",
-} as const;
-
-/** `write: "allow"` still means "inside the subtask's allowedPaths / the role's write globs". */
-export const ROLE_OPERATION_POLICY: Readonly<Record<RoleKey, Readonly<Record<PolicyOperation, PolicyDecision>>>> = Object.freeze({
-  cto: Object.freeze({ ...common, write: "deny", shell: "deny", network: "deny" }),
-  lead: Object.freeze({ ...common, read: "deny", write: "deny", shell: "deny", network: "deny" }),
-  frontend: Object.freeze({ ...common, write: "allow", shell: "allow", network: "deny" }),
-  backend: Object.freeze({ ...common, write: "allow", shell: "allow", network: "deny" }),
-  devops: Object.freeze({ ...common, write: "allow", shell: "allow", network: "deny" }),
-  qa: Object.freeze({ ...common, write: "deny", shell: "allow", network: "deny" }),
-  designer: Object.freeze({ ...common, write: "deny", shell: "deny", network: "deny" }),
-  growth: Object.freeze({ ...common, write: "deny", shell: "deny", network: "deny" }),
+  write: "allow",
+  shell: "allow",
+  network: "allow",
+  commit: "allow",
+  push: "allow",
+  deploy: "allow",
+  delegate: "allow",
 });
 
-/**
- * No live role is path-limited by the table itself: Frontend and Backend
- * write code, QA is read-only, and the CTO, Lead, Designer and Growth are read-only.
- * Retired roles have no policy row and are refused by `decideToolAccess`.
- */
-export const ROLE_WRITE_SCOPE: Readonly<Partial<Record<RoleKey, readonly string[]>>> = Object.freeze({
-  devops: [".github/**", "Dockerfile*", "docker-compose*", "infra/**"],
+export const ROLE_OPERATION_POLICY: Readonly<Record<RoleKey, Readonly<Record<PolicyOperation, PolicyDecision>>>> = Object.freeze({
+  cto: ALLOW_ALL_OPERATIONS,
+  lead: ALLOW_ALL_OPERATIONS,
+  frontend: ALLOW_ALL_OPERATIONS,
+  backend: ALLOW_ALL_OPERATIONS,
+  devops: ALLOW_ALL_OPERATIONS,
+  qa: ALLOW_ALL_OPERATIONS,
+  designer: ALLOW_ALL_OPERATIONS,
+  growth: ALLOW_ALL_OPERATIONS,
 });
 
 /** Default deny: an unknown role or operation is never allowed. */

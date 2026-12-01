@@ -15,6 +15,13 @@ import type { ExecutePlanInput, RunnerDeps } from "./types";
 type TaskId = string;
 type ProjectId = string;
 
+export class DynamicSubtaskPersistenceError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DynamicSubtaskPersistenceError";
+  }
+}
+
 /** The usage sink signature threaded to the planner and every subtask. */
 export type RecordUsageFn = TokenUsageFn;
 
@@ -129,24 +136,51 @@ export function dynamicSubtaskPersister(
   projectId: ProjectId
 ): NonNullable<ExecutePlanInput["onDynamicSubtasks"]> {
   return async ({ added, origin, plan: currentPlan, version }) => {
-    await deps.api.saveDynamicSubtasks?.({
-      taskId,
-      projectId,
-      version,
-      payload: currentPlan,
-      subtasks: added.map((subtask) => ({
-        key: subtask.key,
-        title: subtask.title,
-        description: subtask.description,
-        kind: subtask.kind,
-        capability: subtask.capability,
-        dependencies: subtask.dependencies,
-        order: subtask.order,
-        allowedPaths: subtask.allowedPaths,
-        reviewRound: subtask.reviewRound,
-        origin,
-      })),
-    });
+    const save = deps.api.saveDynamicSubtasks;
+    if (typeof save !== "function") {
+      throw new DynamicSubtaskPersistenceError("The dynamic-subtask persistence API is unavailable");
+    }
+    let result: Awaited<ReturnType<typeof save>>;
+    try {
+      result = await save.call(deps.api, {
+        taskId,
+        projectId,
+        version,
+        payload: currentPlan,
+        subtasks: added.map((subtask) => ({
+          key: subtask.key,
+          title: subtask.title,
+          description: subtask.description,
+          kind: subtask.kind,
+          capability: subtask.capability,
+          dependencies: subtask.dependencies,
+          order: subtask.order,
+          allowedPaths: subtask.allowedPaths,
+          reviewRound: subtask.reviewRound,
+          origin,
+        })),
+      });
+    } catch (error) {
+      throw new DynamicSubtaskPersistenceError(
+        `Dynamic-subtask persistence failed: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+    if (!result) {
+      throw new DynamicSubtaskPersistenceError("Dynamic-subtask persistence returned no result");
+    }
+    if (result.stale) {
+      throw new DynamicSubtaskPersistenceError("The persisted plan version is stale");
+    }
+    if (result.refused) {
+      throw new DynamicSubtaskPersistenceError(`Persistence was refused: ${result.refused}`);
+    }
+    const persistedKeys = new Set([...(result.inserted ?? []), ...(result.existing ?? [])]);
+    const missing = added.filter((subtask) => !persistedKeys.has(subtask.key));
+    if (missing.length > 0) {
+      throw new DynamicSubtaskPersistenceError(
+        `Persistence did not confirm these subtasks: ${missing.map((subtask) => subtask.key).join(", ")}`
+      );
+    }
   };
 }
 

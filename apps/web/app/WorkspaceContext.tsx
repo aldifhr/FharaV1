@@ -20,10 +20,13 @@ export interface WorkspaceContextValue {
   tasks: Task[] | undefined;
   selectedTaskId: string | null;
   threadCollapsed: boolean;
+  filesPanelOpen: boolean;
   highlightAgentId: string | null;
   selectTask: (taskId: string) => void;
   toggleThread: () => void;
   closeThread: () => void;
+  openFilesPanel: () => void;
+  closeFilesPanel: () => void;
   openAgent: (agentId: string) => void;
   /** Ask for confirmation, then delete the task permanently. */
   deleteTask: (task: Task) => void;

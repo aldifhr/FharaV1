@@ -24,7 +24,7 @@ import {
   buildRepoToolProtocol,
   buildSelfReviewGuidance,
 } from "./lib/prompts/chat";
-import { classifyChatIntent, hasAskShape, isSelfReviewRequest, previousReplyOf } from "./lib/chat/intent";
+import { hasAskShape, isSelfReviewRequest, previousReplyOf } from "./lib/chat/intent";
 
 const modules = import.meta.glob("./**/*.ts");
 
@@ -290,13 +290,12 @@ describe("self-review requests", () => {
     for (const text of ["baca ulang jawabanmu", "cek lagi", "koreksi yang tadi", "re-read your last answer"]) {
       expect(isSelfReviewRequest(text)).toBe(true);
       expect(hasAskShape(text)).toBe(true);
-      expect(classifyChatIntent(text).kind).toBe("chat");
     }
   });
 
   test("a self-review that also asks for a change stays a change request", () => {
     expect(isSelfReviewRequest("cek lagi lalu perbaiki bug di login")).toBe(false);
-    expect(classifyChatIntent("cek lagi lalu perbaiki bug di login").kind).toBe("task");
+    expect(hasAskShape("cek lagi lalu perbaiki bug di login")).toBe(false);
   });
 
   test("previousReplyOf picks the speaker's own last reply before the user's message", () => {

@@ -95,7 +95,6 @@ describe("appSettings (FharaRuntime)", () => {
     const t = runtimeTest(schema, modules);
     await t.mutation(api.appSettings.setNewProjectDefaults, {
       defaultBaseBranch: "develop",
-      defaultPermissionMode: "auto_edits",
       planReview: "always",
       prFeedbackReactions: true,
       shadowAgentDefault: true,
@@ -103,13 +102,15 @@ describe("appSettings (FharaRuntime)", () => {
     const projectId = await t.mutation(api.projects.create, { name: "Demo", workspacePath: "/tmp/demo" });
     const project = await t.run((ctx) => ctx.db.get(projectId));
     expect(project?.mainBranch).toBe("develop");
-    expect(project?.defaultPermissionMode).toBe("auto_edits");
+    // Plan 086: the permission mode belongs to each chat thread, so a project
+    // never stores a default of its own.
+    expect(project?.defaultPermissionMode).toBeUndefined();
     expect(project?.planReview).toBe("always");
     expect(project?.prFeedbackReactions).toBe(true);
     expect(project?.shadowAgentDefault).toBe(true);
 
     // An explicit value still wins; clearing a default stops applying it.
-    await t.mutation(api.appSettings.setNewProjectDefaults, { defaultPermissionMode: null, prFeedbackReactions: false });
+    await t.mutation(api.appSettings.setNewProjectDefaults, { prFeedbackReactions: false });
     const second = await t.mutation(api.projects.create, {
       name: "Two",
       workspacePath: "/tmp/two",

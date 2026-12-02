@@ -17,6 +17,7 @@ export interface RoutingHintFacts {
   brief?: string;
   files?: string[];
   hard?: boolean;
+  orderedRoles?: string[];
 }
 
 /** The planning prompt's hint block (task part of the prompt). Empty without a hint. */
@@ -30,6 +31,12 @@ export function routingHintPromptLines(hint: RoutingHintFacts | null | undefined
     hint.files?.length ? `files named: ${hint.files.join(", ")}` : "",
     hint.brief ? `plan line: ${hint.brief}` : "",
   ].filter(Boolean);
+  // A named order is the user's own sequencing of the work, not a suggestion:
+  // one subtask per role, chained, one at a time.
+  const order = (hint.orderedRoles ?? []).map((role) => ROLES[role as keyof typeof ROLES]?.label ?? role);
+  if (order.length > 1) {
+    facts.push(`requested order: ${order.join(" → ")}`);
+  }
   if (facts.length === 0) return [];
   return [
     "",
@@ -37,5 +44,10 @@ export function routingHintPromptLines(hint: RoutingHintFacts | null | undefined
       ? "Routing hint (the user @mentioned this owner: route the implementing work to it):"
       : "Routing hint (from chat; a prior, override it when the request clearly needs another owner):",
     ...facts.map((fact) => `- ${fact}`),
+    ...(order.length > 1
+      ? [
+          "The requested order is how the work must run: one subtask per role, each depending on the previous one, and set maxConcurrency to 1. Only add another subtask for a role the order does not name when the request needs it.",
+        ]
+      : []),
   ];
 }

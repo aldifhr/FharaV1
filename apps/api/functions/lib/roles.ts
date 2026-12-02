@@ -134,10 +134,12 @@ export const ROLES: Record<RoleKey, RoleDefinition> = {
     description: "Technical architecture, technical decisions, risk evaluation.",
     registryDescription: "Technical architecture, technical decisions, risk evaluation.",
     workerDescription: "Technical architecture decisions, only when the planner flags one (new dependency, schema, auth boundary, API contract, infra split).",
-    // security-audit and project-coordination are not CTO capabilities:
-    // security-audit lives in Backend, project-coordination is system code.
-    capabilities: ["architecture", "research"],
-    registryCapabilities: ["architecture", "research"],
+    // code-review is the CTO's own review of a finished task's implementation
+    // diff (the plan's review node). security-audit and project-coordination
+    // are not CTO capabilities: security-audit lives in Backend,
+    // project-coordination is system code.
+    capabilities: ["architecture", "research", "code-review"],
+    registryCapabilities: ["architecture", "research", "code-review"],
     defaultTools: ["read_file"],
     permissions: { read: true, write: false, shell: "none", web: false, push: false, options: false },
     priority: 9,
@@ -275,8 +277,11 @@ export const ROLES: Record<RoleKey, RoleDefinition> = {
     workerDescription: "Growth strategy and measurable experiment design; read-only analysis, hands implementation to Frontend.",
     capabilities: ["growth-marketing"],
     registryCapabilities: ["growth-marketing"],
-    defaultTools: ["read_file"],
-    permissions: { read: true, write: false, shell: "none", web: false, push: false, options: false },
+    // Growth is the one fixed role that reads the public web: its claims about
+    // the market, competitors and positioning are grounded in what it can read,
+    // not in what it remembers. Read-only like the rest (write and shell off).
+    defaultTools: ["read_file", "web_reach"],
+    permissions: { read: true, write: false, shell: "none", web: true, push: false, options: false },
     priority: 6,
     maxConcurrency: 2,
     hint: "Analyze growth opportunities in the existing product and define measurable experiments with a hypothesis, metric and guardrail. Ground claims in what the repo or the user's data actually shows; never invent numbers. Read-only: do not edit files, run commands or push. Hand implementation to Frontend and analytics instrumentation to Backend. Report only your own subtask.",
@@ -307,12 +312,15 @@ function titleCaseRoleKey(key: string): string {
 
 /**
  * Capabilities a fixed role used to ship with and must no longer carry.
- * The sync otherwise only ever UNIONS defaults into existing rows, so a CTO
- * row seeded with `code-review` kept routing reviews to the CTO forever.
- * Only these are removed; capabilities a user added by hand are kept.
+ * The sync otherwise only ever UNIONS defaults into existing rows, so a
+ * revoked default must be named here or it never leaves the row.
+ * `code-review` is deliberately NOT revoked: the CTO owns the review node for
+ * a finished task, so a row that still carries it keeps it and a fresh row
+ * gains it from the seed. Only these are removed; capabilities a user added
+ * by hand are kept.
  */
 export const REVOKED_DEFAULT_CAPABILITIES: Readonly<Record<string, readonly string[]>> = {
-  cto: ["code-review", "security-audit", "project-coordination"],
+  cto: ["security-audit", "project-coordination"],
 };
 
 /** Permissions for a fixed role key (null for an unknown/custom role). */

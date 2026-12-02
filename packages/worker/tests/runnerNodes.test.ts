@@ -9,6 +9,7 @@ import { createNodeObserver, createStallReporter, logHeld, logRouted, logSkipped
 import { foldQaCheck } from "@/services/runner/nodes/qaNode";
 import { agentHasSlot, schedulerHooks, toSchedulerNodes } from "@/services/runner/nodes/nodeDispatcher";
 import { blockNode, createSiblingTracker, prerequisiteFailure, runNode, type NodeLifecycleEnv } from "@/services/runner/nodes/nodeLifecycle";
+import { NO_CHANGE_OUTPUT } from "@/execution/noChangeOutput";
 import { testPolicy } from "./helpers";
 
 /**
@@ -49,6 +50,7 @@ function harness(fields: Record<string, unknown> = {}) {
     loadAwareByKey: new Map(),
     performanceByKey: new Map(),
     lastPostedMessage: new Map(),
+    fixDepthByKey: new Map<string, number>(),
     loadSnapshot: new Map(),
     performanceScores: new Map(),
     performanceScoresAt: 0,
@@ -210,6 +212,30 @@ describe("nodes/nodeObserver", () => {
     expect(calls.filter((call) => call.name === "appendAgentMessage")).toHaveLength(1);
     expect(calls.filter((call) => call.name === "recordTokenUsage")).toHaveLength(1);
     expect(beats).toBe(4);
+  });
+
+  it("a loop fix that staged nothing posts no paragraph of its own", async () => {
+    const { ctx, calls } = harness({ fixDepthByKey: new Map([["fix_verify_1", 1]]) });
+    const observer = createNodeObserver({
+      ctx, nodeKey: "fix_verify_1", subtask: subtask("fix_verify_1"), agent: agent(), executionId: undefined,
+      beat: () => undefined, reportActivity: () => undefined, live: { push: () => undefined, line: () => undefined } as never,
+    });
+    // The stage card already says the round changed nothing.
+    await observer.onMessage(NO_CHANGE_OUTPUT);
+    expect(calls.filter((call) => call.name === "appendAgentMessage")).toHaveLength(0);
+    // A fix that did change something still answers for itself.
+    await observer.onMessage("Installed the missing dependency in package.json.");
+    expect(calls.filter((call) => call.name === "appendAgentMessage")).toHaveLength(1);
+  });
+
+  it("a planned node that staged nothing still answers", async () => {
+    const { ctx, calls } = harness();
+    const observer = createNodeObserver({
+      ctx, nodeKey: "a", subtask: subtask("a"), agent: agent(), executionId: undefined,
+      beat: () => undefined, reportActivity: () => undefined, live: { push: () => undefined, line: () => undefined } as never,
+    });
+    await observer.onMessage(NO_CHANGE_OUTPUT);
+    expect(calls.filter((call) => call.name === "appendAgentMessage")).toHaveLength(1);
   });
 });
 

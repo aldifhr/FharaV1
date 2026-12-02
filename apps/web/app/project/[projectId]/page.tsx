@@ -1,18 +1,18 @@
 import WorkspaceShell from "@/app/WorkspaceClient";
-import ChatSection from "./ChatSection";
+import ThreadMain from "@/components/thread/ThreadMain";
 import { useParams } from "@/lib/spaRouter";
 
 /**
- * A project's workspace at its canonical URL (`/project/:projectId`): team
- * chat, tasks and files. A thread opens in app state, or at its deep link
- * `/project/:projectId/:threadId` (see `app/project/[projectId]/[threadId]`).
- * Either way the same workspace shell renders.
+ * A project's thread workspace at its own URL (`/project/:projectId`): the
+ * thread list in the navigation column, and the selected thread's agents,
+ * execution, files, approvals and completion beside it. A thread also has its
+ * own address (`/project/:projectId/thread/:threadId`).
  */
 export default function ProjectPage() {
   const { projectId } = useParams<{ projectId: string }>();
   return (
     <WorkspaceShell projectId={projectId}>
-      <ChatSection />
+      <ThreadMain projectId={projectId} />
     </WorkspaceShell>
   );
 }

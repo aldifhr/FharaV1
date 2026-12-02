@@ -27,7 +27,7 @@ import { v, type Infer } from "@fhara/runtime/values";
 import type { Doc } from "@fhara/runtime/data";
 import { assertServiceToken } from "./lib/authz";
 import { normalizeClientId } from "./messages";
-import { permissionModeValidator, projectDefaultPermissionMode } from "./lib/permissionModes";
+import { permissionModeValidator, resolvedPermissionMode } from "./lib/permissionModes";
 import { mcpTaskStartDecision } from "./lib/mcpWritePolicy";
 import type { mcpWriteToolValidator } from "./lib/mcpWriteSchema";
 import { appendTaskEvent } from "./lib/taskEvents";
@@ -106,20 +106,21 @@ export const taskCreate = mutation({
     if (!project) return { kind: "refused" as const, reason: "project_not_found" };
     const command = cleanText(args.command, MCP_TEXT_MAX, "command");
     const title = (args.title?.trim() || (command.length > 80 ? `${command.slice(0, 80)}...` : command)).slice(0, 200);
-    let conversationId: Doc<"conversations">["_id"] | undefined;
+    let conversation: Doc<"conversations"> | null = null;
     if (args.conversationId !== undefined) {
       const id = ctx.db.normalizeId("conversations", args.conversationId);
-      const conversation = id ? await ctx.db.get(id) : null;
+      conversation = id ? await ctx.db.get(id) : null;
       if (!conversation || conversation.projectId !== project._id) {
         return { kind: "refused" as const, reason: "conversation_not_in_project" };
       }
-      conversationId = conversation._id;
     }
     const decision = mcpTaskStartDecision({
-      projectMode: projectDefaultPermissionMode(project),
+      // Plan 086: a request from a chat is capped by that thread's own mode;
+      // one with no chat by the project's legacy value, else the default.
+      ceiling: resolvedPermissionMode({ conversation, project }),
       ...(args.permissionMode ? { requestedMode: args.permissionMode } : {}),
       approved: args.approved === true,
-      fromChat: conversationId !== undefined,
+      fromChat: conversation !== null,
     });
     if (decision.kind === "refused") return { kind: "refused" as const, reason: decision.reason, message: decision.message };
     if (decision.kind === "start") {
@@ -139,7 +140,7 @@ export const taskCreate = mutation({
       permissionMode: decision.mode,
       source: "mcp",
       reason: decision.reason,
-      ...(conversationId ? { conversationId } : {}),
+      ...(conversation ? { conversationId: conversation._id } : {}),
       status: "draft",
       createdAt: now,
       updatedAt: now,

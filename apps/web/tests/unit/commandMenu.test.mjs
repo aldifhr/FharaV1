@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RECENT_THREADS, newTaskHref, recentThreads } from "../../lib/commandMenu.ts";
+import { RECENT_THREADS, newThreadHref, recentThreads } from "../../lib/commandMenu.ts";
 
 const row = (over) => ({
   id: over.id,
@@ -24,7 +24,7 @@ test("recentThreads: newest first, capped, with the sidebar href", () => {
   const out = recentThreads(rows);
   assert.equal(out.length, RECENT_THREADS);
   assert.deepEqual(out.slice(0, 2).map((r) => r.id), ["t9", "t8"]);
-  assert.equal(out[0].href, "/project/p1/t9");
+  assert.equal(out[0].href, "/project/p1/thread/t9");
 });
 
 test("recentThreads: drops nested fix tasks, keeps orphans, names untitled rows", () => {
@@ -45,6 +45,6 @@ test("recentThreads: empty and undefined input", () => {
   assert.deepEqual(recentThreads([]), []);
 });
 
-test("newTaskHref opens the project Kanban page with compose", () => {
-  assert.equal(newTaskHref("projects:abc"), "/tasks?project=projects%3Aabc&compose=1");
+test("newThreadHref opens the project's thread workspace, starting a thread", () => {
+  assert.equal(newThreadHref("projects:abc"), "/project/projects%3Aabc?compose=1");
 });

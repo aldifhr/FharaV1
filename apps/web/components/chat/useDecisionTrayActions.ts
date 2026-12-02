@@ -10,7 +10,7 @@ type Mutation = (args: any) => Promise<any>;
 type BindApproval = (approvalId: unknown) => { fingerprint?: string; shownAt?: number };
 
 /**
- * The "Decision needed" tray for a project chat: builds the ordered item list
+ * The "Decision needed" tray for a thread: builds the ordered item list
  * from the decisions read model, owns the pager/busy/confirm state, and runs
  * every action (command decisions, approvals, questions, option picks).
  * `sendToTray` lets the composer answer/decline the active item with free text.

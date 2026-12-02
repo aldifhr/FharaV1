@@ -35,13 +35,15 @@ export interface ExecutionPlan {
   maxConcurrency: number;
   subtasks: PlanSubtask[];
   /**
-   * Plan-level visual-QA intent. Decided once at planning time and consumed
-   * by the executor, so planning and execution can never disagree about
-   * whether screenshots/baselines/viewports are wanted. Absent on plans
-   * persisted before plan 011 — the executor then falls back to its legacy
-   * command heuristic.
+   * Plan-level screenshot/baseline-comparison intent. Responsive viewport
+   * checks are controlled independently by responsiveQa.
    */
   visualQa?: boolean;
+  /**
+   * Plan-level responsive-QA intent. Defaults to viewport checks unless
+   * the request explicitly prohibits them. Independent of screenshot QA.
+   */
+  responsiveQa?: boolean;
   /** Planner output only: why nodes were removed in a replan (stripped before persist). */
   replanRemovals?: Array<{ key: string; reasoning: string }>;
   /** Set on a replanned version: the diff, scope and reasoning (Replan Intelligence). */

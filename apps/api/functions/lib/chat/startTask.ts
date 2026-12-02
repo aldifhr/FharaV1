@@ -27,6 +27,31 @@ export type ChatTaskArgs = {
 
 export const TERMINAL_TASK_STATUSES = ["done", "rejected", "failed", "blocked", "cancelled"];
 
+/** How a live task's status reads in chat ("waiting for your approval", …). */
+export function liveTaskStatusText(status: string): string {
+  if (status === "needs_approval") return "waiting for your approval";
+  if (status === "waiting_input") return "waiting for your answer";
+  return status.replace("_", " ");
+}
+
+/**
+ * The line posted when the same command already has a live task. The creation
+ * path used to return silently, which reads as "nothing happened" — and a task
+ * parked in `paused` (a provider hold, a user pause) or `needs_approval` counts
+ * as live, so it would block every later attempt at the same work without ever
+ * saying so.
+ */
+export function duplicateTaskLine(task: { title: string; status: string }): string {
+  const status = liveTaskStatusText(task.status);
+  const next =
+    task.status === "paused"
+      ? "Resume it to continue."
+      : task.status === "needs_approval" || task.status === "waiting_input"
+        ? "Answer it to continue."
+        : "Finish or cancel it before asking for the same work again.";
+  return `Task already exists: "${task.title}" is ${status}. ${next}`;
+}
+
 /** Refusal copy for a request that targets a path outside the repository. */
 export function outsideRepoReply(text: string, outsidePath: string): string {
   const indonesian = /\b(hapus|ubah|edit|tambah\w*|buat\w*|dan|yang|tolong|jangan)\b/i.test(text) && /\b(dan|yang|tolong|hapus|buat\w*)\b/i.test(text);
@@ -67,7 +92,20 @@ async function createChatTask(
   const { api } = (await import("@fhara/runtime/api")) as any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- listByProject rows
   const existing = (await ctx.runQuery(api.tasks.listByProject, { projectId: args.projectId })) as any[];
-  if (existing.some((t) => t.command === opts.command && !TERMINAL_TASK_STATUSES.includes(t.status))) return; // already dispatched
+  const live = existing.find(
+    (t) => t.command === opts.command && !TERMINAL_TASK_STATUSES.includes(t.status)
+  );
+  if (live) {
+    // Never a silent no-op: name the task that already covers this exact
+    // request and how to move it forward.
+    await ctx.runMutation(internal.chatContext.insertSystemLine, {
+      projectId: args.projectId,
+      conversationId: args.conversationId,
+      replyToMessageId: args.userMessageId,
+      content: duplicateTaskLine(live),
+    });
+    return;
+  }
   const scope = { projectId: args.projectId, conversationId: args.conversationId, replyToMessageId: args.userMessageId };
   const { assignees, team } = opts;
   // Plan 022: one durable receipt per source (the offer's message, else the
@@ -133,6 +171,12 @@ export async function dispatchTaskFromChat(
     /** The one validated classifier result for this turn; no keyword fallback. */
     routing?: RoutingClassification | null;
     offer?: { assigneeAgentId?: string; hint?: RoutingHint } | null;
+    /**
+     * The roles the user (or the CTO's handoff) named, in order. Two or more
+     * ride on the task's routing hint, so the plan chains them instead of
+     * running them together.
+     */
+    orderedRoles?: string[];
   }
 ): Promise<void> {
   const { text, team, orchestrator } = opts;
@@ -169,7 +213,13 @@ export async function dispatchTaskFromChat(
     });
   }
   const routed = opts.offer || mentioned.length ? undefined : routedOwnersFromClassifier;
-  const hint = opts.offer?.hint ?? hintForCommand(text, team, { mentioned, ...(routed ? { routed } : {}) });
+  const baseHint = opts.offer?.hint ?? hintForCommand(text, team, { mentioned, ...(routed ? { routed } : {}) });
+  // A named order of two or more roles is the user's own sequencing: it rides
+  // on the hint so the planner chains one subtask per role.
+  const hint: RoutingHint =
+    opts.orderedRoles && opts.orderedRoles.length > 1
+      ? { ...baseHint, orderedRoles: opts.orderedRoles }
+      : baseHint;
   const assignees = resolveTaskAssignees({
     team,
     mentionedIds: mentioned.map((a) => a._id),

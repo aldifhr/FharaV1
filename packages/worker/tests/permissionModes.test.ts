@@ -3,7 +3,8 @@ import {
   AUTO_ACCEPT_DELETE_LIMIT,
   autoApprovalDecision,
   normalizePermissionMode,
-  projectDefaultPermissionMode,
+  resolvedPermissionMode,
+  threadPermissionMode,
 } from "@/api/functions/lib/permissionModes";
 import { applyOrRequestFixApproval } from "@/services/runner/fixApply";
 import { mayAutoApproveEdits, tryAutoApprove } from "@/services/runner/autoApprove";
@@ -43,14 +44,22 @@ describe("autoApprovalDecision", () => {
     expect(autoApprovalDecision("full_access", "apply_changes", { deletes: 50 }).auto).toBe(true);
   });
 
-  it("new tasks default to full access; existing unstamped tasks stay supervised (plan 034)", () => {
+  it("a thread carries its own default; an unstamped task stays supervised (plan 034/086)", () => {
     expect(normalizePermissionMode(undefined)).toBe("supervised");
     expect(normalizePermissionMode("bogus")).toBe("supervised");
-    expect(projectDefaultPermissionMode({})).toBe("full_access");
-    expect(projectDefaultPermissionMode({ defaultPermissionMode: "supervised" })).toBe("supervised");
-    expect(projectDefaultPermissionMode({ defaultPermissionMode: "auto_edits" })).toBe("auto_edits");
-    // Legacy project-level auto switch maps to full access.
-    expect(projectDefaultPermissionMode({ approvalMode: "auto" })).toBe("full_access");
+    // A thread that never chose starts in full access.
+    expect(threadPermissionMode(undefined)).toBe("full_access");
+    expect(threadPermissionMode({})).toBe("full_access");
+    expect(threadPermissionMode({ permissionMode: "supervised" })).toBe("supervised");
+    // The thread's own mode wins over a project's legacy value.
+    expect(
+      resolvedPermissionMode({ conversation: { permissionMode: "auto_edits" }, project: { defaultPermissionMode: "supervised" } })
+    ).toBe("auto_edits");
+    // No thread (a scheduled run, issue intake): the legacy project value, else the default.
+    expect(resolvedPermissionMode({ project: { defaultPermissionMode: "supervised" } })).toBe("supervised");
+    expect(resolvedPermissionMode({ project: {} })).toBe("full_access");
+    // An explicit pick always wins.
+    expect(resolvedPermissionMode({ requested: "supervised", conversation: { permissionMode: "full_access" } })).toBe("supervised");
   });
 });
 

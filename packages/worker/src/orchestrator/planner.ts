@@ -20,17 +20,17 @@ import { extractJson } from "@/utils/json";
 import { parseCtoDecision, type CtoDecision } from "./ctoDecision";
 import { planningPrompt, PLAN_NODE_INSTRUCTIONS } from "@/prompts/planner";
 import { ensureRoutable, gateArchitecture, normalizePlannerCapabilities } from "./planRouting";
-import type { RoutingHint } from "./planningHint";
+import { isBrowserVerificationHint, type RoutingHint } from "./planningHint";
 import { conversationReplyCapability, pickPlannerModelSource, UNROUTED_CONVERSATION_CAPABILITY } from "./plannerAgent";
 import { researchFanoutPlan, researchFanoutRequest } from "@/prompts/research";
-import { wantsVisualQa } from "@/utils/qaIntent";
+import { qaScope } from "@/execution/qaScope";
 import { defaultGatesForKind } from "@/api/functions/lib/subtaskContract";
 import { isBudgetExhaustedError } from "@/utils/budgetError";
 import type { Requirement } from "@/api/functions/lib/requirements";
 
-// The visual-QA intent heuristic lives in `@/utils/qaIntent` (the executor
-// reads it too); re-exported for existing importers.
-export { wantsVisualQa } from "@/utils/qaIntent";
+// What QA must check comes from the plan (execution/qaScope.ts); the
+// request can only forbid a part of it.
+export { qaScope } from "@/execution/qaScope";
 import type { ExecutionPolicy } from "./policy";
 import { parsePlanDue, withRequirements } from "./plannerResponse";
 export { parsePlanDue, withRequirements } from "./plannerResponse";
@@ -131,21 +131,44 @@ export async function createPlan(input: PlannerInput): Promise<PlannerResult> {
   if (input.signal?.aborted) {
     throw new Error("Planning aborted: the task was cancelled or timed out");
   }
+  // Verification intent is authoritative when it comes from structured chat
+  // routing, a hard mention of a browser-testing owner, or the semantic
+  // classifier's selected capability. Do not let a research-shaped text
+  // classification turn an explicit browser check into read-only research.
+  const verificationRequested =
+    input.classification.kind !== "command" &&
+    (isBrowserVerificationHint(input.routingHint) ||
+      (input.classification.kind !== "code_change" &&
+        input.classification.suggestedCapabilities[0] === CAPABILITY.BROWSER_TESTING));
+  if (verificationRequested) {
+    if (input.policy.qaMode === "never") {
+      throw new Error("Browser verification was requested, but QA is disabled by qaMode=never");
+    }
+    const hasBrowserTestingAgent = input.agents.some(
+      (agent) =>
+        isAgentEnabled(agent) &&
+        capabilitiesOf(agent).some((capability) => capability === CAPABILITY.BROWSER_TESTING)
+    );
+    if (!hasBrowserTestingAgent) {
+      throw new Error("Browser verification was requested, but no browser-testing agent is assigned to this task");
+    }
+    const forced = verificationPlan(
+      heuristicPlan(input),
+      input.command,
+      "testing",
+      input.policy.qaMode,
+      input.requirements?.map((requirement) => requirement.id) ?? []
+    );
+    if (!forced) throw new Error("Browser verification was requested, but no QA plan could be created");
+    return {
+      plan: withRequirements(withDefaultContracts(forced), input, null),
+      createdBy: "orchestrator",
+      notes: [...notes, "QA verification plan from structured verification intent"],
+    };
+  }
   // O7: an explicit `/research` task gets the fan-out plan (no planner call).
   const fanout = researchFanout(input, notes);
   if (fanout) return fanout;
-  // A chat-level verification hint is deterministic: skip the planner LLM,
-  // which keeps turning it into code work or an empty plan.
-  if (input.routingHint?.kind === "testing" && input.policy.qaMode !== "never") {
-    const forced = verificationPlan(heuristicPlan(input), input.command, "testing", input.policy.qaMode, input.requirements?.map((r) => r.id) ?? []);
-    if (forced) {
-          return {
-            plan: withRequirements(withDefaultContracts(forced), input, null),
-            createdBy: "orchestrator",
-            notes: [...notes, "QA verification plan from chat routing hint"],
-          };
-    }
-  }
   // O1: the planner has no persona. The run's CTO is the only model source;
   // a run without one fails instead of borrowing another agent's chain.
   const source = pickPlannerModelSource(input.agents);
@@ -402,6 +425,7 @@ export function stripQaNodes(plan: ExecutionPlan): ExecutionPlan {
   return {
     ...plan,
     visualQa: undefined,
+    responsiveQa: undefined,
     subtasks: plan.subtasks
       .filter((s) => !qaKeys.has(s.key))
       .map((s, index) => ({
@@ -425,7 +449,10 @@ export function applyPlanningHints(
     hasQaUrl?: boolean;
   }
 ): ExecutionPlan {
-  const forced = verificationPlan(plan, ctx.command, ctx.routingKind, ctx.policy.qaMode);
+  const forced =
+    ctx.classification.kind === "command"
+      ? null
+      : verificationPlan(plan, ctx.command, ctx.routingKind, ctx.policy.qaMode);
   if (forced) return applyPlanningHintsInner(forced, agents, ctx);
   if (ctx.policy.qaMode === "never") {
     return applyPlanningHintsInner(stripQaNodes(plan), agents, ctx);
@@ -521,13 +548,23 @@ function applyPlanningHintsInner(
       ctx.policy.qaMode === "always" ||
       (ctx.policy.qaMode !== "never" && qaWarranted({ ...plan, subtasks }, ctx.command));
     if (addQa) {
-      const visualQa = wantsVisualQa(ctx.command);
+      // The plan's own reading decides visual vs responsive; the request may
+      // only forbid one of them (qaScope).
+      const scope = qaScope(plan, ctx.command);
+      const visualQa = scope.visual;
+      const responsiveQa = scope.responsive;
       subtasks.push({
         key: uniqueKey("qa", subtasks),
-        title: visualQa ? "Verify responsive visuals" : "Validate HTML and browser reachability",
+        title: visualQa
+          ? "Verify responsive visuals"
+          : responsiveQa
+            ? "Check responsive layouts"
+            : "Validate HTML and browser reachability",
         description: visualQa
           ? PLAN_NODE_INSTRUCTIONS.qaVisual
-          : PLAN_NODE_INSTRUCTIONS.qaStructural, 
+          : responsiveQa
+            ? PLAN_NODE_INSTRUCTIONS.qaResponsive
+            : PLAN_NODE_INSTRUCTIONS.qaStructural,
         kind: "qa",
         capability: CAPABILITY.BROWSER_TESTING,
         dependencies: [review?.key ?? codeChangeKeys.at(-1) ?? ""].filter(Boolean),
@@ -539,11 +576,16 @@ function applyPlanningHintsInner(
   return {
     ...plan,
     strategy: subtasks.length > 1 ? "dag" : plan.strategy,
-    // Record the visual-QA decision on the plan itself: the executor reads
-    // this instead of re-parsing the command, so the two can never disagree.
+    // Record the QA scope on the plan itself: the executor, the QA loop and the
+    // approval card read this instead of re-parsing the command, so the three
+    // can never disagree. The planner's fields are kept; the request only
+    // forbids (qaScope).
     visualQa: subtasks.some((subtask) => subtask.kind === "qa")
-      ? wantsVisualQa(ctx.command)
+      ? qaScope(plan, ctx.command).visual
       : plan.visualQa,
+    responsiveQa: subtasks.some((subtask) => subtask.kind === "qa")
+      ? qaScope(plan, ctx.command).responsive
+      : plan.responsiveQa,
     subtasks: subtasks.map((subtask, index) => ({ ...subtask, order: index })),
   };
 }

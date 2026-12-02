@@ -25,10 +25,25 @@ export const MODEL_TIER_LABELS: Record<ModelTierKey, string> = {
 export const MODEL_TIER_HINTS: Record<ModelTierKey, string> = {
   planner: "Strong model for planning and decisions",
   reviewer: "Strong model for read-only review",
-  worker: "Frontend, Backend, QA, DevOps, Designer, Support, Researcher",
+  worker: "Lead, Frontend, Backend, QA, DevOps, Designer and Growth",
 };
 
-const WORKER_ROLES = new Set(["frontend", "backend", "qa", "devops", "designer", "support", "researcher"]);
+/**
+ * Every live role that is neither the CTO nor the reviewer works on the worker
+ * tier, plus the retired names old agent rows still store (support,
+ * researcher). A role missing here silently loses the project's worker model.
+ */
+const WORKER_ROLES = new Set([
+  "lead",
+  "frontend",
+  "backend",
+  "qa",
+  "devops",
+  "designer",
+  "growth",
+  "support",
+  "researcher",
+]);
 
 /** The tier a role resolves on; null for a role outside the fixed team. */
 export function tierForRole(role: string | undefined | null): ModelTierKey | null {

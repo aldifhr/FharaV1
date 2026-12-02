@@ -32,6 +32,10 @@ import {
   Sun,
   Monitor,
   Droplet,
+  Layers3,
+  Bird,
+  Snowflake,
+  Waves,
   Sparkles,
 } from "lucide-react";
 import LlmSettingsSection from "./LlmSettings";
@@ -383,13 +387,17 @@ function SettingsModal({
                 <>
                   <section className="rounded-xl border border-line bg-canvas p-3">
                     <h2 className="text-[13px] font-semibold">Theme</h2>
-                    <p className="mt-0.5 text-[11px] text-ink-3">Paper and Sky are light palettes; Graphite is the dark one. System follows the device appearance.</p>
-                    <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                    <p className="mt-0.5 text-[11px] text-ink-3">Paper, Sky, Flamingo, Glacier, and Lagoon are light palettes; Graphite and Ink are dark ones. System follows the device appearance.</p>
+                    <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8">
                       {(
                         [
                           { value: "light", label: "Paper", icon: Sun },
                           { value: "sky", label: "Sky", icon: Droplet },
+                          { value: "flamingo", label: "Flamingo", icon: Bird },
+                          { value: "glacier", label: "Glacier", icon: Snowflake },
+                          { value: "lagoon", label: "Lagoon", icon: Waves },
                           { value: "dark", label: "Graphite", icon: Moon },
+                          { value: "ink", label: "Ink", icon: Layers3 },
                           { value: "system", label: "System", icon: Monitor },
                         ] as const
                       ).map(({ value, label, icon: Icon }) => {

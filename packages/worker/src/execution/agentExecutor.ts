@@ -1,4 +1,5 @@
 import { markProgress } from "@/effects/observationContext";
+import { NO_CHANGE_OUTPUT } from "@/execution/noChangeOutput";
 import { createProviderForAgent, type GlobalLLMConfig, type LLMResult } from "@/llm";
 import {
   isTransientLlmError,
@@ -65,7 +66,7 @@ import {
 } from "@/tools/gitDiff";
 import { runSandboxedShell } from "@/execution/shellRun";
 import { sandboxStatus } from "@/tools/osSandbox";
-import { canWriteAny, permissionsForAgent, resolveRoleKey, shellDenial, writeDenial } from "@/utils/rolePolicy";
+import { canWriteAny, mayUseWebReach, permissionsForAgent, resolveRoleKey, shellDenial, writeDenial } from "@/utils/rolePolicy";
 import { buildOpencodePolicy } from "./opencodePolicy";
 import { toolLoopEnabled } from "./toolLoopFlag";
 import { dangerousCommandReason } from "@/api/functions/lib/commandRules";
@@ -83,7 +84,7 @@ import { contentReader } from "./escalation";
 import { MAX_EDIT_REFLECTIONS, failedEditPaths, resolveEditAnswer, type EditWorkingSet } from "./editAnswer";
 import { editFailureFeedback, type EditFailure } from "@/utils/editBlocks";
 import { runResponsiveQa } from "./qa";
-import { wantsVisualQa } from "@/utils/qaIntent";
+import { qaScope } from "./qaScope";
 import { getMcpRegistry, sessionAllowedForRole, type McpHooks, type McpRunConfig } from "@/mcp/registry";
 import { runMcpToolLoop } from "@/mcp/toolLoop";
 import type { McpToolDefinition } from "@/mcp/types";
@@ -93,7 +94,6 @@ import { SHOW_OPTIONS_TOOL, SHOW_OPTIONS_TOOL_NAME } from "@/review/showOptions"
 import { DESIGN_LOOKUP_TOOL, DESIGN_LOOKUP_TOOL_NAME, designLookup } from "@/design/designLookup";
 import { optionsInstruction } from "@/prompts/options";
 import {
-  agentAllowsWebReach,
   runWebReachTool,
   WEB_REACH_TOOL,
   WEB_REACH_TOOL_NAME,
@@ -379,8 +379,9 @@ async function runWebReachExploration(
 ): Promise<(ReturnType<typeof loopAnswer> & { toolCalls: number }) | null> {
   const config = input.webReach;
   if (!config) return null;
-  if (!agentAllowsWebReach(input.agent.supportedTools)) return null;
-  if (!permissionsForAgent(input.agent).web) return null;
+  // One predicate with the executor's own gate: the role may research the web
+  // and the agent declared the tool.
+  if (!mayUseWebReach(input.agent)) return null;
 
   const handles = handlesFor(input);
   const health = healthFor(input);
@@ -1797,7 +1798,7 @@ async function executeCodeChange(
   if (draft.files.length === 0) {
     // No-target rule: "Not found: … Checked: …" is the answer, said plainly.
     const notFound = (delegation?.findings ?? []).filter((finding) => /^not found\b/i.test(finding.trim()));
-    const output = notFound.length > 0 ? `${notFound.join("\n")}\nNo files were changed.` : "No file changes needed for this task.";
+    const output = notFound.length > 0 ? `${notFound.join("\n")}\nNo files were changed.` : NO_CHANGE_OUTPUT;
     await onMessage(output);
     return { status: "completed", output, meta: { filePaths: [], ...delegationMeta } };
   }
@@ -2017,9 +2018,9 @@ async function executeReview(
 async function executeQa(
   input: SubtaskExecutionInput
 ): Promise<SubtaskExecutionResult> {
-  const visualRegression =
-    input.plan.visualQa ??
-    wantsVisualQa(input.command);
+  const scope = qaScope(input.plan, input.command);
+  const visualRegression = scope.visual;
+  const responsive = scope.responsive;
   const report = await runResponsiveQa(input.workspacePath, {
     baseUrl: input.qaBaseUrl,
     signal: input.signal,
@@ -2028,6 +2029,7 @@ async function executeQa(
     // "no screenshots / no viewport testing" request can never fall through
     // to visual regression in the executor.
     visualRegression,
+    responsive,
     // Console errors that name none of these files (or are hydration
     // mismatches) are reported as pre-existing, not as a failed check.
     changedFiles: input.fileChanges.map((change) => change.filePath),
@@ -2061,14 +2063,18 @@ async function executeQa(
   const scopeNote = report.verdict === "blocked"
     ? ""
     : ` Executed checks cover only: page reachable, rendered with a visible body, no framework overlay, no console/page/network errors${
-        visualRegression ? ", screenshot comparison" : ""
+        responsive
+          ? ", horizontal overflow at desktop, tablet and mobile widths"
+          : ", one structural pass with no viewport checks"
+      }${
+        visualRegression ? ", screenshot comparison" : ", no screenshot comparison"
       }${assertionCount > 0 ? `, plus ${assertionCount} requirement-linked exact visible-text assertion(s)` : ". No task-specific criteria were asserted automatically."}`;
   const summary = `QA verdict: ${report.verdict} — ${
     report.verdict === "blocked"
       ? `QA could not run: ${report.blockedReason ?? "environment problem"}`
       : `${passedCount}/${report.checks.length} checks ok on ${checked}: ${report.checks
           .map((check) => `${check.label}=${check.status}`)
-          .join(", ")}${report.checks.length > 0 && !visualRegression ? ". No visual comparison — structural checks only" : ""}`
+          .join(", ")}`
   }.${requested ? ` Requested: "${requested}".` : ""}${scopeNote}`;
   await input.onMessage(summary);
 
@@ -2149,13 +2155,13 @@ async function executeReadOnly(
   }
 
   // Plan 036: the Agent Reach web tool is offered to read-only agents that
-  // declare it. The instruction then says the agent may read public web
-  // content, so it does not claim the repository is the only source.
+  // declare it and whose role may make web calls. The instruction then says the
+  // agent may read public web content, so it does not claim the repository is the
+  // only source.
   const webReachAvailable =
     (mode === "research" || mode === "audit") &&
     Boolean(input.webReach) &&
-    agentAllowsWebReach(input.agent.supportedTools) &&
-    permissionsForAgent(input.agent).web;
+    mayUseWebReach(input.agent);
 
   let instruction = readOnlyInstruction(mode, { webTool: webReachAvailable });
   if (toolLoopSection) instruction += toolLoopSection;

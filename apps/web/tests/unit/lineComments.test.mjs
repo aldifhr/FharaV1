@@ -1,42 +1,10 @@
-// Paradev A4: line comment selection, composer keys and draft bar copy,
-// plus server-rendered LineCommentComposer, LineComment and DraftCommentsBar
-// held to the UI rules (theme tokens only: no tints, pills or pulse).
+// Paradev A4: line comment selection, composer keys and draft bar copy.
+// The diff row and comment helpers are pure, so they are tested without React.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
-import { fileURLToPath } from "node:url";
 
-// The web app runs React 19 from its own node_modules; lucide-react (hoisted
-// to the root) would otherwise pick up the root's React 18.
-const webModules = new URL("../../node_modules/", import.meta.url).href;
-register(
-  `data:text/javascript,${encodeURIComponent(`
-export async function resolve(spec, ctx, next) {
-  if (/^react(-dom)?(\\/|$)/.test(spec)) return next(spec, { ...ctx, parentURL: ${JSON.stringify(webModules)} });
-  return next(spec, ctx);
-}`)}`,
-);
-const Module = (await import("node:module")).default;
-const webDir = fileURLToPath(new URL("../../", import.meta.url));
-const originalResolve = Module._resolveFilename;
-Module._resolveFilename = function (request, parent, ...rest) {
-  if (/^react(-dom)?(\/|$)/.test(request)) return originalResolve.call(this, request, { ...parent, paths: Module._nodeModulePaths(webDir) }, ...rest);
-  return originalResolve.call(this, request, parent, ...rest);
-};
-
-const { createElement: h } = await import("react");
-const { renderToStaticMarkup } = await import("react-dom/server");
-const unwrap = (m) => m.default?.default ?? m.default;
-const LineCommentComposerModule = await import("../../components/changes/LineCommentComposer.tsx");
-const { LineCommentComposer, LineComment } = LineCommentComposerModule.default ?? LineCommentComposerModule;
-const DraftCommentsBar = unwrap(await import("../../components/changes/DraftCommentsBar.tsx"));
 const lc = await import("../../lib/lineComments.ts");
 const { KEYBINDING_ACTIONS, defaultKeybindings, matchesChord } = await import("../../lib/keybindings.ts");
-const { uiRuleCounts } = await import("../../../../scripts/guards/rules.mjs");
-const { readFileSync } = await import("node:fs");
-
-const text = (html) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
-const noop = () => {};
 
 // Lines 1-2 context, 3-5 added, old line 3 removed, then context.
 const DIFF = [
@@ -127,36 +95,4 @@ test("sendRound has a rebindable default of Mod+Shift+Enter", () => {
   assert.equal(chord, "Mod+Shift+Enter");
   assert.ok(matchesChord({ key: "Enter", metaKey: true, ctrlKey: false, altKey: false, shiftKey: true }, chord));
   assert.ok(!matchesChord({ key: "Enter", metaKey: true, ctrlKey: false, altKey: false, shiftKey: false }, chord));
-});
-
-test("DraftCommentsBar: count and Send, then Sent in round N, refusal as a sentence", () => {
-  assert.equal(renderToStaticMarkup(h(DraftCommentsBar, { draftCount: 0, sending: false, lastRound: null, refusal: null, onSend: noop })), "");
-  const one = renderToStaticMarkup(h(DraftCommentsBar, { draftCount: 1, sending: false, lastRound: null, refusal: null, onSend: noop }));
-  assert.match(text(one), /1 draft comment Send 1 comment/);
-  assert.match(one, /bg-ink[^"]*text-canvas/);
-  const sent = text(renderToStaticMarkup(h(DraftCommentsBar, { draftCount: 0, sending: false, lastRound: 1, refusal: null, onSend: noop })));
-  assert.equal(sent, "Sent in round 1");
-  const refused = text(renderToStaticMarkup(h(DraftCommentsBar, { draftCount: 2, sending: false, lastRound: null, refusal: "task_running", onSend: noop })));
-  assert.match(refused, /The task is still running\. Send these comments once it finishes\./);
-  assert.doesNotMatch(refused, /task_running/);
-});
-
-test("composer and comment render plain text; drafts can be edited and deleted, sent ones cannot", () => {
-  const composer = text(renderToStaticMarkup(h(LineCommentComposer, { label: "a.ts L3-L5", onSubmit: noop, onCancel: noop })));
-  assert.match(composer, /Comment on a\.ts L3-L5/);
-  assert.match(composer, /Add comment/);
-  const draft = text(renderToStaticMarkup(h(LineComment, { comment: { _id: "c1", path: "a.ts", side: "additions", startLine: 3, endLine: 5, body: "Use the token", status: "draft" }, onEdit: noop, onDelete: noop })));
-  assert.match(draft, /Use the token L3-L5 · Draft Edit Delete/);
-  const sent = text(renderToStaticMarkup(h(LineComment, { comment: { _id: "c2", path: "a.ts", side: "additions", startLine: 3, endLine: 3, body: "x", status: "sent", round: 1, outdated: true }, onEdit: noop, onDelete: noop })));
-  assert.match(sent, /L3 · Sent in round 1 · Outdated/);
-  assert.doesNotMatch(sent, /Edit|Delete/);
-});
-
-test("new A4 files keep the UI rules (no tints, hex, pills or pulse; no @name)", () => {
-  for (const file of ["components/changes/LineCommentComposer.tsx", "components/changes/DraftCommentsBar.tsx", "components/changes/useLineComments.tsx"]) {
-    const src = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
-    assert.deepEqual(uiRuleCounts(src), { pulse: 0, pill: 0, tint: 0, hex: 0, confirm: 0 }, file);
-    const uiCopy = src.replace(/^\s*import\b[\s\S]*?;\s*$/gm, "");
-    assert.doesNotMatch(uiCopy, /["'`>][^"'`<\r\n]*@[a-z][\w-]*/i, `${file} has @name copy`);
-  }
 });

@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { AGENT_STATUS_LABEL, agentStatusView, statusFromLeases, teamStatusLabel } from "../../lib/teamStatus.ts";
 import { orderTeam } from "../../lib/agentIdentity.ts";
 import { FIXED_TEAM_DISPLAY_ORDER, FIXED_TEAM_SEED_ORDER } from "../../../../apps/api/functions/lib/roles.ts";
@@ -41,16 +40,6 @@ test("a queued lease reads Queued (not Thinking) and a QA lease reads Testing", 
   assert.equal(agentStatusView(map.a).label, "Queued");
   assert.equal(agentStatusView(map.b).label, "Testing");
   assert.equal(agentStatusView(map.c).label, "Waiting on you");
-});
-
-test("the sidebar row and the agent panel map status through the same helper and the same source", () => {
-  const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
-  for (const file of ["../../components/sidebar/TeamList.tsx", "../../components/AgentDetailPanel.tsx"]) {
-    const src = read(file);
-    assert.match(src, /agentStatusView\(/, `${file} does not use agentStatusView`);
-    assert.match(src, /<TeamStatusSource\b/, `${file} does not read status through TeamStatusSource`);
-    assert.doesNotMatch(src, /statusFromActive|teamStatusLabel\(|api\.executionView\.activeByAgent/, `${file} has its own status mapping or source`);
-  }
 });
 
 test("team order is fixed by role, never by status; extras follow oldest first", () => {

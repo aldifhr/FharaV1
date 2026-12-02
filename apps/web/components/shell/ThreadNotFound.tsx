@@ -2,9 +2,9 @@ import { Link } from "@/lib/spaRouter";
 import { projectHref } from "@/lib/threadTree";
 
 /**
- * Main view for a deep link whose thread id names nothing in this project
- * (`/project/:projectId/:threadId`): an unknown id, or a thread of another
- * project. Plain text and a way back; no tint.
+ * Main view for a deep link whose ids name nothing in this project
+ * (`/project/:projectId/thread/:threadId`): an unknown id, or a thread of
+ * another project. Plain text and a way back; no tint.
  */
 export default function ThreadNotFound({ projectId }: { projectId: string }) {
   return (
@@ -13,7 +13,7 @@ export default function ThreadNotFound({ projectId }: { projectId: string }) {
         <h1 className="text-[16px] font-semibold text-ink">Thread not found</h1>
         <p className="mt-1.5 text-[14px] text-ink-2">This link doesn&apos;t match a task or conversation in this project.</p>
         <Link href={projectHref(projectId)} className="mt-3 inline-block text-[13px] text-ink-3 hover:text-ink">
-          Back to project chat
+          Back to the project
         </Link>
       </div>
     </main>

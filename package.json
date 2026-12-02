@@ -39,19 +39,35 @@
     "mock:llm": "pnpm exec tsx scripts/mock-llm/server.ts",
     "test:fixtures-ui": "node e2e/fixtures-ui/run.mjs",
     "knip": "knip --include files,dependencies,devDependencies,unlisted,unresolved,binaries,duplicates",
-    "knip:all": "knip"
+    "knip:all": "knip",
+    "check": "spec check",
+    "gen": "spec gen",
+    "accept": "spec accept",
+    "new": "spec new",
+    "studio": "spec studio",
+    "postinstall": "vibestack link"
   },
   "devDependencies": {
     "@fhara/config": "workspace:*",
+    "@types/node": "^26.6.6",
     "concurrently": "^9.2.1",
     "electron": "^39.8.10",
     "knip": "^6.44.2",
     "oxlint": "^1.95.0",
+    "playwright": "^1.65.1",
+    "playwright-core": "^1.65.1",
     "tsx": "^4.23.15",
+    "vibelang": "0.0.13",
+    "vibelang-runtime": "0.0.13",
+    "vibestack": "https://github.com/lalalune/vibestack/releases/latest/download/vibestack.tgz",
     "wait-on": "^9.0.1"
   },
   "dependencies": {
     "@browserbasehq/stagehand": "^4.4.0",
     "skullet": "^0.0.3"
-  }
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "type": "module"
 }

@@ -5,6 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import {
   chromiumLaunchOptions,
+  checkLabelFor,
   devServerPortArgs,
   isBrowserRunnable,
   isLoopbackUrl,
@@ -29,6 +30,13 @@ const issue = (overrides: Partial<OutstandingIssue> = {}): OutstandingIssue => (
   source: "code-review",
   relatedFiles: ["a.ts"],
   ...overrides,
+});
+
+describe("responsive QA labels", () => {
+  it("uses viewport labels only when responsive checks are enabled", () => {
+    expect(checkLabelFor("mobile", true)).toBe("mobile viewport");
+    expect(checkLabelFor("structural", false)).toBe("structural check");
+  });
 });
 
 describe("QA pass scope (QA audit P0-2)", () => {
@@ -227,13 +235,38 @@ describe.skipIf(!chromiumPath || !existsSync(chromiumPath))("real browser QA (st
     await fs.rm(workspace, { recursive: true, force: true });
   });
 
-  it("serves a plain index.html and passes structural checks", async () => {
+  it("checks a plain index.html at desktop, tablet and mobile widths by default", async () => {
     await fs.writeFile(path.join(workspace, "index.html"), "<!doctype html><html><body><h1>Pricing</h1></body></html>");
     const report = await runResponsiveQa(workspace);
     expect(report.verdict).toBe("passed");
-    expect(report.checks.map((c) => c.label)).toEqual(["application reachable", "structural check"]);
-    // Structural mode writes no artefacts into the repo.
+    expect(report.checks.map((c) => c.label)).toEqual([
+      "application reachable",
+      "desktop viewport",
+      "tablet viewport",
+      "mobile viewport",
+    ]);
+    // Responsive structural checks write no screenshot artefacts into the repo.
     await expect(fs.access(path.join(workspace, ".qa"))).rejects.toThrow();
+  }, 60_000);
+
+  it("reports horizontal overflow at the affected viewport", async () => {
+    await fs.writeFile(
+      path.join(workspace, "index.html"),
+      "<!doctype html><html><body><div style=\"width: 500px; height: 20px\">Wide content</div></body></html>"
+    );
+    const report = await runResponsiveQa(workspace);
+    expect(report.verdict).toBe("failed");
+    expect(report.checks.find((check) => check.label === "mobile viewport")).toMatchObject({
+      status: "failed",
+      details: expect.stringContaining("Horizontal overflow"),
+    });
+  }, 60_000);
+
+  it("keeps a single structural pass when viewport checks are explicitly disabled", async () => {
+    await fs.writeFile(path.join(workspace, "index.html"), "<!doctype html><html><body><h1>Pricing</h1></body></html>");
+    const report = await runResponsiveQa(workspace, { responsive: false });
+    expect(report.verdict).toBe("passed");
+    expect(report.checks.map((check) => check.label)).toEqual(["application reachable", "structural check"]);
   }, 60_000);
 
   it("reports a same-origin sub-resource 404 with its URL (favicon ignored)", async () => {

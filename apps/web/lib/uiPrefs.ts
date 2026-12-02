@@ -32,6 +32,15 @@ const text = (key: string, defaultValue: string, maxLength = 500): PrefSpec<stri
   parse: (raw) => (raw.length <= maxLength ? raw : undefined),
 });
 
+const number = (key: string, defaultValue: number): PrefSpec<number> => ({
+  key,
+  defaultValue,
+  parse: (raw) => {
+    const value = Number(raw);
+    return Number.isFinite(value) && value > 0 ? value : undefined;
+  },
+});
+
 const UI_PREFS = {
   /** Diffs: side-by-side or unified. */
   diffView: oneOf("fhara:diff-view", "unified", ["unified", "split"] as const),
@@ -49,12 +58,18 @@ const UI_PREFS = {
   voiceAutoSend: bool("fhara:voice-auto-send", false),
   /** Threads: Enter sends (otherwise Ctrl/Cmd+Enter sends). */
   enterToSend: bool("fhara:enter-to-send", true),
+  /** Threads: the sidebar's thread list is shown. */
+  threadListOpen: bool("fhara:thread-list-open", true),
+  /** Navigation: the sidebar's column is closed on a wide window, leaving the project rail. */
+  sidebarCollapsed: bool("fhara:sidebar-collapsed", false),
   /** Threads: show streamed model output under running subtasks. */
   liveOutput: bool("fhara:live-output", true),
   /** Workspace: parent folder the New project form fills in. */
   projectsFolder: text("fhara:projects-folder", "", 500),
   /** Devices: desktop notification when something needs your attention. */
   notifyAttention: bool("fhara:notify-attention", false),
+  /** Sidebar: the bell counts what arrived after its last Clear all (ms). */
+  attentionClearedAt: number("fhara:attention-cleared-at", 0),
 } as const;
 
 export type UiPrefKey = keyof typeof UI_PREFS;

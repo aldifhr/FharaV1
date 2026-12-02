@@ -10,7 +10,7 @@ import { timingSafeEqual } from "node:crypto";
 import { openLocalDatabase } from "./db";
 import { isPublicEndpoint, registerModules } from "./runtime/registry";
 import { LocalExecutor } from "./runtime/executor";
-import { handleWebApiRoute, loadWebApiRoutes } from "./http/webApi";
+import { handleWebApiRoute, loadWebApiRoutes, watchWebApiRoutes } from "./http/webApi";
 import { checkRequest } from "./http/hostGuard";
 
 const PORT = Number(process.env.LOCAL_BACKEND_PORT ?? 8787);
@@ -57,6 +57,11 @@ async function main(): Promise<void> {
   registerModules(bundled.modules as Record<string, unknown>);
   const executor = new LocalExecutor(db);
   await loadWebApiRoutes();
+  // The web API routes are bundled from apps/web, outside the function bundle
+  // this process rebuilds: without a watcher an edit to one of them (a route's
+  // own list, or a module under apps/web/lib) is served from the old bundle
+  // until the backend is restarted by hand.
+  watchWebApiRoutes((message) => console.warn(`[local] ${message}`));
 
   const server = http.createServer(async (request, response) => {
     try {

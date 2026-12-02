@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sidebarScope } from "../../lib/sidebarScope.ts";
+import { sidebarScope, sidebarThreadsProject } from "../../lib/sidebarScope.ts";
 
 test("overview with no project filter is one combined view", () => {
   assert.deepEqual(sidebarScope({ pathname: "/" }), { scope: "overview", projectId: undefined });
@@ -20,8 +20,20 @@ test("a workspace route is project scope and ignores a stale query filter", () =
     scope: "project",
     projectId: "p3",
   });
-  assert.deepEqual(sidebarScope({ pathname: "/workspace/p4/chat", projectId: "p4" }), {
+  assert.deepEqual(sidebarScope({ pathname: "/workspace/p4", projectId: "p4" }), {
     scope: "project",
     projectId: "p4",
   });
+});
+
+
+test("the threads column follows the scoped project on every page", () => {
+  // Leaving the workspace for the inbox keeps the project's threads in the column.
+  const inbox = sidebarScope({ pathname: "/inbox", queryProjectId: "p2" });
+  assert.equal(sidebarThreadsProject({ scopedProjectId: inbox.projectId, workspaceList: false }), "p2");
+  // The workspace passes its own list: the column must not render a second one.
+  assert.equal(sidebarThreadsProject({ scopedProjectId: "p3", workspaceList: true }), undefined);
+  // The combined Overview has no project, so it lists none.
+  const overview = sidebarScope({ pathname: "/" });
+  assert.equal(sidebarThreadsProject({ scopedProjectId: overview.projectId, workspaceList: false }), undefined);
 });

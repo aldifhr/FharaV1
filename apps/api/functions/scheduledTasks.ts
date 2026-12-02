@@ -31,7 +31,7 @@ import { cenvRaw } from "@fhara/config/runtime";
 import { assertProjectAccess, getViewerId, visibleProjects } from "./lib/authz";
 import { loadAutomationHold } from "./lib/automationHold";
 import { isPersonalConversation } from "./lib/conversationShape";
-import { projectDefaultPermissionMode } from "./lib/permissionModes";
+import { resolvedPermissionMode } from "./lib/permissionModes";
 import { recordAudit } from "./lib/recordAudit";
 import { insertChatUserMessage } from "./chatContext";
 import { effectiveTimeZone } from "./lib/timeContext";
@@ -99,7 +99,9 @@ async function createScheduledTaskRow(ctx: MutationCtx, project: Doc<"projects">
     title,
     command,
     status: "queued",
-    permissionMode: task.target.permissionMode ?? projectDefaultPermissionMode(project),
+    // Plan 086: a scheduled run names no chat thread, so the mode is its own
+    // pick, else the project's legacy value, else the default.
+    permissionMode: task.target.permissionMode ?? resolvedPermissionMode({ project }),
     ...(project.shadowAgentDefault ? { shadowAgent: true } : {}),
     idempotencyKey: fireKey,
     updatedAt: Date.now(),

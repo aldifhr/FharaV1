@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseIntentResult, type IntentRoutingContext } from "./intent";
-import { buildIntentClassifierPrompt } from "../prompts/chat";
+import { buildAnswerGuidance, buildIntentClassifierPrompt, buildReplyFormatGuidance, OPTIONS_GUIDANCE } from "../prompts/chat";
 import { actionableRouting, parseRoutingClassification } from "./routingClassification";
 
 const routing: IntentRoutingContext = {
@@ -93,5 +93,50 @@ describe("intent classifier prompt: carries one-project context", () => {
     expect(prompt).toContain("saya cek deploy");
     expect(prompt).toContain("deploy terakhir gagal");
     expect(prompt).toContain("Perbaiki CI");
+  });
+});
+
+describe("the reply format: the classifier's reading decides, never a role name or a word list", () => {
+  it("carries wantsOptions from the classifier call", () => {
+    const asked = JSON.stringify({
+      intent: "ask",
+      subtype: "recommendation",
+      requiresWorkspace: true,
+      requiresExecution: false,
+      wantsOptions: true,
+      confidence: 0.9,
+      reasoning: "asked for alternatives",
+    });
+    expect(parseIntentResult(asked, routing)?.wantsOptions).toBe(true);
+    // Absent or false: one recommendation, a question, an explanation.
+    expect(parseIntentResult(answer(null, "ask"), routing)?.wantsOptions).toBe(false);
+  });
+
+  it("the classifier prompt asks for the flag and keeps it meaning-based", () => {
+    const prompt = buildIntentClassifierPrompt("i want to redesign the landing page, give me best option", null, {
+      roles: routing.roles,
+      team: [{ id: "des", name: "Félix", role: "designer" }],
+    });
+    expect(prompt).toContain('"wantsOptions":bool');
+    expect(prompt).toContain("Set wantsOptions=true when the user asks for alternatives");
+  });
+
+  it("one request gets one format, whichever teammate answers it", () => {
+    // Same request, answered by the Designer or by anyone else: the format
+    // follows the request, not the speaker's role.
+    for (const wantsOptions of [true, false]) {
+      const format = buildReplyFormatGuidance(wantsOptions);
+      const guidance = buildAnswerGuidance("recommendation", wantsOptions);
+      if (wantsOptions) {
+        expect(format).toBe(OPTIONS_GUIDANCE);
+        expect(guidance.join(" ")).toContain("alternatives the user can pick from");
+        // The recommendation line must not forbid the block it is asking for.
+        expect(guidance.join(" ")).not.toContain("No options block");
+      } else {
+        expect(format).toContain("Answer in prose");
+        expect(format).toContain("Do not output an [options] block");
+        expect(guidance.join(" ")).toContain("No options block");
+      }
+    }
   });
 });

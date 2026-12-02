@@ -1,9 +1,12 @@
 import { mutation, query } from "@fhara/runtime/functions";
+import type { QueryCtx } from "@fhara/runtime/functions";
+import type { Doc, Id } from "@fhara/runtime/data";
 import { v } from "@fhara/runtime/values";
 import { paginationOptsValidator } from "@fhara/runtime/server";
 import { decideResume, replayEncodedBytes, RESUME_MAX_REPLAY_EVENTS } from "./lib/eventResume";
-import { assertProjectAccess, getVisibleTask, visibleProjectIds } from "./lib/authz";
+import { assertProjectAccess, getAccessibleConversation, getVisibleTask, visibleProjectIds } from "./lib/authz";
 import { pageSize } from "./lib/historyPaging";
+import { threadTaskRows } from "./lib/threadTaskRows";
 
 export const listAll = query({
   args: { limit: v.optional(v.number()) },
@@ -149,5 +152,42 @@ export const pageEarlier = query({
       .order("desc")
       .take(size + 1);
     return { rows: taken.slice(0, size).reverse(), hasMore: taken.length > size };
+  },
+});
+
+
+/** Events one task contributes to a thread read (bounded per task). */
+const THREAD_EVENT_SLICE = 50;
+
+/** One task's newest events, newest first (the shared bounded read). */
+async function readTaskEvents(
+  ctx: QueryCtx,
+  taskId: Id<"tasks">,
+  limit: number
+): Promise<Doc<"taskEvents">[]> {
+  return await ctx.db
+    .query("taskEvents")
+    .withIndex("by_task_and_sequence", (q) => q.eq("taskId", taskId))
+    .order("desc")
+    .take(limit);
+}
+
+/**
+ * The newest events of one thread: the events of the tasks this thread
+ * started, newest first. A thread's browser and error banners read its own
+ * work, never another thread's events.
+ */
+export const listByConversation = query({
+  args: { conversationId: v.id("conversations"), limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    await getAccessibleConversation(ctx, args.conversationId);
+    const tasks = await threadTaskRows(ctx, args.conversationId);
+    const size = windowSize(args.limit);
+    const rows: Doc<"taskEvents">[] = [];
+    for (const task of tasks) {
+      rows.push(...(await readTaskEvents(ctx, task._id, Math.min(size, THREAD_EVENT_SLICE))));
+    }
+    rows.sort((a, b) => b._creationTime - a._creationTime);
+    return rows.slice(0, size);
   },
 });

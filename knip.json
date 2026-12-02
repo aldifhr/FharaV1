@@ -1,5 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
+  // `bwrap` is a system binary probed at runtime (bubblewrap on Linux), not a package.
+  "ignoreBinaries": ["bwrap"],
   "workspaces": {
     ".": {
       "entry": ["electron/main.cjs", "electron/preload.cjs", "scripts/*.mjs"],
@@ -10,15 +12,13 @@
         "app/**/{page,layout,route,loading,error,global-error,not-found,template,default}.{ts,tsx}",
         "tests/bench/*.bench.ts"
       ],
-      "project": ["**/*.{ts,tsx,mjs}"],
-      "ignoreDependencies": ["tailwindcss", "tw-animate-css"]
+      "project": ["**/*.{ts,tsx,mjs,css}"]
     },
     "apps/api": {
       // The backend's modules are loaded by name through the runtime registry,
       // so every function module is an entry point.
       "entry": ["functions/**/*.ts"],
-      "project": ["functions/**/*.ts"],
-      "ignoreDependencies": ["vite"]
+      "project": ["functions/**/*.ts"]
     },
     "packages/worker": {
       "entry": ["tests/**/*.test.ts"],

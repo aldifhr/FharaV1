@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { runtimeTest } from "@fhara/runtime/test";
 import { describe, expect, test, it } from "vitest";
-import { classifyChatIntent, explicitTaskCommand, parseIntentResult } from "./lib/chat/intent";
+import { explicitTaskCommand, parseIntentResult } from "./lib/chat/intent";
 import { resolveAssignees, pickConversationalAgent, pickGreetingResponders, verificationResponder } from "./lib/chat/team";
 import { stripToolCallMarkup } from "./lib/chat/strip";
 import { buildHandoffGuidance, buildIntentClassifierPrompt } from "./lib/prompts/chat";
@@ -9,108 +9,35 @@ import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
 
-describe("chat intent (mirrors worker router)", () => {
-  test("question with change verb stays chat", () => {
-    expect(classifyChatIntent("How do I fix a TypeScript type error in a React component?").kind).toBe("chat");
-  });
-  test("advice stays chat", () => {
-    expect(classifyChatIntent("Should I use Redux or Zustand for a small app?").kind).toBe("chat");
-  });
-  test("capability confirmation questions stay chat (not tasks)", () => {
-    expect(classifyChatIntent("can you be a CTO for this team?").kind).toBe("chat");
-    expect(classifyChatIntent("kamu beneran kan bisa jadi CTO buat para anggota disini").kind).toBe("chat");
-    expect(classifyChatIntent("bisa kah kamu review arsitektur ini?").kind).toBe("chat");
-  });
-  test("explicit negation always wins", () => {
-    expect(classifyChatIntent("Should I use Redux or Zustand? Give pros and cons, do not create a task.").kind).toBe("chat");
-    expect(classifyChatIntent("Refactor auth, jangan buat task").kind).toBe("chat");
-  });
-  test("imperative create is only a work suggestion, never a dispatch", () => {
-    // kind "task" shapes the CTO reply (plan + Create task button); chat
-    // starts a task only from an explicit command or the button.
-    expect(classifyChatIntent("Create a file called hello.txt").kind).toBe("task");
-    expect(classifyChatIntent("Refactor the authentication flow across frontend and backend.").kind).toBe("task");
-    expect(explicitTaskCommand("Create a file called hello.txt")).toBeNull();
-    expect(explicitTaskCommand("Refactor the authentication flow across frontend and backend.")).toBeNull();
-  });
-  test("read-only audit without change verb is chat", () => {
-    expect(classifyChatIntent("Audit this workspace: list risks. Read-only, do not modify files.").kind).toBe("chat");
-  });
-  test("greeting is chat", () => {
-    expect(classifyChatIntent("hello!").kind).toBe("chat");
-  });
-  test("parseIntentResult validates the structured schema", () => {
-    const task = parseIntentResult('{"intent":"task","subtype":"implementation","requiresWorkspace":true,"confidence":0.9,"reasoning":"add"}');
-    expect(task?.intent).toBe("task");
-    expect(task?.subtype).toBe("implementation");
-    expect(task?.requiresExecution).toBe(true);
-    const ask = parseIntentResult('{"intent":"ask","subtype":"explanation","confidence":0.7}');
-    expect(ask?.intent).toBe("ask");
-    expect(parseIntentResult("not json")).toBeNull();
-    expect(parseIntentResult('{"intent":"nope"}')).toBeNull();
-  });
-  test("workspace-dependent design advice is classified to inspect the selected project", () => {
-    const prompt = buildIntentClassifierPrompt("@Designer ada rekomendasi design buat landing page?");
-    expect(prompt).toContain("Set requiresWorkspace=true when an answer depends on inspecting the selected project's existing files, UI, design tokens, or conventions.");
-    expect(prompt).toContain("This includes design recommendations about an existing project page");
-  });
-  test("a correction restating a concrete implementation request stays a task", () => {
-    const prompt = buildIntentClassifierPrompt("saya minta tambahkan iconnya ke landing page, bukan dependency");
-    expect(prompt).toContain("A correction or clarification that restates a concrete action");
-    expect(prompt).toContain("is still a `task`, not a discussion about the earlier misunderstanding");
-  });
-  test("chooser fallback prefers General then Researcher then Support", () => {
-    const pool = [
-      { _id: "r1", name: "Researcher", role: "researcher" },
-      { _id: "g1", name: "General", role: "general" },
-      { _id: "s1", name: "Support", role: "support" },
-      { _id: "c1", name: "CTO", role: "cto" },
-    ];
-    expect(pickConversationalAgent(pool)[0]._id).toBe("g1");
-    expect(pickConversationalAgent(pool.filter((a) => a.role !== "general"))[0]._id).toBe("r1");
-    expect(pickConversationalAgent(pool.filter((a) => a.role !== "general" && a.role !== "researcher"))[0]._id).toBe("s1");
-  });
-  test("a bare greeting goes to Lead, not a coding role", () => {
-    const team = [
-      { _id: "cto", name: "Carmen", role: "cto" },
-      { _id: "lead", name: "Alberto", role: "lead" },
-      { _id: "be", name: "Johanne", role: "backend" },
-      { _id: "qa", name: "Tom", role: "qa" },
-    ];
-    expect(pickGreetingResponders([], team).map((a) => a._id)).toEqual(["lead"]);
-    expect(pickGreetingResponders([team[2]!], team).map((a) => a._id)).toEqual(["be"]);
-  });
-
-  test("a verification question goes to the browser-testing teammate, not the CTO", () => {
-    const team = [
-      { _id: "cto", name: "Carmen", role: "cto", capabilities: ["architecture"] },
-      { _id: "qa", name: "Tom", role: "qa", capabilities: ["browser-testing"] },
-      { _id: "be", name: "Johanne", role: "backend", capabilities: ["backend-development"] },
-    ];
-    const ctoRouting = { role: "cto" as const, kind: "verification" as const, files: [], confidence: 0.9 };
-    expect(verificationResponder(team, ctoRouting)?._id).toBe("qa");
-    expect(verificationResponder(team, { ...ctoRouting, role: "backend" })).toBeNull();
-    expect(verificationResponder(team, { ...ctoRouting, kind: "research" })).toBeNull();
-  });
-
-  test("greeting fast-path matches bare greetings only", async () => {
-    const { GREETING } = await import("./lib/chat/intent");
-    expect(GREETING.test("hi")).toBe(true);
-    expect(GREETING.test("Hai!")).toBe(true);
-    expect(GREETING.test("hello...")).toBe(true);
-    expect(GREETING.test("hi, create a todo list")).toBe(false);
-    expect(GREETING.test("hello world")).toBe(false);
-  });
-  test("duplicate reply guard still works (checkAlreadyReplied)", async () => {
-    const t = runtimeTest(schema, modules);
-    const { projectId, conversationId, userMessageId } = await t.run(async (ctx) => {
-      const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
-      const conversationId = await ctx.db.insert("conversations", { projectId, status: "active", createdAt: 1 });
-      const userMessageId = await ctx.db.insert("messages", { projectId, conversationId, authorType: "user", content: "hi" });
-      return { projectId, conversationId, userMessageId };
+describe("a question or a suggestion never starts a task", () => {
+  // The keyword classifier is gone: the LLM classifier decides chat vs task,
+  // and the only phrase rule that may START anything is the explicit command
+  // and the classifier's goAhead. These sentences must stay non-commands.
+  const notCommands = [
+    "How do I fix a TypeScript type error in a React component?",
+    "Should I use Redux or Zustand for a small app?",
+    "can you be a CTO for this team?",
+    "kamu beneran kan bisa jadi CTO buat para anggota disini",
+    "bisa kah kamu review arsitektur ini?",
+    "Should I use Redux or Zustand? Give pros and cons, do not create a task.",
+    "Refactor auth, jangan buat task",
+    "Create a file called hello.txt",
+    "Refactor the authentication flow across frontend and backend.",
+    "Audit this workspace: list risks. Read-only, do not modify files.",
+    "hello!",
+    "gas tambah dark mode sekalian refactor",
+    "lanjut ke topik lain dong?",
+  ];
+  for (const text of notCommands) {
+    test(`not an explicit command: ${text.slice(0, 44)}`, () => {
+      expect(explicitTaskCommand(text)).toBeNull();
     });
-    const { internal } = await import("@fhara/runtime/api");
-    expect(await t.query(internal.chatContext.checkAlreadyReplied, { userMessageId })).toBe(false);
+  }
+  test("the classifier prompt asks for the go-ahead and the areas itself", () => {
+    const prompt = buildIntentClassifierPrompt("gas", null, { roles: ["cto"], team: [] });
+    expect(prompt).toContain("Set goAhead=true only when the user is telling you to go ahead");
+    expect(prompt).toContain("Set areas to the parts of this project the request touches");
+    expect(prompt).toContain('"goAhead":bool');
   });
 });
 

@@ -56,8 +56,6 @@ export const FIXTURE_PROJECT_TABLES = [
   "taskPushes",
   "sideEffects",
   "memories",
-  "threadStreams",
-  "eventBodies",
   "subtaskLive",
   "plans",
   "subtasks",

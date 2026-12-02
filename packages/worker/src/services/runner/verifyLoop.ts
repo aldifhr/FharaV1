@@ -75,7 +75,10 @@ async function verificationLoopBody(ctx: RunContext): Promise<"failed" | "cancel
         });
       },
     });
-    // Plan 019: one verification card per run in the task's chat.
+    // Plan 019: ONE verification card for the run, updated in place: a
+    // failing check, its fix round, the re-run and a re-verify after a QA fix
+    // all land on the same card, so the thread reads as one row per stage
+    // instead of one card per attempt.
     await postStageCard(deps.api, {
       taskId,
       projectId: project._id,
@@ -88,7 +91,7 @@ async function verificationLoopBody(ctx: RunContext): Promise<"failed" | "cancel
         steps: deps.policy.verificationIncludeBuild === false
           ? ["typecheck", "lint", "test"]
           : ["typecheck", "lint", "test", "build"],
-        idempotencyKey: `verify:${phase}:${verifyIteration}:${startedAt}`,
+        idempotencyKey: "verify:stage",
       }),
     });
     const failedChecks = verification.checks.filter((c) => c.status === "failed");
@@ -211,6 +214,33 @@ async function verificationLoopBody(ctx: RunContext): Promise<"failed" | "cancel
         return "failed";
       }
       continue;
+    }
+    // A fixer that completed without producing a file ("No file changes
+    // needed for this task"): verification would re-run against the same
+    // content and report the same failure, so no further round can pass. One
+    // spent attempt, said plainly, instead of asking for the same fix again
+    // and then replanning (live run: a dependency was never installed, both
+    // fix rounds changed nothing, and the replan asked a fixer to edit the
+    // lockfile).
+    if ((state.appliedFilesBySubtask.get(fixSubtask.key) ?? []).length === 0) {
+      const checks = failedChecks.map((c) => c.name).join(", ");
+      const reason = `${fixSubtask.key} produced no file change`;
+      await deps.api
+        .updateSubtask({ taskId, key: fixSubtask.key, status: "skipped", error: reason.slice(0, 500) })
+        .catch(() => undefined);
+      await deps.api
+        .logEvent({
+          taskId,
+          projectId: project._id,
+          type: "verification.fix_no_change",
+          payload: { iteration: verifyIteration + 1, phase, error: reason.slice(0, 500) },
+          level: "warn",
+        })
+        .catch(() => undefined);
+      const message = `Verification failed: ${checks} still failing and ${reason}, so re-running the check on the same code cannot pass`;
+      state.feedback.push(message);
+      state.terminalFailure ??= message;
+      return "failed";
     }
     // Exec-pipeline: the fix made a new snapshot; it is re-reviewed before
     // it lands and verification re-runs (a rejection loops through the

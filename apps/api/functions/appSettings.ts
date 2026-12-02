@@ -11,7 +11,6 @@ import type { DataModel, Doc, Id } from "@fhara/runtime/data";
 import { v } from "@fhara/runtime/values";
 import { assertRegistryWriteAccess } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
-import { permissionModeValidator } from "./lib/permissionModes";
 import { planReviewSetting } from "./schema";
 import { normalizeMainBranch } from "./lib/taskBranch";
 import {
@@ -47,7 +46,6 @@ export async function loadNewProjectDefaults(ctx: Ctx) {
   return {
     mainBranch: row?.defaultBaseBranch,
     approvalMode: row?.newProjectApprovalMode,
-    defaultPermissionMode: row?.newProjectPermissionMode,
     planReview: row?.newProjectPlanReview,
     prFeedbackReactions: row?.newProjectPrFeedback,
     shadowAgentDefault: row?.newProjectShadowAgent,
@@ -90,7 +88,6 @@ export const get = query({
       defaultBaseBranch: row?.defaultBaseBranch ?? "",
       newProject: {
         approvalMode: row?.newProjectApprovalMode ?? null,
-        defaultPermissionMode: row?.newProjectPermissionMode ?? null,
         planReview: row?.newProjectPlanReview ?? null,
         prFeedbackReactions: row?.newProjectPrFeedback ?? false,
         shadowAgentDefault: row?.newProjectShadowAgent ?? false,
@@ -212,7 +209,6 @@ export const setNewProjectDefaults = mutation({
   args: {
     defaultBaseBranch: v.optional(v.string()),
     approvalMode: v.optional(v.union(v.literal("ask"), v.literal("auto"), v.null())),
-    defaultPermissionMode: v.optional(v.union(permissionModeValidator, v.null())),
     planReview: v.optional(v.union(planReviewSetting, v.null())),
     prFeedbackReactions: v.optional(v.boolean()),
     shadowAgentDefault: v.optional(v.boolean()),
@@ -230,10 +226,6 @@ export const setNewProjectDefaults = mutation({
     if (args.approvalMode !== undefined) {
       patch.newProjectApprovalMode = args.approvalMode ?? undefined;
       changed.push("approvalMode");
-    }
-    if (args.defaultPermissionMode !== undefined) {
-      patch.newProjectPermissionMode = args.defaultPermissionMode ?? undefined;
-      changed.push("defaultPermissionMode");
     }
     if (args.planReview !== undefined) {
       patch.newProjectPlanReview = args.planReview ?? undefined;

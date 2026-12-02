@@ -132,12 +132,13 @@ describe("one definition of 'needs you'", () => {
 
   test("a legacy direct thread (removed 2026-11-12) is never a question, idle or asking", async () => {
     const { t, projectId, otherId } = await seed();
-    const { idle, asking, fe } = await t.run(async (ctx) => {
+    const { idle, asking, fe, conversationId } = await t.run(async (ctx) => {
       const fe = (await ctx.db.query("agents").collect()).find((a) => a.role === "frontend")!._id;
       const direct = { role: "frontend", agentId: fe, engine: "opencode-acp", status: "idle", lastSeq: 2, deliveredSeq: 2 } as const;
-      const idle = await ctx.db.insert("tasks", { projectId, title: "Blurry header logo", command: "", status: "waiting_input", mode: "direct", direct, assignedAgentIds: [fe], updatedAt: Date.now() });
-      const asking = await ctx.db.insert("tasks", { projectId: otherId, title: "Direct ask", command: "", status: "waiting_input", mode: "direct", direct, pendingQuestion: "Which logo file?", assignedAgentIds: [fe], updatedAt: Date.now() });
-      return { idle, asking, fe };
+      const conversationId = await ctx.db.insert("conversations", { projectId, kind: "project", status: "active", createdAt: 1 });
+      const idle = await ctx.db.insert("tasks", { projectId, conversationId, title: "Blurry header logo", command: "", status: "waiting_input", mode: "direct", direct, assignedAgentIds: [fe], updatedAt: Date.now() });
+      const asking = await ctx.db.insert("tasks", { projectId: otherId, conversationId, title: "Direct ask", command: "", status: "waiting_input", mode: "direct", direct, pendingQuestion: "Which logo file?", assignedAgentIds: [fe], updatedAt: Date.now() });
+      return { idle, asking, fe, conversationId };
     });
     const needs = await t.query(api.shell.needsYou, {});
     expect(needs.items.some((i) => i.taskId === idle)).toBe(false);
@@ -149,8 +150,9 @@ describe("one definition of 'needs you'", () => {
     expect((await t.query(api.overview.get, {})).needsYou.total).toBe(needs.total);
     const counts = await t.query(api.shell.projectCounts, {});
     expect(counts[projectId as string]?.needsYou).toBe(1);
-    const tray = await t.query(api.shell.decisionsForProject, { projectId });
+    const tray = await t.query(api.shell.decisionsForThread, { projectId, conversationId });
     expect(tray!.questions.some((q) => q.taskId === idle)).toBe(false);
+    expect(tray!.questions.some((q) => q.taskId === asking)).toBe(false);
     const team = await t.query(api.shell.teamStatus, { projectId });
     expect(team[fe as string]?.status).not.toBe("needs_you");
   });

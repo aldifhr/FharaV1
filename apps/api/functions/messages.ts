@@ -1,5 +1,6 @@
 import { query, mutation, internalMutation, internalQuery, type QueryCtx } from "@fhara/runtime/functions";
 import { v } from "@fhara/runtime/values";
+import type { Doc } from "@fhara/runtime/data";
 import { declineWaitingCommands } from "./commandApprovals";
 import { ensureChatConversation } from "./conversations";
 import { insertChatUserMessage } from "./chatContext";
@@ -19,21 +20,6 @@ import { projectTeamIds } from "./lib/projectTeam";
 import { syncConversationThread } from "./lib/threadIndex";
 import { pageSize, turnPreview, TURN_OUTLINE_SCAN_MAX } from "./lib/historyPaging";
 
-export const listByProject = query({
-  args: { projectId: v.id("projects"), limit: v.optional(v.number()) },
-  handler: async (ctx, args) => {
-    await assertProjectAccess(ctx, args.projectId);
-    // Newest N, returned oldest-first: `.order("asc").take(n)` returned the
-    // OLDEST n rows, so chats past the cap stopped showing new replies.
-    const newest = await ctx.db
-      .query("messages")
-      .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-      .order("desc")
-      .take(Math.min(Math.max(args.limit ?? 500, 1), 1000));
-    return newest.reverse();
-  },
-});
-
 export const listByTask = query({
   args: { taskId: v.id("tasks") },
   handler: async (ctx, args) => {
@@ -45,12 +31,14 @@ export const listByTask = query({
       .withIndex("by_task", (q) => q.eq("taskId", args.taskId))
       .order("desc")
       .take(500);
+    // A task is its own thread: the chat it was started in keeps its own row
+    // in the sidebar (`threadIndex`), so its messages stay there instead of
+    // showing up here as well.
     return newest.reverse();
   },
 });
 
-/** Pin/unpin one message. Pins are project-scoped; the header chip count
- *  reads listPinned for the active conversation (or the project). */
+/** Pin/unpin one message. A thread keeps its own pins (threads.list). */
 export const togglePin = mutation({
   args: { messageId: v.id("messages"), pinned: v.boolean() },
   handler: async (ctx, args) => {
@@ -59,30 +47,6 @@ export const togglePin = mutation({
     await assertMessageAccess(ctx, message);
     await ctx.db.patch(message._id, { pinned: args.pinned });
     return true;
-  },
-});
-
-/** Pinned messages for one project (optionally scoped to a conversation),
- *  newest first, for the header pin chip. */
-export const listPinned = query({
-  args: {
-    projectId: v.id("projects"),
-    conversationId: v.optional(v.id("conversations")),
-  },
-  handler: async (ctx, args) => {
-    await assertProjectAccess(ctx, args.projectId);
-    const rows = await ctx.db
-      .query("messages")
-      .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-      .order("desc")
-      .take(1000);
-    return rows
-      .filter(
-        (row) =>
-          row.pinned === true &&
-          (!args.conversationId || row.conversationId === args.conversationId)
-      )
-      .slice(0, 100);
   },
 });
 
@@ -152,11 +116,11 @@ export const getConversationHistoryForCompaction = internalQuery({
     await assertProjectAccess(ctx, args.projectId);
     const rows = await ctx.db
       .query("messages")
-      .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
+      .withIndex("by_conversation", (q) => q.eq("conversationId", args.conversationId))
       .order("desc")
       .take(200);
     const eligible = rows
-      .filter((m) => !m.taskId && m.conversationId === args.conversationId)
+      .filter((m) => !m.taskId)
       .reverse()
       .map((m) => ({ authorType: m.authorType, content: m.content }));
     return eligible;
@@ -332,7 +296,8 @@ export function normalizeClientId(raw: string | undefined): string | undefined {
  * reply schedule commit together, which also lets the web draw the bubble
  * optimistically. `clientId` makes it idempotent: a retried or
  * double-submitted send with the same id returns the existing row and
- * schedules nothing.
+ * schedules nothing. A send that names no conversation goes to the
+ * project's own thread.
  */
 export const send = mutation({
   args: {
@@ -340,7 +305,7 @@ export const send = mutation({
     content: v.string(),
     preferredAgentIds: v.optional(v.array(v.id("agents"))),
     conversationId: v.optional(v.id("conversations")),
-    /** Plan 020: permission mode for a task this message dispatches. */
+    /** Plan 086: the thread's permission mode; it becomes the thread's default. */
     permissionMode: v.optional(permissionModeValidator),
     /** Plan 055: the composer's model pick for this turn (absent = Auto). */
     preferredModelRowId: v.optional(v.id("llmModels")),
@@ -371,9 +336,10 @@ export const send = mutation({
         };
       }
     }
-    // Plan 007: resolve (or create) the project's active conversation and sync
-    // the caller's participant selection into it before the reply runs, so
-    // participation is persisted rather than recomputed per message.
+    // Plan 007: resolve the thread this send belongs to (a send with no
+    // conversation goes to the project's own thread) and sync the caller's
+    // participant selection into it before the reply runs, so participation
+    // is persisted rather than recomputed per message.
     // Only skills the project's team carries (what the "/" menu lists).
     const project = await ctx.db.get(args.projectId);
     const teamAgents = args.invokedSkills?.length
@@ -384,6 +350,9 @@ export const send = mutation({
       projectId: args.projectId,
       conversationId: args.conversationId,
       preferredAgentIds: args.preferredAgentIds,
+      // Plan 086: the thread keeps the mode it is used in, so its new tasks
+      // default to it instead of to a project-wide setting.
+      ...(args.permissionMode ? { permissionMode: args.permissionMode } : {}),
     });
     const messageId = await insertChatUserMessage(ctx, {
       projectId: args.projectId,
@@ -412,19 +381,28 @@ export const send = mutation({
 });
 
 /**
- * Thread reply: posts a plain user message to a task thread without going
- * through the LLM send pipeline. No `queueStatus` is set, so the worker
- * never claims it. When `alsoSendToChat` is set, a second copy lands in the
- * project chat (no taskId).
+ * Thread message: posts the user's message into a task's thread without going
+ * through a chat send. No `queueStatus` is set, so the worker never claims it,
+ * and no task is created.
+ *
+ * A thread message that addresses a teammate ("@Frontend …") invokes that
+ * teammate: the addressed ids are stored on the message as the turn's
+ * recipients and the existing chat turn (`chat.replyToChat`) answers in THIS
+ * thread. That is the same chat lane the project chat uses — the CTO stays the
+ * one planning authority, and nothing here routes work, dispatches agents or
+ * creates a task. A message with no @mention schedules no reply at all.
  */
 export const insertThreadMessage = mutation({
   args: {
     projectId: v.id("projects"),
     taskId: v.id("tasks"),
     content: v.string(),
-    alsoSendToChat: v.optional(v.boolean()),
     /** Thread "Reply": the earlier message in this task thread it quotes. */
     quotedMessageId: v.optional(v.id("messages")),
+    /** Thread workspace: the teammates the user @addressed (registry roles). */
+    addressedAgentIds: v.optional(v.array(v.id("agents"))),
+    /** Paradev C3: "/<skill>" — skills the reply inlines for this turn. */
+    invokedSkills: invokedSkillsField,
   },
   handler: async (ctx, args) => {
     const content = args.content.trim();
@@ -437,25 +415,49 @@ export const insertThreadMessage = mutation({
       const quoted = await ctx.db.get(args.quotedMessageId);
       if (!quoted || quoted.projectId !== args.projectId) throw new Error("Quoted message not found");
     }
+    // An addressed teammate must be an enabled member of this project's team:
+    // the same gate every assignment path uses, so an id from another project
+    // fails closed instead of quietly addressing nobody.
+    const project = await ctx.db.get(args.projectId);
+    if (!project) throw new Error("Project not found");
+    const team = (await Promise.all((await projectTeamIds(ctx, project)).map((id) => ctx.db.get(id))))
+      .filter((agent): agent is Doc<"agents"> => Boolean(agent) && agent!.isEnabled !== false);
+    const addressed = (args.addressedAgentIds ?? []).map((id) => team.find((agent) => agent._id === id) ?? null);
+    if (addressed.some((agent) => agent === null)) {
+      throw new Error("An addressed teammate is not a member of this project's team");
+    }
+    const recipients = addressed.filter((agent): agent is Doc<"agents"> => agent !== null);
+    const invokedSkills = await assertInvokedSkills(ctx, args.invokedSkills, team);
     const messageId = await ctx.db.insert("messages", {
       projectId: args.projectId,
       taskId: args.taskId,
       authorType: "user",
       content,
       ...(args.quotedMessageId ? { quotedMessageId: args.quotedMessageId } : {}),
+      ...(invokedSkills.length ? { invokedSkills } : {}),
+      // Only an addressed turn schedules a reply, and it carries the same
+      // reply lifecycle the project chat uses (claim, settle, stale sweep).
+      ...(recipients.length
+        ? {
+            replyStatus: "pending" as const,
+            replyOptions: { preferredAgentIds: recipients.map((agent) => agent._id) },
+          }
+        : {}),
     });
-    if (args.alsoSendToChat) {
-      await ctx.db.insert("messages", {
+    // A reply in the thread while this task's command waits declines it.    await declineWaitingCommands(ctx, { projectId: args.projectId, taskId: args.taskId, text: content });
+    // The addressed teammate answers in this thread: the chat turn derives its
+    // scope from the message (it carries taskId), so the reply lands here.
+    if (recipients.length) {
+      await ctx.scheduler.runAfter(0, internal.chat.replyToChat, {
         projectId: args.projectId,
-        authorType: "user",
-        content,
+        userMessageId: messageId,
+        preferredAgentIds: recipients.map((agent) => agent._id),
       });
     }
-    // A reply in the thread while this task's command waits declines it.
-    await declineWaitingCommands(ctx, { projectId: args.projectId, taskId: args.taskId, text: content });
     return messageId;
   },
 });
+
 
 // ---------------------------------------------------------------------------
 // Personal chat (plan 039, PC2).
@@ -485,7 +487,7 @@ export const listByConversation = query({
  * Send in a personal conversation. The scope comes from the conversation
  * row only: the message is written WITHOUT projectId (D1), dedupe runs on
  * (conversationId, clientId), and the reply is scheduled with the
- * conversation id alone. Project chat keeps `send`.
+ * conversation id alone. A project thread keeps `send`.
  */
 export const sendInConversation = mutation({
   args: {
@@ -499,7 +501,7 @@ export const sendInConversation = mutation({
   handler: async (ctx, args): Promise<{ messageId: string; conversationId: string; deduped: boolean }> => {
     const { conversation } = await getAccessibleConversation(ctx, args.conversationId);
     if (!isPersonalConversation(conversation)) {
-      throw new Error("Use the project chat for this conversation");
+      throw new Error("Use the thread's own send for this conversation");
     }
     if (conversation.status !== "active") {
       throw new Error("This chat is closed. Start a new chat.");
@@ -544,8 +546,7 @@ export const sendInConversation = mutation({
 
 const historyScope = v.union(
   v.object({ kind: v.literal("task"), taskId: v.id("tasks") }),
-  v.object({ kind: v.literal("conversation"), conversationId: v.id("conversations") }),
-  v.object({ kind: v.literal("project"), projectId: v.id("projects") })
+  v.object({ kind: v.literal("conversation"), conversationId: v.id("conversations") })
 );
 type HistoryScope = typeof historyScope.type;
 
@@ -567,15 +568,18 @@ async function scopedMessages(ctx: QueryCtx, scope: HistoryScope) {
           range ? range(q.eq("conversationId", scope.conversationId)) : q.eq("conversationId", scope.conversationId)
         );
   }
-  await assertProjectAccess(ctx, scope.projectId);
-  return (range?: (q: any) => any) =>
-    ctx.db.query("messages").withIndex("by_project", (q) => (range ? range(q.eq("projectId", scope.projectId)) : q.eq("projectId", scope.projectId)));
 }
 
 /**
  * One page of messages older than `before`, oldest first. With `floor`, the
  * page covers [floor, before) (an outline jump); `reachedFloor` is false when
  * more than one page lies in that range.
+ *
+ * The cursor is a millisecond and a burst of rows can share one `_creationTime`,
+ * so the page also reports `nextBefore`: when the oldest millisecond of the page
+ * is only partly returned, the next page must ask for that millisecond again
+ * (`nextBefore = boundary + 1`) instead of skipping the rows still in it. A
+ * caller that ignores it loses history silently.
  */
 export const pageEarlier = query({
   args: { scope: historyScope, before: v.number(), floor: v.optional(v.number()), limit: v.optional(v.number()) },
@@ -590,18 +594,23 @@ export const pageEarlier = query({
       .order("desc")
       .take(size + 1);
     const overflow = taken.length > size;
-    const rows = taken.slice(0, size).reverse();
-    if (floor === undefined) return { rows, hasMore: overflow, reachedFloor: true };
-    if (overflow) return { rows, hasMore: true, reachedFloor: false };
+    const newest = taken.slice(0, size);
+    const rows = newest.reverse();
+    const boundary = rows[0]?._creationTime;
+    const incompleteGroup = overflow && rows.length > 0 && taken[size]._creationTime === boundary;
+    const nextBefore = incompleteGroup ? (boundary as number) + 1 : undefined;
+    const page = { rows, ...(nextBefore !== undefined ? { nextBefore } : {}) };
+    if (floor === undefined) return { ...page, hasMore: overflow, reachedFloor: true };
+    if (overflow) return { ...page, hasMore: true, reachedFloor: false };
     const below = await scoped((q) => q.lt("_creationTime", floor)).order("desc").first();
-    return { rows, hasMore: below !== null, reachedFloor: true };
+    return { ...page, hasMore: below !== null, reachedFloor: true };
   },
 });
 
 /**
  * The thread's turns (user messages), oldest first, for the outline. Scans
  * the newest TURN_OUTLINE_SCAN_MAX rows; `truncated` says older turns exist
- * beyond the scan. Project scope lists the chat's turns, not task threads.
+ * beyond the scan.
  */
 export const turnOutline = query({
   args: { scope: historyScope },
@@ -612,7 +621,7 @@ export const turnOutline = query({
     const truncated = rows.length > TURN_OUTLINE_SCAN_MAX;
     const turns = rows
       .slice(0, TURN_OUTLINE_SCAN_MAX)
-      .filter((m) => m.authorType === "user" && (args.scope.kind !== "project" || !m.taskId))
+      .filter((m) => m.authorType === "user")
       .reverse()
       .map((m, index) => ({ _id: m._id, _creationTime: m._creationTime, turn: index + 1, preview: turnPreview(m.content) }));
     return { turns, truncated };

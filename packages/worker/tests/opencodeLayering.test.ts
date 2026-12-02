@@ -23,7 +23,8 @@ import { decideToolAccess, POLICY_OPERATIONS, ROLE_OPERATION_POLICY } from "@/ex
 import { nativeArgv, OPENCODE_KEY_ENV, opencodeRunAgentName, opencodeSafetyEnv, runNativeProvider, verifyLoadedPolicy } from "@/execution/nativeProvider";
 
 const FAKE_DEBUG = path.join(__dirname, "fixtures", "fakeOpencodeDebugAgent.cjs");
-const DEBUG_LINE = `if [ "$1" = debug ]; then exec node "${FAKE_DEBUG}" "$3"; fi`;
+// A real CLI answers --version; the run reads it to pick its surface (v1/v2).
+const DEBUG_LINE = `if [ "$1" = "--version" ]; then echo 1.19.5; exit 0; fi\nif [ "$1" = debug ]; then exec node "${FAKE_DEBUG}" "$3"; fi`;
 import { buildChildEnv } from "@/api/functions/lib/childEnv";
 
 const SECRET = "sk-layering-SECRET-987654";
@@ -215,6 +216,7 @@ describe.skipIf(process.platform === "win32")("fake opencode binary", () => {
       script,
       [
         "#!/bin/sh",
+        `if [ "$1" = "--version" ]; then echo 1.19.5; exit 0; fi`,
         `if [ "$1" = debug ]; then FAKE_EXTRA_RULES='[{"permission":"bash","pattern":"git push*","action":"allow"}]' exec node "${FAKE_DEBUG}" "$3"; fi`,
         `touch "${dir}/ran"`,
       ].join("\n"),

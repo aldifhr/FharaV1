@@ -1,11 +1,10 @@
 
 import { Link } from "@/lib/spaRouter";
 import { useEffect, useState } from "react";
-import { useQuery } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
-import { Bell, LayoutGrid, Search } from "lucide-react";
+import { LayoutGrid, Search } from "lucide-react";
 import { formatChord, matchesChord, useKeybindings } from "@/lib/keybindings";
 import ProjectAvatar from "../shell/ProjectAvatar";
+import AttentionBell from "./AttentionBell";
 import { ICON_STROKE } from "./SidebarNav";
 
 /**
@@ -56,7 +55,8 @@ export function Logo({ onNavigate }: { onNavigate?: () => void }) {
  * Top of the sidebar column. Two scopes read differently: the Overview keeps
  * the app's name with a note that all projects are combined into one view (or
  * that it is narrowed to one); a project workspace takes the project's name.
- * The bell follows the same scope, so its count matches the list it opens.
+ * The bell follows the same scope, so its count is the same slice the bubble
+ * and the Inbox it opens under that scope list.
  */
 export function SidebarHeader({
   project,
@@ -69,8 +69,6 @@ export function SidebarHeader({
   meta?: string;
   onNavigate?: () => void;
 }) {
-  const needs = useQuery(api.shell.needsYou, project ? { projectId: project._id as never } : {});
-  const total = needs?.total ?? 0;
   const title = scope === "overview" ? "Fhara" : project?.name ?? "Fhara";
   return (
     <div className="flex h-10 min-w-0 items-center gap-2.5">
@@ -81,16 +79,7 @@ export function SidebarHeader({
         <p className="truncate text-[15px] font-semibold leading-none tracking-[-0.02em] text-ink">{title}</p>
         {meta && <p className="mt-1.5 truncate text-[11.5px] leading-none text-ink-3">{meta}</p>}
       </div>
-      <Link
-        href={project ? `/inbox?project=${project._id}` : "/inbox"}
-        onClick={onNavigate}
-        aria-label={total > 0 ? `Needs you: ${total}` : "Needs you"}
-        title={project ? "Needs you in this project" : "Needs you"}
-        className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-field text-ink-2 outline-none transition-colors hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40"
-      >
-        <Bell size={17} strokeWidth={ICON_STROKE} aria-hidden="true" />
-        {total > 0 && <span aria-hidden="true" className="absolute right-1 top-1 h-2 w-2 rounded-full bg-warn ring-2 ring-panel" />}
-      </Link>
+      <AttentionBell project={project} onNavigate={onNavigate} />
     </div>
   );
 }

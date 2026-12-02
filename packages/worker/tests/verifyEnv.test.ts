@@ -41,16 +41,33 @@ describe("ensureLocalDependencies", () => {
     expect(await ensureLocalDependencies(root)).toEqual({ attempted: false, ok: true });
   });
 
-  it("does nothing when node_modules is already present", async () => {
+  it("does nothing when the declared dependencies are installed", async () => {
     await manifest({ react: "^19.0.0" });
-    await fs.mkdir(path.join(root, "node_modules"));
+    await fs.mkdir(path.join(root, "node_modules", "react"), { recursive: true });
     expect(await ensureLocalDependencies(root)).toEqual({ attempted: false, ok: true });
+  });
+
+  it("installs a dependency the manifest declares that node_modules does not have", async () => {
+    // Live run: a change added framer-motion to package.json and nothing
+    // installed it, so the build failed with "failed to resolve import".
+    await manifest({ react: "^19.0.0", "framer-motion": "^12.0.0" });
+    await fs.mkdir(path.join(root, "node_modules", "react"), { recursive: true });
+    await fakeNpm(0);
+    expect(await ensureLocalDependencies(root)).toEqual({
+      attempted: true,
+      ok: true,
+      missing: ["framer-motion"],
+    });
   });
 
   it("installs declared dependencies in a local checkout", async () => {
     await manifest({ react: "^19.0.0", vite: "^6.0.0" });
     await fakeNpm(0);
-    expect(await ensureLocalDependencies(root)).toEqual({ attempted: true, ok: true });
+    expect(await ensureLocalDependencies(root)).toEqual({
+      attempted: true,
+      ok: true,
+      missing: ["react", "vite"],
+    });
   });
 });
 

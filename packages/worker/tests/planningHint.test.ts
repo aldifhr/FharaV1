@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRoutingHint, capabilityOfRole, hintOverride, hintedKind, routingHintPromptLines, taskRoutingHint } from "@/orchestrator/planningHint";
+import { applyRoutingHint, capabilityOfRole, hintOverride, hintedKind, isBrowserVerificationHint, routingHintPromptLines, taskRoutingHint } from "@/orchestrator/planningHint";
 import { classifyCommand } from "@/orchestrator/classifier";
 import { buildPlanningPrompt, createPlan, heuristicPlan } from "@/orchestrator/planner";
 import { conversationReplyCapability, UNROUTED_CONVERSATION_CAPABILITY } from "@/orchestrator/plannerAgent";
@@ -44,6 +44,14 @@ describe("taskRoutingHint / hintedKind / capabilityOfRole", () => {
     expect(capabilityOfRole("frontend")).toBe("frontend-development");
     expect(capabilityOfRole("chef")).toBeNull();
     expect(capabilityOfRole(undefined)).toBeNull();
+  });
+
+  it("recognizes explicit browser verification from structured intent or the role registry", () => {
+    expect(isBrowserVerificationHint({ source: "route", domain: "verification" })).toBe(true);
+    expect(isBrowserVerificationHint({ source: "mention", role: "qa", hard: true })).toBe(true);
+    expect(isBrowserVerificationHint({ source: "offer", role: "frontend", hard: true })).toBe(false);
+    // Chat's "testing" subtype is the run-command offer, not browser QA.
+    expect(isBrowserVerificationHint({ source: "offer", kind: "testing" })).toBe(false);
   });
 });
 

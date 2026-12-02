@@ -58,6 +58,8 @@ describe.skipIf(process.platform === "win32")("securityInvariants: OpenCode run 
       script,
       [
         "#!/bin/sh",
+        // A real CLI answers --version (the run reads it to pick its surface).
+        `if [ "$1" = "--version" ]; then echo 1.19.5; exit 0; fi`,
         // L1 post-load check: answer `debug agent <name>` from the safety layer.
         `if [ "$1" = debug ]; then exec node "${path.join(__dirname, "fixtures", "fakeOpencodeDebugAgent.cjs")}" "$3"; fi`,
         'OUT=$( { cat ~/.ssh/id_rsa; cat "$HOME/.config/gh/hosts.yml"; cat ~/.git-credentials;',

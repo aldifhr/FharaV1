@@ -66,15 +66,41 @@ describe("capability discovery reflects the runtime", () => {
     expect(state.status).toBe("unknown");
   });
 
-  it("web work needs a web tool before the probe is consulted", () => {
+  it("web work needs both the role's grant and the declared tool", () => {
     expect(discoverCapability(CAPABILITY.WEB_BROWSING, agent("cto"), probe()).status).toBe("unavailable");
+    // The role table is the grant: a declared tool never widens it, exactly as
+    // the executor refuses the call.
     expect(
       discoverCapability(
         CAPABILITY.WEB_BROWSING,
         agent("backend", { supportedTools: ["web_reach"] }),
         probe({ webReach: "available" })
       ).status
+    ).toBe("unavailable");
+    // Growth may research the web, and a custom role derives the grant from the
+    // tools it declares.
+    expect(
+      discoverCapability(
+        CAPABILITY.WEB_BROWSING,
+        agent("growth", { supportedTools: ["read_file", "web_reach"] }),
+        probe({ webReach: "available" })
+      ).status
     ).toBe("available");
+    expect(
+      discoverCapability(
+        CAPABILITY.WEB_BROWSING,
+        agent("research-agent", { supportedTools: ["web_reach"] }),
+        probe({ webReach: "available" })
+      ).status
+    ).toBe("available");
+    // A role that may research still gets no tool it did not declare.
+    expect(
+      discoverCapability(CAPABILITY.WEB_BROWSING, agent("growth"), probe({ webReach: "available" })).status
+    ).toBe("unavailable");
+    // A granted, declared tool is still unknown before the probe runs.
+    expect(
+      discoverCapability(CAPABILITY.WEB_BROWSING, agent("growth", { supportedTools: ["web_reach"] }), probe()).status
+    ).toBe("unknown");
   });
 
   it("reports every declared capability and a worst-case outcome", () => {

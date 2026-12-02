@@ -9,7 +9,7 @@
  */
 import { CAPABILITY, type AgentDefinition } from "@/types";
 import { capabilitiesOf, normalizeCapability } from "@/utils/agentCapabilities";
-import { canWriteAny, permissionsForAgent } from "@/utils/rolePolicy";
+import { canWriteAny, mayUseWebReach, permissionsForAgent } from "@/utils/rolePolicy";
 
 export type CapabilityAvailability = "available" | "unavailable" | "unknown";
 
@@ -96,8 +96,9 @@ export function discoverCapability(
   }
 
   if (normalized === CAPABILITY.WEB_BROWSING) {
-    const hasTool = permissions.web || (agent.supportedTools ?? []).includes("web_reach");
-    if (!hasTool) {
+    // The same predicate the executor gates the tool with: a declared tool never
+    // widens what the role may do.
+    if (!mayUseWebReach(agent)) {
       return { capability: normalized, status: "unavailable", reason: "no web tool is enabled for this agent" };
     }
     return { capability: normalized, status: probe.webReach, reason: "web tool availability" };

@@ -10,6 +10,8 @@ import ApprovalCard from "../ApprovalCard";
 import QaPanel from "../QaPanel";
 import InitialAvatar from "../InitialAvatar";
 import { ReasoningLine } from "../ui/trace";
+import { Bubble, BubbleContent } from "../ui/bubble";
+import { Message, MessageContent } from "../ui/message";
 import MessageText from "./MessageText";
 import OptionCards from "./OptionCards";
 import ChatCard from "./cards/ChatCard";
@@ -17,6 +19,7 @@ import { CardSurfaceProvider } from "./cards/CardContext";
 import { qaStatusLine } from "./cards/QaCard";
 import { SectionLoading } from "@/app/WorkspaceContext";
 import { groupActivity, groupByIndex } from "@/lib/activityGroups";
+import { cardListedInTimeline } from "@/lib/threadCards";
 import ActivityGroupRow from "./ActivityGroupRow";
 import { useToast } from "../Toasts";
 import { NEUTRAL_MENTION_COLOR, ROLE_COLORS, roleKeyForMention } from "@/lib/agentRoles";
@@ -128,7 +131,7 @@ type Props = {
   projectApprovalMode: "ask" | "auto";
   /** Messages query still loading: show a skeleton, not "No messages yet". */
   loading?: boolean;
-  /** Keep grouped tool/activity updates in task threads instead of project chat. */
+  /** Keep grouped tool/activity updates in task threads instead of the thread. */
   showActivityGroups?: boolean;
   chatSending: boolean;
   conversationTyping: boolean;
@@ -222,7 +225,7 @@ export default function MessageList(props: Props) {
       pendingApprovals: pendingItems,
       approvalMode: projectApprovalMode,
       onOpenTask: onSelectTask,
-      surface: "project-chat" as const,
+      surface: "thread" as const,
     }),
     [agents, tasks, subtasksOf, pendingItems, projectApprovalMode, onSelectTask]
   );
@@ -311,8 +314,8 @@ export default function MessageList(props: Props) {
   const timelinePositions = new Map(timeline.map((item: any, itemIndex: number) => [String(item._id), itemIndex]));
   const renderItem = (m: any, index: number, animate: boolean) => {
     // QA and verification cards belong to the task thread; ChatCard renders
-    // nothing for them in project chat, which would leave an empty agent row.
-    if (m?.card?.kind === "qa" || m?.card?.kind === "verification") return null;
+    // nothing for them in the thread, which would leave an empty agent row.
+    if (!cardListedInTimeline(m?.card?.kind)) return null;
     const previous = timeline[index - 1];
     const key = blockKey(m);
     const prevKey = previous ? blockKey(previous) : null;
@@ -364,7 +367,7 @@ export default function MessageList(props: Props) {
     // Anchor the live task card to the LAST CTO message in the task block:
     // that is the assignment summary the user reads. Earlier CTO replies in
     // the same block must not duplicate the card.
-    // The project-chat copy of the CTO assignment may not carry taskId or
+    // The thread's copy of the CTO assignment may not carry taskId or
     // a card. Link it through the user message it replies to.
     const replyAnchor = timeline.find(
       (item: any) => String(item?._id) === String((m as any).replyToMessageId) && item?.authorType === "user"
@@ -399,7 +402,7 @@ export default function MessageList(props: Props) {
       return groupRow ? <div key={m._id}>{groupRow}</div> : null;
     }
     const showSpeaker = boundary || speakerOf(previous) !== speakerOf(m) || Boolean(group && index === group.start);
-    const rowClass = `group relative ${showSpeaker ? "mt-6" : "mt-4"} flex gap-3 rounded-xl transition-colors duration-700 ${flashId === String(m._id) ? "bg-hover" : ""}`;
+    const rowClass = `group relative ${showSpeaker ? "mt-6" : "mt-4"} rounded-xl transition-colors duration-700 ${flashId === String(m._id) ? "bg-hover" : ""}`;
     const inner = (
       <>
         {index === firstNewIndex && (
@@ -425,7 +428,7 @@ export default function MessageList(props: Props) {
               <SystemLineRow id={`message-${m._id}`} text={systemText} time={formatTime(m._creationTime)} className="my-5" />
             )}
             {m.card && !deferAssignment && (
-              <div className="mt-3 w-full max-w-3xl">
+              <div className="ml-11 mt-3 max-w-3xl">
                 <ChatCard card={m.card} />
               </div>
             )}
@@ -457,7 +460,8 @@ export default function MessageList(props: Props) {
           if (!cardTask && !deferredAssignment) return null;
           const resolvedTaskId = String(cardTask?._id ?? taskCardKey);
           const assignmentCard =
-            deferredAssignment?.card ?? assignmentCardFromTask(cardTask, agents);
+            deferredAssignment?.card ??
+            assignmentCardFromTask(cardTask, agents, timeline, replyAnchor?._id ? String(replyAnchor._id) : undefined);
           // Plan reviews render as their own Plan card message, not here.
           const pending = pendingItems.filter((a: any) => String(a.taskId) === resolvedTaskId && a.status === "pending" && a.kind !== "plan");
           const qaEvents = (projectEvents ?? []).filter((e: any) => String(e.taskId) === resolvedTaskId && e.type === "task.check");
@@ -487,50 +491,54 @@ export default function MessageList(props: Props) {
   };
 
   const renderUserBody = (m: any) => (
-    <div className="ml-auto flex min-w-0 max-w-[min(85%,36rem)] flex-col items-end">
-      <div className="mb-1 flex items-center gap-1.5 pr-1 text-[12px] text-ink-3">
-        {m.pinned && <Pin size={11} className="text-ink" aria-label="Pinned" />}
-        <span>{formatTime(m._creationTime)}</span>
-      </div>
-      <div className="flex min-w-0 max-w-full items-center gap-1.5">
-        {/* Optimistic bubble (not saved yet): no actions on a placeholder id. */}
-        {!m.optimistic && <MessageActions
-          inline
-          pinned={Boolean(m.pinned)}
-          messageId={m._id}
-          content={m.content}
-          taskId={blockKey(m) !== "conversation" ? blockKey(m) : undefined}
-          onTogglePin={() => togglePin(m._id, !m.pinned)}
-          onOpenTask={onSelectTask}
-          onReply={onReply && m.content?.trim() ? () => onReply(m) : undefined}
-          onEditDraft={onEditDraft && m.content?.trim() ? () => onEditDraft(m) : undefined}
-          personal={!m.projectId}
-        />}
-        <div className="relative min-w-0 rounded-2xl bg-bubble-sent px-3.5 py-2.5 text-bubble-sent-ink [&_p]:my-0">
-          <BubbleTail side="end" className="text-bubble-sent" />
-          {m.quotedMessageId && (() => {
-            const quoted = timeline.find((q: any) => q._id === m.quotedMessageId);
-            return <QuotedSnippet quote={quoted ? quoteOf(quoted, agents) : null} onJump={jumpToQuoted} inverted />;
-          })()}
-          <MessageText content={m.content ?? ""} maskSecrets />
+    <Message align="end" className="ml-auto max-w-[min(85%,36rem)]">
+      <MessageContent className="items-end gap-0">
+        <div className="mb-1 flex items-center gap-1.5 pr-1 text-[12px] text-ink-3">
+          {m.pinned && <Pin size={11} className="text-ink" aria-label="Pinned" />}
+          <span>{formatTime(m._creationTime)}</span>
         </div>
-      </div>
-      {m.replyStatus === "failed" && !interruptedFor.has(String(m._id)) && (
-        <ReplyInterrupted userMessageId={String(m._id)} reason={m.error} align="end" />
-      )}
-      {m.replyStatus === "stopped" && !stoppedFor.has(String(m._id)) && <ReplyStopped align="end" />}
-    </div>
+        <div className="flex min-w-0 max-w-full items-center gap-1.5">
+          {/* Optimistic bubble (not saved yet): no actions on a placeholder id. */}
+          {!m.optimistic && <MessageActions
+            inline
+            pinned={Boolean(m.pinned)}
+            messageId={m._id}
+            content={m.content}
+            taskId={blockKey(m) !== "conversation" ? blockKey(m) : undefined}
+            onTogglePin={() => togglePin(m._id, !m.pinned)}
+            onOpenTask={onSelectTask}
+            onReply={onReply && m.content?.trim() ? () => onReply(m) : undefined}
+            onEditDraft={onEditDraft && m.content?.trim() ? () => onEditDraft(m) : undefined}
+            personal={!m.projectId}
+          />}
+          <Bubble align="end" variant="sent" className="max-w-full">
+            <BubbleContent className="rounded-2xl px-3.5 py-2.5 [&_p]:my-0">
+              {m.quotedMessageId && (() => {
+                const quoted = timeline.find((q: any) => q._id === m.quotedMessageId);
+                return <QuotedSnippet quote={quoted ? quoteOf(quoted, agents) : null} onJump={jumpToQuoted} inverted />;
+              })()}
+              <MessageText content={m.content ?? ""} maskSecrets />
+            </BubbleContent>
+            <BubbleTail side="end" className="text-bubble-sent" />
+          </Bubble>
+        </div>
+        {m.replyStatus === "failed" && !interruptedFor.has(String(m._id)) && (
+          <ReplyInterrupted userMessageId={String(m._id)} reason={m.error} align="end" />
+        )}
+        {m.replyStatus === "stopped" && !stoppedFor.has(String(m._id)) && <ReplyStopped align="end" />}
+      </MessageContent>
+    </Message>
   );
 
   const renderMessageBody = (m: any, index: number, messageAgent: any, showSpeaker = true, _routeRole?: string) => m.authorType !== "agent" ? renderUserBody(m) : (
-    <>
+    <Message className="gap-3">
       {/* The avatar opens a speaker group; later replies keep its column. */}
       {showSpeaker ? (
         <InitialAvatar agent avatarParams={messageAgent?.avatarParams} name={roleLabel(messageAgent?.role)} size={32} />
       ) : (
         <span aria-hidden="true" className="w-8 shrink-0" />
       )}
-      <div className="min-w-0 flex-1">
+      <MessageContent className="gap-0">
         {showSpeaker ? (
           <div className={`flex items-baseline gap-2 text-[12.5px] ${onReply ? "pr-16" : "pr-9"}`}>
             <SpeakerName agent={messageAgent} />
@@ -565,24 +573,26 @@ export default function MessageList(props: Props) {
           if (!showText) return null;
           return (
             <>
-              <div className="relative mt-2 w-fit min-w-0 max-w-[min(100%,40rem)] rounded-2xl bg-bubble px-3.5 py-2.5 text-ink [&_p]:my-0">
+              <Bubble variant="received" className="mt-2 min-w-0 max-w-[min(100%,40rem)]">
+                <BubbleContent className="rounded-2xl px-3.5 py-2.5 [&_p]:my-0">
+                  {hasText ? (
+                    <>
+                      <HandoffLine handoff={m.handoff} />
+                      {!hasHandoff(m) && (
+                        <MessageText
+                          content={parseOptions(m.content).text}
+                          isAnimating={isLive(m) || (conversationTyping && index === timeline.length - 1)}
+                        />
+                      )}
+                    </>
+                  ) : (
+                    <ReasoningLine text={m.reasoning} running={isLive(m)} seconds={m.reasoningDurationMs} />
+                  )}
+                </BubbleContent>
                 <BubbleTail side="start" className="text-bubble" />
-                {hasText ? (
-                  <>
-                    <HandoffLine handoff={m.handoff} />
-                    {!hasHandoff(m) && (
-                      <MessageText
-                        content={parseOptions(m.content).text}
-                        isAnimating={isLive(m) || (conversationTyping && index === timeline.length - 1)}
-                      />
-                    )}
-                  </>
-                ) : (
-                  <ReasoningLine text={m.reasoning} running={isLive(m)} seconds={m.reasoningDurationMs} />
-                )}
-              </div>
+              </Bubble>
               {m.authorType === "agent" && hasText && !isLive(m) && !m.card && (!m.taskId || Boolean(m.reasoning)) && (
-                <button type="button" onClick={() => setInspectId(String(m._id))} className="mt-1 text-[12px] text-ink-3 hover:text-ink">
+                <button type="button" onClick={() => setInspectId(String(m._id))} className="mt-1 self-start text-left text-[12px] text-ink-3 hover:text-ink">
                   Inspect context
                 </button>
               )}
@@ -673,8 +683,8 @@ export default function MessageList(props: Props) {
             />
           );
         })()}
-      </div>
-    </>
+      </MessageContent>
+    </Message>
   );
 
   return (
@@ -702,15 +712,19 @@ export default function MessageList(props: Props) {
         <div ref={listRef}>{timeline.map((m: any, index: number) => renderItem(m, index, true))}</div>
       )}
       {conversationTyping && typingAgent && (
-        <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="mt-6 flex gap-3" aria-live="polite">
-          <InitialAvatar agent avatarParams={typingAgent.avatarParams} name={roleLabel(typingAgent.role)} size={32} />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-baseline gap-2 text-[12.5px]"><SpeakerName agent={typingAgent} /></div>
-            <div className="relative mt-2 w-fit rounded-2xl bg-bubble px-4 py-3">
-              <BubbleTail side="start" className="text-bubble" />
-              <ReasoningLine running />
-            </div>
-          </div>
+        <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="mt-6" aria-live="polite">
+          <Message className="gap-3">
+            <InitialAvatar agent avatarParams={typingAgent.avatarParams} name={roleLabel(typingAgent.role)} size={32} />
+            <MessageContent className="gap-0">
+              <div className="flex items-baseline gap-2 text-[12.5px]"><SpeakerName agent={typingAgent} /></div>
+              <Bubble variant="received" className="mt-2">
+                <BubbleContent className="rounded-2xl px-4 py-3">
+                  <ReasoningLine running />
+                </BubbleContent>
+                <BubbleTail side="start" className="text-bubble" />
+              </Bubble>
+            </MessageContent>
+          </Message>
         </motion.div>
       )}
       {liveQa && (

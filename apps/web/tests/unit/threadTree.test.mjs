@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compareThreads, threadHref, threadLinkView } from "../../lib/threadTree.ts";
+import { compareThreads, threadHref, threadLinkView, threadTarget } from "../../lib/threadTree.ts";
 
 let seq = 0;
 const row = (over = {}) => {
@@ -33,10 +33,44 @@ test("sort: newest first, ties by title then id, no timestamp sinks", () => {
   assert.ok(compareThreads(d, a) > 0);
 });
 
-test("threadHref: every row opens its thread; the chat falls back to the project page", () => {
-  assert.equal(threadHref({ projectId: "p1", taskId: "t9", conversationId: null }), "/project/p1/t9");
-  assert.equal(threadHref({ projectId: "p1", taskId: null, conversationId: "c2" }), "/project/p1/c2");
+test("threadHref: a thread has its own URL; a task inside it one segment more", () => {
+  assert.equal(threadHref({ projectId: "p1", taskId: "t9", conversationId: null }), "/project/p1/thread/t9");
+  assert.equal(threadHref({ projectId: "p1", taskId: null, conversationId: "c2" }), "/project/p1/thread/c2");
+  assert.equal(threadHref({ projectId: "p1", taskId: "t9", conversationId: "c2" }), "/project/p1/thread/c2/t9");
   assert.equal(threadHref({ projectId: "p1", taskId: null, conversationId: null }), "/project/p1");
+});
+
+test("threadTarget: the address bar names the thread that is open", () => {
+  const task = { kind: "task", projectId: "p1", personal: false, taskChat: false, status: "running" };
+  const conversation = { kind: "conversation", projectId: "p1", personal: false, taskChat: false, status: "active" };
+  // The project page itself opens no thread.
+  assert.deepEqual(threadTarget("p1", {}, undefined, undefined), { view: "found", selected: null });
+  // One thread span: a task, or a project conversation.
+  assert.deepEqual(threadTarget("p1", { threadId: "t1" }, task, undefined), {
+    view: "found",
+    selected: { taskId: "t1", conversationId: null },
+  });
+  assert.deepEqual(threadTarget("p1", { threadId: "c2" }, conversation, undefined), {
+    view: "found",
+    selected: { taskId: null, conversationId: "c2" },
+  });
+  // Still resolving, then nothing this project has.
+  assert.equal(threadTarget("p1", { threadId: "t1" }, undefined, undefined).view, "loading");
+  assert.equal(threadTarget("p1", { threadId: "t1" }, null, undefined).view, "not_found");
+  // A task inside a thread keeps both ids: the row the sidebar highlights.
+  assert.deepEqual(threadTarget("p1", { threadId: "c2", taskId: "t9" }, conversation, task), {
+    view: "found",
+    selected: { taskId: "t9", conversationId: "c2" },
+  });
+  // A task with a thread of its own has no conversation behind it.
+  assert.deepEqual(threadTarget("p1", { threadId: "t9", taskId: "t9" }, task, task), {
+    view: "found",
+    selected: { taskId: "t9", conversationId: null },
+  });
+  // The task span must name this project's task, and both spans must resolve.
+  assert.equal(threadTarget("p1", { threadId: "c2", taskId: "t9" }, conversation, undefined).view, "loading");
+  assert.equal(threadTarget("p1", { threadId: "c2", taskId: "t9" }, conversation, conversation).view, "not_found");
+  assert.equal(threadTarget("p1", { threadId: "c2", taskId: "t9" }, conversation, { ...task, projectId: "p2" }).view, "not_found");
 });
 
 test("deep link view: task, conversation, or not found", async () => {

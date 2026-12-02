@@ -217,5 +217,3 @@ export class WebClient {
     }
   }
 }
-
-export default WebClient;

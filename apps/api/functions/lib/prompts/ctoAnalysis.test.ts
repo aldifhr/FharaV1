@@ -56,7 +56,7 @@ describe("CTO reply modes", () => {
 
     const seed = ROLE_PROMPT_TEMPLATES.cto;
     expect(seed).toContain("Decision report");
-    expect(seed).toContain("Analysis, explanation, audit or review");
+    expect(seed).toContain("Architecture, technical explanation and cross-system trade-offs");
     expect(seed).toContain("no sentence limit");
     expect(seed).toContain("every file in the directory being analysed");
     expect(ROLES.cto.hint).toContain("no sentence limit");

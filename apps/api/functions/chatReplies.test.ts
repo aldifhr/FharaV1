@@ -226,7 +226,7 @@ describe("sweepStale cron", () => {
     await userMessage(t, projectId, conversationId, { replyStatus: undefined, queueStatus: "pending" });
     const queued = await t.run((ctx) => ctx.db.insert("messages", { projectId, authorType: "user", content: "q", queueStatus: "pending" }));
 
-    const before = await t.query(api.shell.decisionsForProject, { projectId });
+    const before = await t.query(api.shell.decisionsForThread, { projectId, conversationId });
     expect(before!.pickup.pendingMessages).toBe(1);
 
     const res = await t.mutation(internal.chatReplies.sweepStale, {});

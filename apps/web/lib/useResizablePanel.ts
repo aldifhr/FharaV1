@@ -11,7 +11,7 @@ const KEYBOARD_STEP = 16;
 /** A width kept inside the panel limits. */
 export const clampPanelWidth = (width: number, min = PANEL_MIN_WIDTH, max = PANEL_MAX_WIDTH) => Math.min(max, Math.max(min, width));
 
-/** Keep a docked panel from taking over the project chat on narrow desktops. */
+/** Keep a docked panel from taking over the thread on narrow desktops. */
 export const panelMaxWidthForViewport = (viewportWidth: number) =>
   clampPanelWidth(Math.floor(viewportWidth * 0.42));
 

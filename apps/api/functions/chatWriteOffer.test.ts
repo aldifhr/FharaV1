@@ -45,12 +45,16 @@ const llmIntent = vi.hoisted(() => ({
   owner: null as { role: string; kind: string; files: string[]; confidence: number } | null,
 }));
 vi.mock("./lib/chat/classify", () => ({
-  classifyIntent: async () => ({
+  classifyIntent: async (text: string) => ({
     intent: llmIntent.intent,
     subtype: llmIntent.subtype,
     ...(llmIntent.owner ? { owner: llmIntent.owner } : {}),
     requiresWorkspace: false,
     requiresExecution: false,
+    // The go-ahead is the classifier's reading (no phrase list starts a
+    // task): this mock answers for the literal go replies the tests send.
+    goAhead: ["gas", "lanjut", "ok", "yes", "kerjakan itu"].includes(String(text).trim().toLowerCase()),
+    areas: { frontend: false, backend: false, testing: false, security: false },
     confidence: 1,
     reasoning: "test",
   }),

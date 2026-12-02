@@ -616,19 +616,6 @@ export function ProjectsTab() {
   return (
     <>
       <Section title="New project defaults" description="Applied when a project is created. Each project can change them later.">
-        <Row label="Permission mode" description="What new tasks may do without asking.">
-          <Select
-            label="Default permission mode"
-            value={np?.defaultPermissionMode ?? "supervised"}
-            disabled={!np}
-            onChange={(value) => void saveField({ defaultPermissionMode: value === "supervised" ? null : value })}
-            options={[
-              { value: "supervised", label: "Supervised" },
-              { value: "auto_edits", label: "Auto-accept edits" },
-              { value: "full_access", label: "Full access" },
-            ]}
-          />
-        </Row>
         <Row label="Plan review" description="Pause after the plan is made so you can review it.">
           <Select
             label="Plan review"

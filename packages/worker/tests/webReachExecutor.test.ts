@@ -188,4 +188,59 @@ describe("executeSubtask with the web_reach tool", () => {
     expect(called).toBe(false);
     expect(result.status).toBe("completed");
   });
+
+  // The role table is the grant: a fixed role that may not research the web
+  // never gets the tool, whatever its row declares.
+  it("refuses the tool to a fixed role that may not research the web", async () => {
+    const agent: AgentDefinition = { _id: "a4", name: "CTO", role: "cto", supportedTools: ["read_file", "web_reach"] };
+    const { handle } = fakeHandle([JSON.stringify({ answer: "From the repository only." })]);
+    let called = false;
+
+    const result = await executeSubtask(
+      input(agent, {
+        llmHandles: [handle],
+        webReach: {
+          command: "agent-reach",
+          timeoutMs: 5_000,
+          maxItems: 3,
+          maxIterations: 3,
+          execFile: async () => {
+            called = true;
+            return { stdout: ENVELOPE, stderr: "" };
+          },
+        },
+      })
+    );
+
+    expect(called).toBe(false);
+    expect(result.status).toBe("completed");
+  });
+
+  it("gives the growth role the tool, because its role grants web calls", async () => {
+    const agent: AgentDefinition = { _id: "a5", name: "Growth", role: "growth", supportedTools: ["read_file", "web_reach"] };
+    const argv: string[][] = [];
+    const { handle } = fakeHandle([
+      SEARCH,
+      JSON.stringify({ answer: "Positioning is compared on public pricing pages." }),
+    ]);
+
+    const result = await executeSubtask(
+      input(agent, {
+        llmHandles: [handle],
+        webReach: {
+          command: "agent-reach",
+          timeoutMs: 5_000,
+          maxItems: 3,
+          maxIterations: 3,
+          execFile: async (_file, args) => {
+            argv.push(args);
+            return { stdout: ENVELOPE, stderr: "" };
+          },
+        },
+      })
+    );
+
+    expect(argv).toEqual([["web", "search", "runtime", "--limit", "3"]]);
+    expect(result.status).toBe("completed");
+  });
 });

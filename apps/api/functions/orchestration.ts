@@ -2438,8 +2438,10 @@ const TOKEN_USAGE_STATS_LIMIT = 5000;
 const DELEGATION_STATS_LIMIT = 2000;
 
 export const tokenUsageStats = query({
-  args: {},
-  handler: async (ctx) => {
+  // The Overview reads this sheet per project when one is in scope; without
+  // it the aggregates cover every visible project.
+  args: { projectId: v.optional(v.id("projects")) },
+  handler: async (ctx, args) => {
     // Bounded (core M7: one row per LLM call grows forever) and scoped to
     // the projects the caller may see (core H5). Aggregates cover the most
     // recent TOKEN_USAGE_STATS_LIMIT calls; `truncated` says when older
@@ -2453,6 +2455,7 @@ export const tokenUsageStats = query({
     const truncated = recent.length >= TOKEN_USAGE_STATS_LIMIT;
     const records = recent
       .filter((record) => visible.has(record.projectId as string))
+      .filter((record) => !args.projectId || record.projectId === args.projectId)
       .reverse();
     const byAgent: Record<string, { inputTokens: number; outputTokens: number; calls: number }> = {};
     // Phase 5: usage per serving provider connection / registry model.

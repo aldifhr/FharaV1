@@ -26,6 +26,20 @@ export function permissionsForAgent(agent: { role?: string; supportedTools?: rea
   return key ? ROLES[key].permissions : permissionsFromTools(agent.supportedTools);
 }
 
+/** The read-only Agent Reach web tool (`execution/webReachTools` names it the same). */
+const WEB_REACH_TOOL = "web_reach";
+
+/**
+ * Whether this agent gets the web tool: its role's table grants web calls and
+ * the agent declares `web_reach` in its own tools. One predicate for the whole
+ * worker, so capability discovery and the executor cannot disagree about it —
+ * a declared tool never widens what the role may do, and a role that grants
+ * web calls never hands the tool to an agent that did not ask for it.
+ */
+export function mayUseWebReach(agent: { role?: string; supportedTools?: readonly string[] }): boolean {
+  return permissionsForAgent(agent).web && (agent.supportedTools ?? []).includes(WEB_REACH_TOOL);
+}
+
 /** Whether the role may stage any file change at all. */
 export function canWriteAny(permissions: RolePermissions): boolean {
   return permissions.write === true || (Array.isArray(permissions.write) && permissions.write.length > 0);

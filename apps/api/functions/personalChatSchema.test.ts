@@ -119,19 +119,17 @@ describe("backfillConversationKinds", () => {
   });
 });
 
-describe("project chat ignores personal conversations (QA 11)", () => {
-  test("getActive / send / listByProject / clearChat never use an attached personal chat", async () => {
+describe("a project thread ignores personal conversations (QA 11)", () => {
+  test("send / the thread timeline / clearThread never use an attached personal chat", async () => {
     const t = makeT();
     const ids = await seed(t);
-    const active = await t.query(api.conversations.getActive, { projectId: ids.projectId });
-    expect(active?.conversation._id).toBe(ids.legacyId);
-    const sent = await t.mutation(api.messages.send, { projectId: ids.projectId, content: "project hello" });
+    const sent = await t.mutation(api.messages.send, { projectId: ids.projectId, conversationId: ids.legacyId, content: "project hello" });
     expect(sent.conversationId).toBe(ids.legacyId);
     const list = await t.query(api.conversations.listByProject, { projectId: ids.projectId });
     expect(list.map((c) => c._id)).not.toContain(ids.personalId);
-    const timeline = await t.query(api.messages.listByProject, { projectId: ids.projectId });
-    expect(timeline.map((m) => m.content)).not.toContain("hello personal");
-    await t.mutation(api.conversations.clearChat, { projectId: ids.projectId });
+    const timeline = await t.query(api.messages.listByConversation, { conversationId: ids.legacyId });
+    expect(timeline.map((m) => m.content)).toEqual(["project hello"]);
+    await t.mutation(api.conversations.clearThread, { projectId: ids.projectId, conversationId: ids.legacyId });
     const personal = await t.run((ctx) => ctx.db.get(ids.personalId));
     expect(personal?.status).toBe("active");
     expect(await t.run((ctx) => ctx.db.get(ids.personalMsgId))).not.toBeNull();

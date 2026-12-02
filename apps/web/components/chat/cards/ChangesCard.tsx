@@ -8,6 +8,8 @@ import DiffCard from "../../DiffCard";
 import { CARD_SURFACE, MUTED } from "./primitives";
 import { useUiPref } from "@/lib/uiPrefs";
 import { requestOpenChanges } from "@/lib/changesView";
+import { useRouter } from "@/lib/spaRouter";
+import { threadPath } from "@/lib/threadTree";
 import { useOptionalWorkspace } from "@/app/WorkspaceContext";
 
 /** Files beyond this start collapsed so a big change set stays scannable. */
@@ -33,13 +35,15 @@ export default function ChangesCard({ data }: { data: ChangesCardData }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   // Settings → Diffs & pull requests: collapsed by default when turned off.
   const [diffExpanded] = useUiPref("diffExpanded");
-  // "Open changes": the task thread's Changes tab (inside a project only).
+  // "Open changes": the task's thread, where its Changes tab shows the diff
+  // (inside a project only).
   const workspace = useOptionalWorkspace();
+  const router = useRouter();
   const openChanges =
     workspace && data.taskId
       ? () => {
           requestOpenChanges(String(data.taskId));
-          workspace.selectTask(String(data.taskId));
+          router.push(threadPath(workspace.projectId, { taskId: String(data.taskId), conversationId: null }));
         }
       : null;
 

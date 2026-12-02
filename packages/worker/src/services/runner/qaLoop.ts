@@ -5,7 +5,7 @@ import { qaFindings } from "./setup";
 import { formatReviewFindings } from "@/orchestrator/reviewLoop";
 import { capabilitiesOf } from "@/orchestrator/capabilities";
 import { CAPABILITY } from "@/types";
-import { wantsVisualQa } from "@/orchestrator/planner";
+import { qaScope } from "@/execution/qaScope";
 import { decideFixOwner } from "@/orchestrator/decisionEngine";
 import { applyOrRequestFixApproval } from "./fixApply";
 import { reReviewAfterFix } from "./execute/phases/review";
@@ -13,6 +13,15 @@ import { buildQaCard, plannedQaRows, postStageCard } from "./cards";
 
 // Moved to the Decision Engine (L7); re-exported for existing importers.
 export { pickQaFixOwner } from "@/orchestrator/decisionEngine";
+
+/** The viewport a QA check says it ran on ("mobile viewport" → "mobile"), or null. */
+function viewportOfCheckLabel(label: string): string | null {
+  const suffix = " viewport";
+  if (!label.endsWith(suffix)) return null;
+  const name = label.slice(0, -suffix.length);
+  // "structural viewport" labels the single fallback pass, not a viewport.
+  return name && name !== "structural" ? name : null;
+}
 
 /**
  * The QA correction loop (plan 012 step 2): a failing QA verdict spawns a
@@ -45,7 +54,15 @@ export async function runQaLoop(ctx: RunContext): Promise<boolean> {
     agents.find((a) => capabilitiesOf(a).includes(CAPABILITY.BROWSER_TESTING));
   const runNodes = (nodes: PlanSubtask[]) => ctx.runNodes(nodes);
   if (qaNodes.length === 0) return true;
-  const visual = plan.visualQa ?? wantsVisualQa(input.task.command);
+  const verificationOnly =
+    plan.subtasks.length > 0 && plan.subtasks.every((node) => node.kind === "qa");
+  const qaRequired = deps.policy.qaRequired === true || verificationOnly;
+  const requiredReason = deps.policy.qaRequired
+    ? "QA is required (QA_REQUIRED)"
+    : "browser verification was explicitly requested";
+  const scope = qaScope(plan, input.task.command);
+  const visual = scope.visual;
+  const responsive = scope.responsive;
   /** Plan 019: post / update the QA checklist card (best-effort). */
   const postQaCard = async (
     outcome: "running" | "passed" | "failed" | "blocked",
@@ -79,7 +96,7 @@ export async function runQaLoop(ctx: RunContext): Promise<boolean> {
       taskId,
       projectId: project._id,
       type: "qa.blocked",
-      payload: { reason, required: deps.policy.qaRequired === true },
+      payload: { reason, required: qaRequired },
       message: `QA skipped: ${reason}`,
       level: "warn",
     });
@@ -88,13 +105,11 @@ export async function runQaLoop(ctx: RunContext): Promise<boolean> {
       taskId,
       agentId: qaAgent()?._id as any,
       content: `QA skipped: ${reason}. No browser checks ran${
-        deps.policy.qaRequired
-          ? " and QA is required (QA_REQUIRED), so the task cannot complete."
-          : "; this is a setup/scope note, not a code defect."
+        qaRequired ? ` and ${requiredReason}, so the task cannot complete.` : "; this is a setup/scope note, not a code defect."
       }`,
     });
-    if (deps.policy.qaRequired) {
-      state.feedback.push(`QA required but blocked: ${reason}`);
+    if (qaRequired) {
+      state.feedback.push(`${requiredReason} but blocked: ${reason}`);
       return false;
     }
     return true;
@@ -116,8 +131,6 @@ export async function runQaLoop(ctx: RunContext): Promise<boolean> {
     // (Browser-runnability is checked by the QA executor itself, which
     // reports a non-runnable project as a "blocked" verdict.)
     // A verification-only task IS the work: there is no diff to gate on.
-    const verificationOnly =
-      plan.subtasks.length > 0 && plan.subtasks.every((node) => node.kind === "qa");
     const skipReason =
       state.fileChanges.size === 0 && !verificationOnly
         ? "no code changes were applied, so there is nothing new to check in the browser"
@@ -157,9 +170,12 @@ export async function runQaLoop(ctx: RunContext): Promise<boolean> {
       }
 
       ctx.qaCard = {
-        key: `qa:${iteration}:${Date.now()}`,
+        // One QA card for the whole stage: the running checklist and every
+        // later outcome (failed round, fix, re-run, pass) rewrite this
+        // message instead of posting another one per pass.
+        key: "qa:stage",
         iteration,
-        rows: plannedQaRows(visual),
+        rows: plannedQaRows(responsive),
         url: input.qaBaseUrl,
         agentId: qaAgent()?._id,
       };
@@ -204,8 +220,13 @@ export async function runQaLoop(ctx: RunContext): Promise<boolean> {
           // because the word appears). No @QA mention here: the message
           // is authored by the QA agent itself, so a leading self-tag
           // reads as QA talking about itself.
-          const visualQa = visual;
           const ranChecks = qaNodes.flatMap((node) => state.qaChecks?.[node.key] ?? []);
+          // Only the viewports whose check actually ran may be claimed: the
+          // plan's intent is not evidence, and a pass that fell back to one
+          // structural check must never report three widths as passed.
+          const ranViewports = [
+            ...new Set(ranChecks.map((check) => viewportOfCheckLabel(check.label)).filter((name): name is string => Boolean(name))),
+          ];
           const passedCount = ranChecks.filter((check) => check.status === "passed").length;
           const baselineOnly = ranChecks.some((check) => /baseline created/i.test(check.details ?? ""));
           // Same source as executeQa: the resolved URL recorded in the
@@ -244,11 +265,13 @@ export async function runQaLoop(ctx: RunContext): Promise<boolean> {
             taskId,
             agentId: qaAgentDef._id as any,
             content: `QA checks passed. ${detail}${preExistingNote}${
-              visualQa
+              visual
                 ? baselineOnly
                   ? " Visual baseline created, no comparison yet (first visual run)."
                   : " Screenshots compared against the previous baseline."
-                : " Structural checks only — no visual comparison."
+                : ranViewports.length > 0
+                  ? ` Responsive checks passed at ${ranViewports.join(", ")}; no screenshot comparison.`
+                  : " Structural checks only — no viewport checks or visual comparison."
             } Task-specific behaviour was not asserted automatically.`,
           });
         }

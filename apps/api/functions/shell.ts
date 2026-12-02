@@ -11,6 +11,7 @@ import type { Doc, Id } from "@fhara/runtime/data";
 import { assertProjectAccess, canViewProject, getViewerId, visibleProjects } from "./lib/authz";
 import { isChatUserMessage } from "./lib/chat/replyLifecycle";
 import { isAwaitingUserAnswer } from "./lib/taskWaiting";
+import { threadTaskRows } from "./lib/threadTaskRows";
 
 const APPROVAL_LIMIT = 100;
 const TASK_STATUS_LIMIT = 100;
@@ -344,19 +345,18 @@ export const needsYou = query({
 
 // ─── Decisions tray (chat composer dock) ──────────────────────────────────
 
-const TRAY_APPROVAL_LIMIT = 50;
 const TRAY_QUEUE_LIMIT = 50;
 
 /**
- * Project-scoped "Needs you" for the chat's "Decision needed" tray:
- * the project's pending approvals (index by_project_and_status, never the
- * unfiltered pending scan), its tasks waiting on an answer (questions and
- * escalations), and whether queued work has a live worker to pick it up.
- * The same project-scoped counterpart of `needsYou` above; option prompts
- * come from the chat timeline itself.
+ * One thread's "Needs you" for the chat's "Decision needed" tray: the pending
+ * approvals of the tasks this thread started (index by_task, never the
+ * unfiltered pending scan), the thread's tasks waiting on an answer
+ * (questions and escalations), and whether queued work has a live worker to
+ * pick it up. Option prompts come from the thread's own timeline, so a thread
+ * never asks about another thread's work.
  */
-export const decisionsForProject = query({
-  args: { projectId: v.id("projects") },
+export const decisionsForThread = query({
+  args: { projectId: v.id("projects"), conversationId: v.id("conversations") },
   handler: async (ctx, args) => {
     const viewerId = await getViewerId(ctx);
     const project = await ctx.db.get(args.projectId);
@@ -368,47 +368,49 @@ export const decisionsForProject = query({
       if (!roleCache.has(key)) roleCache.set(key, (await ctx.db.get(id))?.role ?? null);
       return roleCache.get(key) ?? null;
     };
+    const tasks = (await threadTaskRows(ctx, args.conversationId)).filter(
+      (task) => task.projectId === args.projectId
+    );
     const taskCache = new Map<string, Doc<"tasks"> | null>();
+    for (const task of tasks) taskCache.set(task._id as string, task);
     const taskOf = async (id: Id<"tasks">) => {
       const key = id as string;
       if (!taskCache.has(key)) taskCache.set(key, await ctx.db.get(id));
       return taskCache.get(key) ?? null;
     };
 
-    const approvalRows = await ctx.db
-      .query("approvals")
-      .withIndex("by_project_and_status", (q) => q.eq("projectId", args.projectId).eq("status", "pending"))
-      .order("asc")
-      .take(TRAY_APPROVAL_LIMIT);
     const approvals: any[] = [];
-    for (const a of approvalRows) {
-      const task = await taskOf(a.taskId);
-      if (task && TERMINAL.has(task.status)) continue;
-      approvals.push({
-        _id: a._id,
-        _creationTime: a._creationTime,
-        kind: a.kind,
-        summary: a.summary,
-        status: a.status,
-        taskId: a.taskId,
-        payload: a.payload,
-        offerAlways: a.offerAlways === true,
-        subtaskKey: a.subtaskKey ?? null,
-        requestedByAgentId: a.requestedByAgentId ?? null,
-        agentRole: await agentRole(a.requestedByAgentId ?? a.principalAgentId),
-        taskTitle: task?.title ?? null,
-        conversationId: task?.conversationId ?? null,
-      });
+    for (const task of tasks) {
+      const rows = await ctx.db
+        .query("approvals")
+        .withIndex("by_task", (q) => q.eq("taskId", task._id))
+        .collect();
+      for (const a of rows) {
+        if (a.status !== "pending") continue;
+        const owner = await taskOf(a.taskId);
+        if (owner && TERMINAL.has(owner.status)) continue;
+        approvals.push({
+          _id: a._id,
+          _creationTime: a._creationTime,
+          kind: a.kind,
+          summary: a.summary,
+          status: a.status,
+          taskId: a.taskId,
+          payload: a.payload,
+          offerAlways: a.offerAlways === true,
+          subtaskKey: a.subtaskKey ?? null,
+          requestedByAgentId: a.requestedByAgentId ?? null,
+          agentRole: await agentRole(a.requestedByAgentId ?? a.principalAgentId),
+          taskTitle: owner?.title ?? null,
+          conversationId: owner?.conversationId ?? null,
+        });
+      }
     }
+    approvals.sort((a, b) => a._creationTime - b._creationTime);
 
-    const waiting = await ctx.db
-      .query("tasks")
-      .withIndex("by_status", (q) => q.eq("status", "waiting_input"))
-      .order("asc")
-      .take(TASK_STATUS_LIMIT);
     const questions: any[] = [];
-    for (const t of waiting) {
-      if (t.projectId !== args.projectId) continue;
+    for (const t of tasks) {
+      if (t.status !== "waiting_input") continue;
       if (!isAwaitingUserAnswer(t)) continue;
       questions.push({
         taskId: t._id,
@@ -420,6 +422,7 @@ export const decisionsForProject = query({
         at: t.updatedAt ?? t._creationTime,
       });
     }
+    questions.sort((a, b) => a.at - b.at);
 
     // Pickup line: queued work and no worker heartbeat inside WORKER_FRESH_MS.
     const now = Date.now();

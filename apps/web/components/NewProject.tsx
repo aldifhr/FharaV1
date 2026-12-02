@@ -1,12 +1,16 @@
 
-import { FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { createContext, useCallback, useContext } from "react";
 import { useMutation } from "@fhara/runtime/react";
 import { useRouter } from "@/lib/spaRouter";
 import { api } from "@fhara/runtime/api";
+import { AlertCircle, FolderOpen } from "lucide-react";
 import Modal from "./Modal";
+import InitialAvatar from "./InitialAvatar";
 import GitInitNote, { useRepoReadinessNote } from "./GitInitNote";
 import { suggestProjectPath, useUiPref } from "@/lib/uiPrefs";
+import { AGENT_ROLES, roleLabel } from "@/lib/agentRoles";
+import ProjectAvatar from "@/components/shell/ProjectAvatar";
 
 interface NewProjectContextValue {
   open: boolean;
@@ -117,64 +121,132 @@ function NewProjectModal({ open, onClose }: { open: boolean; onClose: () => void
     }
   }
 
+  // Drop a hand-edited path and go back to projects folder + project name.
+  function applySuggestedPath() {
+    if (!projectsFolder) return;
+    setWorkspacePath(suggestProjectPath(projectsFolder, name));
+    setPathEdited(false);
+  }
+
   if (!open) return null;
+
+  const typedName = name.trim();
+  const canSuggestPath = Boolean(projectsFolder && pathEdited && typedName);
 
   return (
     <Modal title="Add project" onClose={onClose}>
-      <form onSubmit={handleSubmit} className="mt-4 grid gap-3">
-        <>
-            <label className="grid gap-1 text-sm">
+      <form onSubmit={handleSubmit} className="mt-3 flex flex-col gap-3.5">
+        <p className="text-[12.5px] leading-relaxed text-ink-3">
+          A project is one repository on this Mac, with a team of agents that work in it.
+        </p>
+
+        {/* The name and the tile it gets in the sidebar share one row, so the
+            field previews the project while you type it. */}
+        <div className="flex items-center gap-3 rounded-card border border-line bg-panel-2 px-3 py-2.5 transition-colors focus-within:border-line-strong focus-within:ring-2 focus-within:ring-ink/10">
+          <ProjectAvatar name={typedName || "New project"} size={36} />
+          <div className="grid min-w-0 flex-1 gap-0.5">
+            <label htmlFor="new-project-name" className="text-[11.5px] font-medium text-ink-3">
               Project name
-              <input
-                value={name}
-                onChange={(event) => {
-                  setName(event.target.value);
-                  if (!pathEdited && projectsFolder) setWorkspacePath(suggestProjectPath(projectsFolder, event.target.value));
-                }}
-                placeholder="E.g. Fhara"
-                required
-                autoFocus
-                className="rounded-field border border-line bg-panel px-3 py-2 text-[13px] text-ink outline-none focus-visible:border-line-strong"
-              />
             </label>
-            <label className="grid gap-1 text-sm">
+            <input
+              id="new-project-name"
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value);
+                if (!pathEdited && projectsFolder) {
+                  setWorkspacePath(suggestProjectPath(projectsFolder, event.target.value));
+                }
+              }}
+              placeholder="E.g. Fhara"
+              required
+              autoFocus
+              className="w-full min-w-0 bg-transparent p-0 text-[15px] font-medium text-ink outline-none placeholder:font-normal placeholder:text-ink-3"
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-1.5">
+          <div className="flex items-baseline justify-between gap-3">
+            <label htmlFor="new-project-path" className="text-[11.5px] font-medium text-ink-3">
               Folder path
-              <div className="flex gap-2">
-                <input
-                  value={workspacePath}
-                  onChange={(event) => {
-                    setWorkspacePath(event.target.value);
-                    setPathEdited(true);
-                  }}
-                  placeholder={projectsFolder ? suggestProjectPath(projectsFolder, "my-project") : "C:\\projects\\Fhara"}
-                  required
-                  className="min-w-0 flex-1 rounded-field border border-line bg-panel px-3 py-2 text-[13px] text-ink outline-none focus-visible:border-line-strong"
-                />
-                {desktopReady && (
-                  <button
-                    type="button"
-                    onClick={handleSelectFolder}
-                    disabled={selectingFolder}
-                    className="rounded-field border border-line px-3 py-2 text-[13px] text-ink-2 transition hover:bg-hover hover:text-ink disabled:opacity-50"
-                  >
-                    {selectingFolder ? "..." : "Select"}
-                  </button>
-                )}
-              </div>
             </label>
-            {repoNote.message && (
-              <GitInitNote message={repoNote.message} target={{ workspacePath }} compact onDone={repoNote.refresh} />
+            {canSuggestPath && (
+              <button
+                type="button"
+                onClick={applySuggestedPath}
+                className="rounded-field px-1 text-[11.5px] text-ink-3 outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/25"
+              >
+                Use suggested
+              </button>
             )}
-            <p className="text-[12.5px] text-ink-3">All fixed team roles are added automatically. You can still add custom agents later.</p>
-          </>
-        {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
-        <button
-          type="submit"
-          disabled={saving}
-          className="mt-1 rounded-field bg-brand px-4 py-2 text-[13px] font-medium text-brand-ink transition-colors hover:bg-brand-hover disabled:opacity-50"
-        >
-          {saving ? "Saving..." : "Create project"}
-        </button>
+          </div>
+          <div className="flex items-center gap-2 rounded-field border border-line bg-panel pl-2.5 transition-colors focus-within:border-line-strong focus-within:ring-2 focus-within:ring-ink/10">
+            <FolderOpen size={14} className="shrink-0 text-ink-3" aria-hidden="true" />
+            <input
+              id="new-project-path"
+              value={workspacePath}
+              onChange={(event) => {
+                setWorkspacePath(event.target.value);
+                setPathEdited(true);
+              }}
+              placeholder={projectsFolder ? suggestProjectPath(projectsFolder, "my-project") : "C:\\projects\\Fhara"}
+              required
+              className="min-w-0 flex-1 bg-transparent py-2 text-[13px] text-ink outline-none placeholder:text-ink-3"
+            />
+            {desktopReady && (
+              <button
+                type="button"
+                onClick={handleSelectFolder}
+                disabled={selectingFolder}
+                className="my-1 mr-1 shrink-0 rounded-sm bg-panel-2 px-2 py-1 text-[12px] font-medium text-ink-2 transition-colors hover:bg-hover hover:text-ink disabled:opacity-50"
+              >
+                {selectingFolder ? "Opening…" : "Browse…"}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {repoNote.message && (
+          <GitInitNote message={repoNote.message} target={{ workspacePath }} compact onDone={repoNote.refresh} />
+        )}
+
+        {/* The roster is fixed and complete on day one: the faces say it faster
+            than a sentence, and the caption says it in words. */}
+        <div className="flex items-center gap-3 rounded-card bg-panel-2 px-3 py-2.5">
+          <div className="flex shrink-0" aria-hidden="true">
+            {AGENT_ROLES.map((role, index) => (
+              <span key={role} className={index === 0 ? "" : "-ml-1.5 rounded-full ring-2 ring-panel-2"}>
+                <InitialAvatar name={roleLabel(role)} size={20} />
+              </span>
+            ))}
+          </div>
+          <div className="min-w-0">
+            <p className="text-[12px] leading-snug text-ink-2">
+              All {AGENT_ROLES.length} fixed roles join automatically.
+            </p>
+            <p className="mt-0.5 text-[11.5px] leading-snug text-ink-3">You can still add custom agents later.</p>
+          </div>
+        </div>
+
+        {error && (
+          <p
+            role="alert"
+            className="flex items-start gap-2 rounded-field bg-danger/10 px-2.5 py-2 text-[12px] leading-snug text-danger"
+          >
+            <AlertCircle size={14} className="mt-px shrink-0" aria-hidden="true" />
+            <span className="min-w-0">{error}</span>
+          </p>
+        )}
+
+        <div className="mt-0.5 flex justify-end border-t border-line pt-3">
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded-field bg-brand px-4 py-2 text-[13px] font-medium text-brand-ink shadow-card transition-colors hover:bg-brand-hover disabled:opacity-50"
+          >
+            {saving ? "Creating…" : "Create project"}
+          </button>
+        </div>
       </form>
     </Modal>
   );

@@ -5,7 +5,7 @@
  * by the FharaRuntime cursor queries, the web hook and the tests.
  */
 
-/** Newest-window size of the live message queries (listByTask, listByProject, listByConversation). */
+/** Newest-window size of the live message queries (listByTask, listByConversation). */
 export const MESSAGE_WINDOW = 500;
 /** Rows per "Load earlier" page. */
 export const HISTORY_PAGE_SIZE = 200;
@@ -20,8 +20,13 @@ export const JUMP_PAGES_MAX = 5;
 
 export type HistoryRow = { _id: string; _creationTime: number };
 
-/** One page of older rows, oldest first. `reachedFloor` is false when a floor was asked for and rows remain above it. */
-export type EarlierPage<T> = { rows: T[]; hasMore: boolean; reachedFloor: boolean };
+/**
+ * One page of older rows, oldest first. `reachedFloor` is false when a floor
+ * was asked for and rows remain above it. `nextBefore` is the cursor to use
+ * for the next page when the page cut a millisecond in half (`pageEarlier`
+ * sends it); without it the next page asks for everything older than the page.
+ */
+export type EarlierPage<T> = { rows: T[]; hasMore: boolean; reachedFloor: boolean; nextBefore?: number };
 
 export function pageSize(limit: number | undefined): number {
   return Math.min(Math.max(Math.floor(limit ?? HISTORY_PAGE_SIZE), 1), HISTORY_PAGE_MAX);
@@ -68,17 +73,33 @@ export async function loadEarlier<T extends HistoryRow>(
 ): Promise<{ earlier: T[]; hasMore: boolean }> {
   let earlier = held.earlier;
   let hasMore = true;
+  const heldIds = new Set<string>();
+  for (const row of held.live) heldIds.add(row._id);
+  for (const row of earlier) heldIds.add(row._id);
+  // `before` is exclusive. The newest one includes its millisecond: rows that
+  // share the live window's oldest millisecond can sit outside the window, and
+  // asking strictly below it would never fetch them.
+  const start = oldestCursor(earlier.length ? earlier : held.live);
+  let before = start === undefined ? undefined : start + 1;
   for (let i = 0; i < (opts.floor === undefined ? 1 : JUMP_PAGES_MAX); i++) {
-    const before = oldestCursor(earlier.length ? earlier : held.live);
     if (before === undefined) return { earlier, hasMore: false };
     if (opts.floor !== undefined && before <= opts.floor) break;
     const page = await fetchPage({
       before,
       ...(opts.floor !== undefined ? { floor: opts.floor, limit: HISTORY_PAGE_MAX } : { limit: opts.limit }),
     });
-    earlier = [...page.rows, ...earlier];
+    const fresh = page.rows.filter((row) => !heldIds.has(row._id));
+    for (const row of fresh) heldIds.add(row._id);
+    // A page with nothing new means the cursor cannot advance: stop instead of
+    // spinning on the same page.
+    if (page.rows.length === 0 || (fresh.length === 0 && !page.nextBefore)) return { earlier, hasMore };
+    earlier = [...fresh, ...earlier];
     hasMore = page.hasMore;
-    if (!page.rows.length || page.reachedFloor || !hasMore) break;
+    // A page that cut a millisecond in half asks for that millisecond again.
+    const next = page.nextBefore ?? oldestCursor(page.rows);
+    if (next === undefined || next === before) return { earlier, hasMore };
+    before = next;
+    if (page.reachedFloor || !hasMore) break;
   }
   return { earlier, hasMore };
 }

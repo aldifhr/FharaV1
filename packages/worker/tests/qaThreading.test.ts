@@ -27,8 +27,8 @@ vi.mock("../src/execution/qa", () => ({
     qaSpy.calls.push({ workspacePath, options });
     return qaSpy.next ?? { verdict: "passed", checks: [], failures: [], inconclusive: [] };
   },
-  checkLabelFor: (viewportLabel: string, visualRegression: boolean) =>
-    visualRegression ? `${viewportLabel} viewport` : "structural check",
+  checkLabelFor: (viewportLabel: string, responsive: boolean) =>
+    responsive ? `${viewportLabel} viewport` : "structural check",
 }));
 
 import { executeSubtask, type SubtaskExecutionInput } from "@/execution/agentExecutor";
@@ -104,6 +104,19 @@ describe("executeQa threading", () => {
     expect(qaSpy.calls[0].options.baseUrl).toBeUndefined();
   });
 
+  it("runs responsive viewports by default without requesting screenshot comparison", async () => {
+    const announced: string[] = [];
+    await executeSubtask(makeQaInput({
+      onMessage: async (content: string) => {
+        announced.push(content);
+      },
+    }));
+    expect(qaSpy.calls[0].options.responsive).toBe(true);
+    expect(qaSpy.calls[0].options.visualRegression).toBe(false);
+    expect(announced.join("\n")).toContain("horizontal overflow at desktop, tablet and mobile widths");
+    expect(announced.join("\n")).toContain("no screenshot comparison");
+  });
+
   it("returns failed (not completed) on an inconclusive verdict, preserving it in meta", async () => {
     qaSpy.next = {
       verdict: "inconclusive",
@@ -119,7 +132,7 @@ describe("executeQa threading", () => {
     expect(result.meta).toMatchObject({ verdict: "inconclusive" });
   });
 
-  it("structural runs carry no viewport/responsive/screenshot claims in output", async () => {
+  it("reports the scope of an explicit structural-only request", async () => {
     qaSpy.next = {
       verdict: "passed",
       checks: [
@@ -138,6 +151,7 @@ describe("executeQa threading", () => {
         requiresApproval: false,
         maxConcurrency: 1,
         visualQa: false,
+        responsiveQa: false,
         subtasks: [],
       } as unknown as ExecutionPlan,
       onMessage: async (content: string) => {
@@ -148,11 +162,13 @@ describe("executeQa threading", () => {
     expect(result.status).toBe("completed");
     expect(qaSpy.calls).toHaveLength(1);
     expect(qaSpy.calls[0].options.visualRegression).toBe(false);
+    expect(qaSpy.calls[0].options.responsive).toBe(false);
     expect(announced.join("\n")).toContain("structural");
-    expect(announced.join("\n")).not.toMatch(/desktop|tablet|mobile|responsive|screenshot/i);
+    expect(announced.join("\n")).toContain("one structural pass with no viewport checks");
+    expect(announced.join("\n")).toContain("no screenshot comparison");
   });
 
-  it("checkLabelFor never emits viewport claims in structural mode", async () => {
+  it("checkLabelFor names viewport checks only when responsive checks run", async () => {
     const { checkLabelFor } = await import("../src/execution/qa");
     expect(checkLabelFor("desktop", true)).toBe("desktop viewport");
     expect(checkLabelFor("mobile", true)).toBe("mobile viewport");

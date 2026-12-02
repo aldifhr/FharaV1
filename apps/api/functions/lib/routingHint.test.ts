@@ -69,6 +69,25 @@ describe("buildRoutingHint", () => {
     expect(hint.brief).toHaveLength(300);
     expect(hint.topic).toHaveLength(120);
   });
+
+  test("a named order of two roles rides on the hint, in the user's order", () => {
+    const hint = buildRoutingHint({ source: "mention", orderedRoles: ["designer", "frontend"] });
+    expect(hint.orderedRoles).toEqual(["designer", "frontend"]);
+  });
+
+  test("an order of one, or only the CTO, is no order at all", () => {
+    expect(buildRoutingHint({ source: "mention", orderedRoles: ["frontend"] })).not.toHaveProperty("orderedRoles");
+    expect(buildRoutingHint({ source: "mention", orderedRoles: ["cto", "frontend"] })).not.toHaveProperty("orderedRoles");
+    expect(buildRoutingHint({ source: "mention", orderedRoles: [] })).not.toHaveProperty("orderedRoles");
+  });
+
+  test("an order drops repeats and names the registry's roles only", () => {
+    const hint = buildRoutingHint({
+      source: "mention",
+      orderedRoles: ["designer", "designer", "chef", "qa", null, undefined],
+    });
+    expect(hint.orderedRoles).toEqual(["designer", "qa"]);
+  });
 });
 
 describe("readRoutingHint", () => {

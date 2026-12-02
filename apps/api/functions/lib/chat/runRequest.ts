@@ -39,7 +39,7 @@ const REQUEST_MARKER =
   /\b(tolong|please|pls|coba|minta|bisa(kah)? (kamu|tolong|bantu)|bantu|can you|could you|would you|can we|could we|shall we|bisakah|bisa nggak|bisa gak|silakan)\b/i;
 const RUN_VERB =
   /\b(?:run|re-?run|execute|exec|jalankan|jalanin|jalankanlah|jalan(?:kan)?in|eksekusi(?:kan)?|lakukan)\b/gi;
-const RUN_TARGETS: Array<{ pattern: RegExp; line: string }> = [
+const RUN_TARGETS: Array<{ pattern: RegExp; line: string; readOnly?: true }> = [
   { pattern: /\bnpx\s+tsc(?:\s+--noemit)?\b|\btsc(?:\s+--noemit)?\b/gi, line: "npx tsc --noEmit" },
   { pattern: /\bnpm\s+(?:run\s+)?typecheck\b|\btype[- ]?check(?:s|ing|nya)?\b|\bcek\s+tipe\b|\bpengecekan\s+tipe\b/gi, line: "npm run typecheck" },
   { pattern: /\bnpm\s+run\s+build\b|\bbuild(?:nya)?\b/gi, line: "npm run build" },
@@ -48,7 +48,13 @@ const RUN_TARGETS: Array<{ pattern: RegExp; line: string }> = [
       /\bnpm\s+(?:run\s+)?test\b|\bnpm\s+t\b|\b(?:the\s+)?(?:unit\s+)?(?:tests?|testing|testnya|tes|tesnya|test\s*suite|pengujian|ujinya|uji\s+unit)\b/gi,
     line: "npm run test",
   },
+  // Read-only probes. A message may name one on its own ("git status") with no
+  // run verb in front, and the approval row still decides whether it runs.
+  { pattern: /\bgit\s+status(?:\s+--short)?\b/gi, line: "git status", readOnly: true },
+  { pattern: /\bgit\s+log(?:\s+--oneline)?(?:\s+-n\s+\d+)?\b/gi, line: "git log --oneline", readOnly: true },
+  { pattern: /\bnode\s+(?:--version|-v)\b/gi, line: "node --version", readOnly: true },
 ];
+const READ_ONLY_LINES = new Set(RUN_TARGETS.filter((target) => target.readOnly).map((target) => target.line));
 const NPM_ALIAS = /\bnpm\s+(?:run\s+)?(?:test|build|typecheck)\b|\bnpm\s+t\b|\bnpx\s+tsc\b/i;
 const RUN_FILLER =
   /\b(?:tolong|please|pls|coba|dong|ya|yah|aja|saja|sekarang|now|again|lagi|semua|seluruh|all|the|whole|full|project|proyek|repo|repository|di|in|for|untuk|on|and|dan|lalu|then|kasih|tahu|tau|hasil(?:nya)?|results?|report|laporkan|show|me|tunjukkan|lihat|cek|check|can|could|you|kamu|bisa|bantu|minta|it|them|itu|ini|this|with|pakai|pake|using|via|npm|npx|command|perintah|sekali|once|first|dulu|terus)\b/gi;
@@ -84,7 +90,9 @@ export function detectChatRunCommands(command: string): string[] | null {
 
   const hasRunVerb = new RegExp(RUN_VERB.source, "i").test(rest);
   const hasCommandAlias = NPM_ALIAS.test(rest);
-  if (hasRunVerb || hasCommandAlias) {
+  // A read-only probe may be the whole message ("git status"), with no verb.
+  const hasReadOnlyTarget = RUN_TARGETS.some((target) => target.readOnly && new RegExp(target.pattern.source, "i").test(rest));
+  if (hasRunVerb || hasCommandAlias || hasReadOnlyTarget) {
     for (const target of RUN_TARGETS) {
       rest = rest.replace(new RegExp(target.pattern.source, "gi"), (match, ...groups) => {
         const index = groups[groups.length - 2] as number;
@@ -94,7 +102,7 @@ export function detectChatRunCommands(command: string): string[] | null {
     }
   }
   if (found.length === 0) return null;
-  if (!hasRunVerb && !hasCommandAlias) return null;
+  if (!hasRunVerb && !hasCommandAlias && !found.some((hit) => READ_ONLY_LINES.has(hit.line))) return null;
 
   const leftover = withoutNoCodePhrases(rest).replace(RUN_VERB, " ").replace(RUN_FILLER, " ");
   if (CHANGE_VERB.test(leftover)) return null;

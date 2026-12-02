@@ -8,8 +8,12 @@ import {
   FileText,
   FolderX,
   Search,
+  Terminal,
 } from "lucide-react";
 
+import { useToast } from "../Toasts";
+import { isDesktopShell } from "@/lib/desktopShell";
+import { requestOpenIn } from "@/lib/openInRequest";
 import {
   CollapseButton,
   File,
@@ -61,6 +65,8 @@ export default function FilesView({ project, layout = "workspace" }: { project: 
   const compact = layout === "panel";
   const workspacePath = (project as any)?.workspacePath as string | undefined;
   const projectId = (project as any)?._id as string | undefined;
+  const toast = useToast();
+  const [openingTerminal, setOpeningTerminal] = useState(false);
   const [files, setFiles] = useState<string[] | null>(null);
   const [totalFiles, setTotalFiles] = useState(0);
   const [truncated, setTruncated] = useState(false);
@@ -173,6 +179,19 @@ export default function FilesView({ project, layout = "workspace" }: { project: 
       )
     );
 
+  /**
+   * Open this folder in the terminal app on this computer. Nothing runs here:
+   * /api/open-in resolves the folder from the project and starts the terminal
+   * there, so the shell in that window is the person's own.
+   */
+  const openTerminal = async () => {
+    if (!projectId || openingTerminal) return;
+    setOpeningTerminal(true);
+    const error = await requestOpenIn({ projectId, launcher: "terminal" });
+    setOpeningTerminal(false);
+    if (error) toast("error", "Could not open a terminal", error);
+  };
+
   if (project && !workspacePath) {
     return (
       <div className={`flex flex-col items-center justify-center gap-3 rounded-2xl border border-line bg-panel px-6 py-12 text-center shadow-card ${compact ? "h-full min-h-0" : "min-h-[360px]"}`}>
@@ -181,7 +200,7 @@ export default function FilesView({ project, layout = "workspace" }: { project: 
         </span>
         <div>
           <p className="text-sm font-semibold text-ink">This project has no folder set</p>
-          <p className="mt-1 max-w-xs text-[13px] leading-5 text-ink-3">Add a folder path under More actions → Manage project to browse its files here.</p>
+          <p className="mt-1 max-w-xs text-[13px] leading-5 text-ink-3">Right-click the project in the sidebar → Manage project to add a folder path and browse its files here.</p>
         </div>
       </div>
     );
@@ -207,6 +226,18 @@ export default function FilesView({ project, layout = "workspace" }: { project: 
               {files ? `${files.length} of ${totalFiles} files${truncated ? " · listing truncated" : ""}` : "Loading workspace…"}
             </p>
           </div>
+          {isDesktopShell() && (
+            <button
+              type="button"
+              onClick={() => void openTerminal()}
+              disabled={openingTerminal}
+              aria-label="Open this folder in Terminal"
+              title="Open this folder in the terminal app on this computer."
+              className="shrink-0 rounded-md p-1.5 text-ink-3 outline-none hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/30 disabled:opacity-50"
+            >
+              <Terminal size={15} aria-hidden="true" />
+            </button>
+          )}
         </div>
         <div className="shrink-0 px-3 pb-3">
           <label className="relative block">

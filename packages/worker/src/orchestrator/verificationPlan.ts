@@ -1,6 +1,6 @@
 import type { ExecutionPlan } from "@/types";
 import { CAPABILITY } from "@/types";
-import { hasAnyWord } from "@/utils/textMatch";
+import { qaScope } from "@/execution/qaScope";
 
 /** A chat-level verification hint must become one QA node, never code work. */
 export function verificationPlan(
@@ -15,7 +15,10 @@ export function verificationPlan(
     ...plan,
     goal: command.slice(0, 500),
     strategy: "single",
-    visualQa: hasAnyWord(command, ["screenshot", "responsive", "visual", "layout"]),
+    // A chat-level verification hint carries no planner reading: screenshots
+    // stay off, and viewport checks stay on unless the request forbids them.
+    visualQa: qaScope({}, command).visual,
+    responsiveQa: qaScope({}, command).responsive,
     subtasks: [
       {
         key: "qa",

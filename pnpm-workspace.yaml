@@ -33,3 +33,5 @@ allowBuilds:
   "@lydell/node-pty": true
   electron: true
   esbuild: true
+  protobufjs: true
+  dprint: true

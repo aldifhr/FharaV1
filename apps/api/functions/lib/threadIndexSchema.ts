@@ -34,6 +34,15 @@ export const threadIndexTable = defineTable({
   // Unread = lastActivityAt > seenAt. Nothing marks rows seen since the sidebar Threads section was removed; kept for existing rows.
   seenAt: v.optional(v.number()),
   archivedAt: v.optional(v.number()),
+  // The thread's context (lib/threadContext.ts): the gauge its last chat turn
+  // measured (0–100% of the 1M-token window, shown in the thread list), and
+  // what its last compaction wrote — a summary that replaces every turn older
+  // than `contextSummaryAt`, the cutoff the next prompt reads from.
+  contextTokens: v.optional(v.number()),
+  contextTokensAt: v.optional(v.number()),
+  contextSummary: v.optional(v.string()),
+  contextSummaryAt: v.optional(v.number()),
+  contextSummaryMessages: v.optional(v.number()),
   updatedMs: v.number(),
 })
   .index("by_project_and_activity", ["projectId", "lastActivityAt"])

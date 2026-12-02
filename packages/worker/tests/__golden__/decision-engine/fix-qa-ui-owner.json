@@ -171,7 +171,7 @@
     "system: Sent to QA: qa",
     "system: Sent to Frontend: Address QA failures (iteration 1)",
     "system: Sent to QA: qa",
-    "-: QA checks passed. Checked the app — 1/1 checks ok: button renders. Structural checks only — no visual comparison. Task-specific behaviour was not asserted automatically.",
+    "-: QA checks passed. Checked the app — 1/1 checks ok: button renders. Structural checks only — no viewport checks or visual comparison. Task-specific behaviour was not asserted automatically.",
     "-: Done.\n\nQA: structural browser checks passed. Tested 1 check: button renders.\n\nChecks: passed (subtasks, qa)."
   ],
   "delegations": [],

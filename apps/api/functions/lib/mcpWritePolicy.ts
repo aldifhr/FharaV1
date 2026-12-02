@@ -6,10 +6,12 @@
  * approval, so it can never approve anything and never raise a mode:
  *
  * - task.create starts a task only when the caller asked for it
- *   (`approved`), the project's mode is full access, and the request did
+ *   (`approved`), the ceiling mode is full access, and the request did
  *   not come from a chat. Otherwise it saves a draft the user starts.
- *   Chat never auto-starts a task, whatever the mode.
- * - The new task's mode can be the project's or stricter, never looser.
+ *   Chat never auto-starts a task, whatever the mode. Plan 086: the
+ *   ceiling is the chat thread's own mode, or the project's legacy
+ *   value for a request with no chat.
+ * - The new task's mode can be the ceiling or stricter, never looser.
  * - thread.send, question.ask and run.report_result change no files and
  *   approve nothing, so every mode allows them; a settled task refuses
  *   question.ask and run.report_result (terminal tasks are immutable).
@@ -29,23 +31,24 @@ export type McpTaskStartDecision =
   | { kind: "refused"; reason: "permission_mode_escalation"; message: string };
 
 export function mcpTaskStartDecision(input: {
-  projectMode: PermissionMode;
+  /** The strictest mode this request may use: the chat's, else the project's. */
+  ceiling: PermissionMode;
   requestedMode?: PermissionMode;
   approved: boolean;
   fromChat: boolean;
 }): McpTaskStartDecision {
-  const mode = input.requestedMode ?? input.projectMode;
-  if (isLooserMode(mode, input.projectMode)) {
+  const mode = input.requestedMode ?? input.ceiling;
+  if (isLooserMode(mode, input.ceiling)) {
     return {
       kind: "refused",
       reason: "permission_mode_escalation",
-      message: `Requested ${mode} is looser than the project's ${input.projectMode}`,
+      message: `Requested ${mode} is looser than ${input.ceiling}`,
     };
   }
   if (input.fromChat) return { kind: "draft", mode, reason: "Chat never starts a task; the user starts the draft" };
   if (!input.approved) return { kind: "draft", mode, reason: "Not approved; the user starts the draft" };
-  if (input.projectMode !== "full_access") {
-    return { kind: "draft", mode, reason: `The project is ${input.projectMode}; only full access lets MCP start a task` };
+  if (input.ceiling !== "full_access") {
+    return { kind: "draft", mode, reason: `${input.ceiling}; only full access lets MCP start a task` };
   }
   return { kind: "start", mode, reason: "Approved under full access" };
 }

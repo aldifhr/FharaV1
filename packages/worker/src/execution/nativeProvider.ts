@@ -8,7 +8,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { EventSink } from "@/types/events";
 import { NATIVE_PROMPT_MESSAGE, workspaceHeader } from "@/prompts/native";
-import { opencodePermissionBlock, parseRuleRows, READ_ONLY_OPENCODE_POLICY, rulesetPolicyViolation, type OpencodePolicy } from "./opencodePolicy";
+import { opencodePermissionBlock, parseRuleObjects, parseRuleRows, READ_ONLY_OPENCODE_POLICY, rulesetPolicyViolation, type OpencodePolicy } from "./opencodePolicy";
 import { OpencodeCredentialError, prepareOpencodeHome } from "./opencodeHome";
 import { addNativeUsage, parseNativeUsage, parseOpencodeEvent, type NativeEvent, type NativeUsage } from "./nativeEvents";
 
@@ -24,10 +24,13 @@ export { NATIVE_PROMPT_MESSAGE, workspaceHeader, buildNativePrompt } from "@/pro
  * workspace. Returns structured output + usage for observability.
  * Provider sessions are per-call processes — no long-lived session id.
  *
- * OpenCode specifics (opencode-ai 1.x, `opencode run`):
+ * OpenCode specifics (opencode-ai 1.x and 2.x, `opencode run`):
  *  - `--format json` streams one JSON event per line (`text`, `tool_use`,
  *    `step_start`, `step_finish` with `part.tokens`, `error`). Plain-text
  *    output is still accepted as a fallback.
+ *  - 2.x has no `--dir` (the spawn cwd is the project) and belongs on a
+ *    private server (`--standalone`); opencodeCliGeneration decides which
+ *    argv a run gets.
  *  - A temporary config (OPENCODE_CONFIG, 0600, deleted after the run)
  *    carries the safety permissions and — when the agent has no explicit
  *    OpenCode model — a custom provider pointing at Fhara's own LLM
@@ -161,8 +164,14 @@ export interface NativeArgvOptions {
   auto?: boolean;
   /** `--agent`: the per-run agent that carries Fhara's rules (L1). */
   agent?: string;
-  /** `--dir`: pin OpenCode's project directory explicitly. */
+  /** `--dir`: pin OpenCode's project directory explicitly (1.x only). */
   dir?: string;
+  /**
+   * CLI generation. 2.x has no `--dir` (the spawn cwd is the project) and
+   * needs `--standalone`, without which the run attaches to the user's
+   * shared background server and its own config, permissions and sessions.
+   */
+  generation?: OpencodeCliGeneration;
 }
 
 /** The argv actually executed (exact-argv construction, no string interpolation). */
@@ -172,10 +181,11 @@ export function nativeArgv(
   options: NativeArgvOptions = {}
 ): { command: string; args: string[] } {
   const args = ["run"];
+  if (options.generation === "v2") args.push("--standalone");
   if (options.json ?? true) args.push("--format", "json");
   if (options.auto ?? false) args.push("--auto");
   if (options.agent) args.push("--agent", options.agent);
-  if (options.dir) args.push("--dir", options.dir);
+  if (options.dir && options.generation !== "v2") args.push("--dir", options.dir);
   if (options.model) args.push("-m", options.model);
   return { command, args: [...args, ...promptFileArgs] };
 }
@@ -419,12 +429,19 @@ export interface NativeRunInput {
   opencodeCacheDir?: string;
   /**
    * L1: before the run, ask the CLI for the rules it will evaluate
-   * (`opencode debug agent <run agent>`, same env and cwd) and refuse to run when it
+   * (`opencode debug agent <run agent>` on 1.x, `opencode debug agents
+   * --standalone` on 2.x; same env and cwd) and refuse to run when it
    * is looser than Fhara's policy. Default: on for a real `opencode`
    * binary (basename starts with "opencode") without an injected spawn;
    * FHARA_OPENCODE_VERIFY_POLICY=0 turns it off.
    */
   verifyPolicy?: boolean;
+  /**
+   * Which CLI surface to target. Read from `opencode --version` when omitted;
+   * an injected spawn (tests) or a command that is not the OpenCode CLI
+   * itself stays on "v1".
+   */
+  cliGeneration?: OpencodeCliGeneration;
 }
 
 /** A fresh, unguessable agent name per run, so no repo file can pre-define or loosen it (L1). */
@@ -433,12 +450,14 @@ export function opencodeRunAgentName(): string {
 }
 
 /**
- * Env that makes Fhara's permission block the last word (L1; layering
- * notes in opencodePolicy.ts). The per-run agent's own rules are appended
- * after every config-level rule; the same block also rides in
- * OPENCODE_CONFIG_CONTENT and OPENCODE_PERMISSION (the last config layer);
- * the worktree's opencode.json and .opencode/ are not loaded; external
- * plugins (which can answer permission prompts) are off.
+ * Env that makes Fhara's permission block the last config layer Fhara owns
+ * (L1; layering notes in opencodePolicy.ts). The per-run agent's own rules
+ * are appended after every config-level rule; the same block also rides in
+ * OPENCODE_CONFIG_CONTENT and OPENCODE_PERMISSION (1.x; 2.x no longer reads
+ * OPENCODE_PERMISSION or OPENCODE_PURE and keeps the block through
+ * OPENCODE_CONFIG_CONTENT and the agent); the worktree's opencode.json and
+ * .opencode/ are not loaded; external plugins (which can answer permission
+ * prompts) are off.
  */
 export function opencodeSafetyEnv(policy: OpencodePolicy, agentName: string): Record<string, string> {
   const block = opencodePermissionBlock(policy);
@@ -473,11 +492,106 @@ export const OPENCODE_SKILL_LOCKDOWN_ENV: Readonly<Record<string, string>> = Obj
   OPENCODE_DISABLE_CLAUDE_CODE_PROMPT: "1",
 });
 
+/**
+ * L1: which OpenCode CLI this is. 2.x renamed the post-load commands
+ * (`debug agent`/`debug skill` → `debug agents`), dropped `--dir` and
+ * `--pure`, and runs every command on the user's shared background server
+ * unless `--standalone` is passed. Both surfaces are supported; the
+ * generation is read once per command from `opencode --version`.
+ */
+export type OpencodeCliGeneration = "v1" | "v2";
+
+/**
+ * The first version-looking token on the first line (`2.4.3`,
+ * `opencode v1.18.30`); null for anything else (a shim, a banner).
+ */
+function versionToken(text: string | undefined): string | null {
+  let line = "";
+  for (const raw of (text ?? "").split("\n")) {
+    const value = raw.trim();
+    if (value) {
+      line = value;
+      break;
+    }
+  }
+  for (const raw of line.split(" ")) {
+    let token = raw.trim();
+    if (token.startsWith("v") || token.startsWith("V")) token = token.slice(1);
+    if (!token) continue;
+    const first = token[0]!;
+    if (first < "0" || first > "9") continue;
+    let end = 0;
+    let dots = 0;
+    while (end < token.length) {
+      const ch = token[end]!;
+      if (ch === ".") dots++;
+      else if (ch < "0" || ch > "9") break;
+      end++;
+    }
+    if (dots === 0) continue;
+    return token.slice(0, end);
+  }
+  return null;
+}
+
+/** "opencode v2.4.3" → "v2", "1.19.5" → "v1"; an unreadable version stays "v1". */
+export function opencodeGenerationFromVersion(text: string | undefined): OpencodeCliGeneration {
+  const token = versionToken(text);
+  if (!token) return "v1";
+  let end = 0;
+  while (end < token.length && token[end] !== ".") end++;
+  const major = Number(token.slice(0, end));
+  return Number.isFinite(major) && major >= 2 ? "v2" : "v1";
+}
+
+/** Availability and generation are checked once per process per command (a CLI start each). */
+const generationCache = new Map<string, Promise<OpencodeCliGeneration>>();
+
+export function opencodeCliGeneration(command: string, spawnImpl?: SpawnImpl): Promise<OpencodeCliGeneration> {
+  if (spawnImpl) return probeOpencodeGeneration(command, spawnImpl).then((read) => read ?? "v1");
+  const cached = generationCache.get(command);
+  if (cached) return cached;
+  const probe = probeOpencodeGeneration(command).then((read) => {
+    // A CLI that could not say its version is not cached: one transient
+    // failure must not pin this worker to the wrong surface for its lifetime.
+    if (!read) generationCache.delete(command);
+    return read ?? "v1";
+  });
+  generationCache.set(command, probe);
+  return probe;
+}
+
+/** The generation `--version` reported, or null when it read no version. */
+async function probeOpencodeGeneration(command: string, spawnImpl?: SpawnImpl): Promise<OpencodeCliGeneration | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const { stdout } = await (spawnImpl ?? defaultSpawn)(command, ["--version"], {
+      cwd: os.tmpdir(),
+      env: buildChildEnv(),
+      signal: controller.signal,
+    });
+    // Unreadable (a shim, a wrapper): the caller keeps v1, whose checks
+    // refuse a CLI that cannot answer `debug agent` instead of guessing.
+    if (!versionToken(stdout)) return null;
+    return opencodeGenerationFromVersion(stdout);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Whether `command` is the OpenCode CLI itself (not a wrapper or a test double). */
+function isOpencodeCommand(command: string): boolean {
+  return path.basename(command).toLowerCase().startsWith("opencode");
+}
+
 function shouldVerifyPolicy(input: NativeRunInput, command: string): boolean {
   if (input.verifyPolicy !== undefined) return input.verifyPolicy;
   if (input.spawnImpl) return false;
   if (!wenv("FHARA_OPENCODE_VERIFY_POLICY")) return false;
-  return path.basename(command).toLowerCase().startsWith("opencode");
+  return isOpencodeCommand(command);
 }
 
 /** Parse `opencode debug config` stdout (JSON, possibly after a banner). */
@@ -492,10 +606,48 @@ export function parseDebugConfig(stdout: string): Record<string, unknown> | null
   }
 }
 
+/** The first non-empty line of a CLI's stderr, for a refusal an operator can act on. */
+function stderrHint(stderr: string): string {
+  for (const raw of stderr.split("\n")) {
+    const line = raw.trim();
+    if (line) return `: ${line.slice(0, 200)}`;
+  }
+  return "";
+}
+
+/** One agent entry of `opencode debug agents` (2.x: an array of agents, each with its flattened rules). */
+export interface OpencodeDebugAgent {
+  id: string;
+  permissions: unknown;
+}
+
+/** Parse `opencode debug agents` stdout (a JSON array, possibly after a banner); null when unreadable. */
+export function parseDebugAgents(stdout: string): OpencodeDebugAgent[] | null {
+  const start = stdout.indexOf("[");
+  if (start < 0) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout.slice(start));
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed)) return null;
+  const agents: OpencodeDebugAgent[] = [];
+  for (const item of parsed) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+    const r = item as Record<string, unknown>;
+    if (typeof r.id !== "string") return null;
+    agents.push({ id: r.id, permissions: r.permissions });
+  }
+  return agents;
+}
+
 /**
- * Null when the rules OpenCode will actually evaluate for `agent`
- * (`opencode debug agent <agent>`, same env and cwd) keep Fhara's rules,
- * else why not (fail closed).
+ * Null when the rules OpenCode will actually evaluate for `agent` keep
+ * Fhara's rules, else why not (fail closed). v1: `opencode debug agent
+ * <agent>` plus `debug skill`; v2: `opencode debug agents --standalone`,
+ * whose `skill: "deny"` rows hide every skill from the model, so the
+ * permission probes replace the removed skill listing.
  */
 export async function verifyLoadedPolicy(input: {
   command: string;
@@ -505,7 +657,10 @@ export async function verifyLoadedPolicy(input: {
   policy: OpencodePolicy;
   signal?: AbortSignal;
   spawnImpl?: SpawnImpl;
+  /** CLI generation; both debug surfaces are supported. Default "v1". */
+  generation?: OpencodeCliGeneration;
 }): Promise<string | null> {
+  const generation = input.generation ?? "v1";
   const debug = async (args: string[]): Promise<{ stdout: string; stderr: string; code: number | null } | string> => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30_000);
@@ -524,9 +679,22 @@ export async function verifyLoadedPolicy(input: {
       input.signal?.removeEventListener("abort", onAbort);
     }
   };
+  if (generation === "v2") {
+    // --standalone: read the run's own server, not the user's shared one.
+    const listed = await debug(["debug", "agents", "--standalone"]);
+    if (typeof listed === "string") return listed;
+    if (listed.code !== 0) return `could not read OpenCode's loaded agent rules (exit ${listed.code ?? "signal"})${stderrHint(listed.stderr)}`;
+    const agents = parseDebugAgents(listed.stdout);
+    if (!agents) return "could not parse OpenCode's loaded agents";
+    const agent = agents.find((entry) => entry.id === input.agent);
+    if (!agent) return `OpenCode did not load agent "${input.agent}", so Fhara's rules are not the last word`;
+    const rows = parseRuleObjects(agent.permissions);
+    if (!rows) return "OpenCode's loaded agent has no permission rules";
+    return rulesetPolicyViolation(input.policy, rows, { generation: "v2" });
+  }
   const ran = await debug(["debug", "agent", input.agent]);
   if (typeof ran === "string") return ran;
-  if (ran.code !== 0) return `could not read OpenCode's loaded agent rules (exit ${ran.code ?? "signal"})`;
+  if (ran.code !== 0) return `could not read OpenCode's loaded agent rules (exit ${ran.code ?? "signal"})${stderrHint(ran.stderr)}`;
   const agent = parseDebugConfig(ran.stdout);
   if (!agent) return "could not parse OpenCode's loaded agent rules";
   if (agent.name !== input.agent) return `OpenCode resolved agent "${String(agent.name)}", expected "${input.agent}"`;
@@ -538,7 +706,7 @@ export async function verifyLoadedPolicy(input: {
   // discoverable at all (the `skill` deny above is the second wall).
   const skills = await debug(["debug", "skill"]);
   if (typeof skills === "string") return skills;
-  if (skills.code !== 0) return `could not list OpenCode's skills (exit ${skills.code ?? "signal"})`;
+  if (skills.code !== 0) return `could not list OpenCode's skills (exit ${skills.code ?? "signal"})${stderrHint(skills.stderr)}`;
   const listed = parseDebugSkills(skills.stdout);
   if (!listed) return "could not parse OpenCode's skill list";
   return externalSkillViolation(listed);
@@ -624,6 +792,12 @@ export async function runNativeProvider(input: NativeRunInput): Promise<NativeRu
   const secretEnv = first.env;
   const secret = secretEnv[OPENCODE_KEY_ENV];
   const homeMode: "pinned" | "fhara" | "default" = input.model?.trim() ? "pinned" : model ? "fhara" : "default";
+  // L1: 1.x and 2.x take different argv (no --dir, --standalone) and expose
+  // the loaded rules under a different debug command. The generation is read
+  // once per command from `opencode --version`; an injected spawn (tests) or
+  // a command that is not the OpenCode CLI itself (a wrapper, a test double)
+  // keeps the 1.x surface.
+  const generation = input.cliGeneration ?? (input.spawnImpl || !isOpencodeCommand(command) ? "v1" : await opencodeCliGeneration(command));
   await input.onEvent?.(
     "native.run.started",
     {
@@ -631,6 +805,7 @@ export async function runNativeProvider(input: NativeRunInput): Promise<NativeRu
       cwd: input.workspacePath,
       ...(model ? { model } : {}),
       llmSource: input.model?.trim() ? "agent-opencode-model" : model ? "fhara-llm" : "opencode-default",
+      cliGeneration: generation,
       timeoutMs,
     },
     "info"
@@ -766,6 +941,7 @@ export async function runNativeProvider(input: NativeRunInput): Promise<NativeRu
       json,
       dir: input.workspacePath,
       agent: agentName,
+      generation,
     });
     const policy = input.policy ?? OPENCODE_PERMISSIONS;
     // Allowlisted env only (buildChildEnv): the worker's service token,
@@ -785,7 +961,18 @@ export async function runNativeProvider(input: NativeRunInput): Promise<NativeRu
       ...secretEnv,
     });
     if (shouldVerifyPolicy(input, command)) {
-      const violation = await verifyLoadedPolicy({ command, agent: agentName, cwd: input.workspacePath, env: runEnv, policy, signal: controller.signal });
+      const violation = await verifyLoadedPolicy({
+        command,
+        agent: agentName,
+        cwd: input.workspacePath,
+        env: runEnv,
+        policy,
+        signal: controller.signal,
+        generation,
+        // The same spawn the run uses: a test that turns the check on must
+        // not reach the machine's real CLI (and a real run passes none).
+        spawnImpl: input.spawnImpl,
+      });
       if (violation) {
         await input.onEvent?.("agent.permission_denied", { provider: command, action: "opencode.config", reason: `refused to run: ${violation}` }, "error");
         throw new OpencodePolicyError(`OpenCode safety rules could not be guaranteed, run refused: ${violation}`);

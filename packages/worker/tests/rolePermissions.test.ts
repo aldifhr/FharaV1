@@ -90,8 +90,11 @@ describe("role permission table", () => {
     }
   });
 
-  it("no live role gets web access; QA shell is verify-only", () => {
-    expect(ROLE_KEYS.filter((key) => ROLES[key].permissions.web)).toEqual([]);
+  // Growth is the one fixed role that reads the public web (its claims have to
+  // be grounded); every other fixed role stays on the repository. QA's shell is
+  // still verify-only.
+  it("only growth gets web access; QA shell is verify-only", () => {
+    expect(ROLE_KEYS.filter((key) => ROLES[key].permissions.web)).toEqual(["growth"]);
     expect(ROLES.qa.permissions.shell).toBe("verify");
   });
 

@@ -148,11 +148,17 @@ async function run() {
   const nvmrc = fs.existsSync(path.join(ROOT, ".nvmrc")) ? fs.readFileSync(path.join(ROOT, ".nvmrc"), "utf-8").trim() : undefined;
   add({ name: "Node.js", ...checkNode(process.version, nvmrc) });
 
-  // dependencies
+  // dependencies: this is a pnpm workspace, which installs into node_modules/.pnpm
+  // and writes node_modules/.modules.yaml. node_modules/runtime only existed in the
+  // old published-@fhara/runtime layout, so checking it reported a fresh install as
+  // missing.
+  const depsInstalled =
+    fs.existsSync(path.join(ROOT, "node_modules", ".modules.yaml")) ||
+    fs.existsSync(path.join(ROOT, "node_modules", "runtime"));
   add(
-    fs.existsSync(path.join(ROOT, "node_modules", "runtime"))
+    depsInstalled
       ? { name: "Dependencies", status: "ok", detail: "node_modules present" }
-      : { name: "Dependencies", status: "fail", detail: "node_modules missing", hint: "npm install" },
+      : { name: "Dependencies", status: "fail", detail: "node_modules missing", hint: "pnpm install" },
   );
 
   // .env files

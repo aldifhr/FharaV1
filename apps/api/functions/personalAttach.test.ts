@@ -121,9 +121,9 @@ describe("attachProject", () => {
     await expect(s.t.mutation(api.conversations.attachProject, { conversationId: conv, projectId: s.otherId })).rejects.toThrow(
       /already attached to Fhara/
     );
-    // Still personal: project chat never picks it up.
-    const active = await s.t.query(api.conversations.getActive, { projectId: s.projectId });
-    expect(active?.conversation._id ?? null).not.toBe(conv);
+    // Still personal: a project send starts its own thread, never this one.
+    const sent = await s.t.mutation(api.messages.send, { projectId: s.projectId, content: "hi team" });
+    expect(sent.conversationId).not.toBe(conv);
   });
 
   test("QA 10: missing project, non-member agent, project chats and owned projects are refused", async () => {

@@ -6,8 +6,7 @@ import { loadEarlier, mergeHistory, MESSAGE_WINDOW, type EarlierPage, type Histo
 
 export type MessageHistoryScope =
   | { kind: "task"; taskId: string }
-  | { kind: "conversation"; conversationId: string }
-  | { kind: "project"; projectId: string };
+  | { kind: "conversation"; conversationId: string };
 
 type OutlineTurn = { _id: string; _creationTime: number; turn: number; preview: string };
 
@@ -29,7 +28,7 @@ export type MessageHistory = {
 };
 
 const scopeKey = (scope: MessageHistoryScope | null) =>
-  scope ? `${scope.kind}:${"taskId" in scope ? scope.taskId : "conversationId" in scope ? scope.conversationId : scope.projectId}` : null;
+  scope ? `${scope.kind}:${"taskId" in scope ? scope.taskId : scope.conversationId}` : null;
 
 /**
  * D12: the live newest window plus older pages loaded on demand. `rows` is

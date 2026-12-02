@@ -12,30 +12,23 @@ export type Agent = {
   avatarParams?: any;
 };
 
-export type Task = { _id: string; title: string; status: string };
+/** Which thread the workspace has open: a task's thread, or a conversation. */
+export type SelectedThread = { taskId: string | null; conversationId: string | null };
 
+/**
+ * What a surface inside the project workspace needs from the shell: the project,
+ * its team, the phone drawer and the thread the sidebar has selected. Threads
+ * themselves come from `api.threads.list` (the shell) — never from here.
+ */
 export interface WorkspaceContextValue {
   projectId: string;
   agents: Agent[] | undefined;
-  tasks: Task[] | undefined;
-  selectedTaskId: string | null;
-  threadCollapsed: boolean;
-  filesPanelOpen: boolean;
-  highlightAgentId: string | null;
-  selectTask: (taskId: string) => void;
-  toggleThread: () => void;
-  closeThread: () => void;
-  openFilesPanel: () => void;
-  closeFilesPanel: () => void;
-  openAgent: (agentId: string) => void;
-  /** Ask for confirmation, then delete the task permanently. */
-  deleteTask: (task: Task) => void;
   /** Open the project/team sidebar (a drawer below 980px). */
   openSidebar: () => void;
-  /** A conversation deep link (`/project/:projectId/:conversationId`): the chat shows that conversation. */
-  linkedConversationId?: string | null;
-  /** True when the linked conversation is closed (read-only). */
-  linkedConversationClosed?: boolean;
+  /** The thread the navigation column opened; null = none. */
+  selectedThread: SelectedThread | null;
+  /** Open a thread (a task, a conversation), or `null` to clear it. */
+  selectThread: (thread: SelectedThread | null) => void;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);

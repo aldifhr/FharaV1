@@ -45,12 +45,16 @@ const llmIntent = vi.hoisted(() => ({
   owner: null as { role: string; kind: string; files: string[]; confidence: number } | null,
 }));
 vi.mock("./lib/chat/classify", () => ({
-  classifyIntent: async () => ({
+  classifyIntent: async (text: string) => ({
     intent: llmIntent.intent,
     subtype: llmIntent.subtype,
     ...(llmIntent.owner ? { owner: llmIntent.owner } : {}),
     requiresWorkspace: false,
     requiresExecution: false,
+    // The go-ahead is the classifier's reading (no phrase list starts a
+    // task): this mock answers for the literal go replies the tests send.
+    goAhead: ["gas", "lanjut", "ok", "yes", "kerjakan itu"].includes(String(text).trim().toLowerCase()),
+    areas: { frontend: false, backend: false, testing: false, security: false },
     confidence: 1,
     reasoning: "test",
   }),
@@ -276,6 +280,31 @@ describe("every task creation path: CTO + owner + QA, hint stored", () => {
     const tasks = await tasksOf(s);
     expect(tasks).toHaveLength(1);
     expect(tasks[0].assignedAgentIds ?? []).not.toEqual([s.backendId]);
+  });
+
+  test("a live task for the same request is named in chat, never a silent no-op", async () => {
+    const s = await setup();
+    const command = "buatkan halaman landing.html dengan tombol biru";
+    // A task parked in `paused` (a provider hold, a user pause) is still live:
+    // it must not swallow the next request without saying anything.
+    await s.t.run((ctx) =>
+      ctx.db.insert("tasks", {
+        projectId: s.projectId,
+        title: "landing.html",
+        command,
+        status: "paused",
+        pausedBy: "held",
+        pausedAt: Date.now(),
+        updatedAt: Date.now(),
+      })
+    );
+    const replies = await ask(s, `/task ${command}`);
+    const line = replies.find((row) => (row.content ?? "").includes("Task already exists"));
+    expect(line?.content).toContain("landing.html");
+    expect(line?.content).toContain("paused");
+    expect(line?.content).toContain("Resume it to continue");
+    // One task per request: the live one, not a second planning run.
+    expect(await tasksOf(s)).toHaveLength(1);
   });
 });
 

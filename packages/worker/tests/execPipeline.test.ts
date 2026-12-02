@@ -186,6 +186,7 @@ async function run(options: RunOptions = {}) {
   const events: Array<{ type: string; payload?: Record<string, unknown> }> = [];
   const approvals: Array<Record<string, unknown>> = [];
   const merges: unknown[] = [];
+  const cards: Array<{ kind: string; data: Record<string, any> }> = [];
   const project = { _id: "project-1", name: "Fixture", workspacePath: checkout, approvalMode: "ask" as const, mainBranch: "main" };
   const task = testTask({ command: "Implement the feature" });
   const { api } = createFakeApi({
@@ -207,6 +208,9 @@ async function run(options: RunOptions = {}) {
     },
     recordTaskCommit: async () => undefined,
     postCard: async () => undefined,
+    postTaskCard: async (input: { kind: string; data: Record<string, any> }) => {
+      cards.push(input);
+    },
   });
   const policy = testPolicy({
     maxConcurrency: 1,
@@ -236,7 +240,7 @@ async function run(options: RunOptions = {}) {
     taskAbort: abort,
     ...(options.isolated === false ? {} : { worktree: { branchName: "fhara/task-1", worktreePath: worktree } }),
   });
-  return { result, events, approvals, merges, state };
+  return { result, events, approvals, merges, state, cards };
 }
 
 const exists = (file: string) => fs.access(file).then(() => true, () => false);
@@ -283,6 +287,32 @@ describe("verified_first order (isolated worktree)", () => {
     expect(scenario.verifyCalls).toBe(2);
     expect(approvals).toHaveLength(1);
     expect((approvals[0].payload as Record<string, any>).reviewSnapshotId).toBe(reReviews[0].payload?.snapshotId);
+  });
+
+  it("a verification fix round rewrites one card instead of posting another", async () => {
+    scenario.steps = { api: [{ files: ["api/server.ts"], outcome: done("did api") }], review: [APPROVE] };
+    scenario.verifications = [
+      [{ name: "typecheck", status: "failed", details: "api/server.ts(3,1): error TS2322", files: ["api/server.ts"] }],
+      [{ name: "typecheck", status: "passed" }],
+    ];
+    const plan = fullPlan();
+    plan.subtasks = plan.subtasks.filter((subtask) => subtask.kind !== "qa");
+    const { cards } = await run({ plan });
+    // Two verification runs, ONE card: the fix round rewrites the same message.
+    expect(scenario.verifyCalls).toBe(2);
+    const verification = cards.filter((card) => card.kind === "verification");
+    expect(verification).toHaveLength(2);
+    expect(new Set(verification.map((card) => card.data.idempotencyKey)).size).toBe(1);
+    expect(verification[verification.length - 1].data).toMatchObject({ outcome: "passed", iteration: 1 });
+  });
+
+  it("a QA fix round and its re-run rewrite one QA card", async () => {
+    scenario.steps = { api: [{ files: ["api/server.ts"], outcome: done("did api") }], review: [APPROVE], qa: [QA_FAILED, QA_PASSED] };
+    const { cards } = await run();
+    const qa = cards.filter((card) => card.kind === "qa");
+    // running, failed, the re-run and its verdict: one key, so one message.
+    expect(qa.length).toBeGreaterThan(1);
+    expect(new Set(qa.map((card) => card.data.idempotencyKey)).size).toBe(1);
   });
 
   it("a review reject after a QA fix loops through the fix owner, then approval is requested", async () => {

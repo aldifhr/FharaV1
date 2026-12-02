@@ -1,11 +1,10 @@
 /**
  * One-shot hand-off for thread links.
  *
- * Thread URLs are project-scoped (`/project/:projectId`) by request, so the
- * thread id cannot ride in the address. A link that should open a specific
- * thread records it here and then navigates; the workspace shell takes it
- * once, when its project mounts. A reload lands on the project with no
- * thread open, which is the trade the shorter URL makes.
+ * Some surfaces (⌘K, Needs you, Inbox, the home feed) link to the project page
+ * and record the thread they want here. The workspace shell takes it once, on
+ * its project, and replaces the page with that thread's own URL
+ * (`threadPath`), so the address bar ends up naming what is open.
  */
 let pending: { projectId: string; taskId: string } | null = null;
 

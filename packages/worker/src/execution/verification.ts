@@ -126,7 +126,9 @@ export async function runVerification(options: VerificationOptions): Promise<Ver
       await record({
         name: "dependencies:install",
         status: "failed",
-        details: "npm install failed before verification; dependencies are missing",
+        details: `npm install failed before verification; dependencies are missing${
+          local.missing && local.missing.length > 0 ? ` (${local.missing.join(", ")})` : ""
+        }`,
       });
     }
   }

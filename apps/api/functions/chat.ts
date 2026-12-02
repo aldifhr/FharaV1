@@ -22,12 +22,11 @@ import { permissionModeValidator, type PermissionMode } from "./lib/permissionMo
 import { TASK_INPUT_REFUSAL_COPY, type TaskInputRefusal } from "./lib/taskInputGuard";
 import {
   GREETING,
-  classifyChatIntent,
   explicitTaskCommand,
   findOfferedTask,
+  composeOfferedTask,
   commandNeedsChatContext,
   hasAskShape,
-  isGoReply,
   isPastedContent,
   isOptionPick as isOptionPickText,
   isOptionPickIntent,
@@ -62,7 +61,7 @@ import {
 import { actionableRouting, type RoutingClassification } from "./lib/chat/routingClassification";
 import { TERMINAL_TASK_STATUSES, dispatchTaskFromChat, outsideRepoReply, startOfferedTask } from "./lib/chat/startTask";
 import { routedOwners } from "./lib/chat/taskAssignees";
-import { shouldAutoCreateTask } from "./lib/chat/autoTask";
+import { shouldAutoCreateTask, threadHoldsWork } from "./lib/chat/autoTask";
 import {
   cheapestChatConfig,
   completeWithAgent,
@@ -70,7 +69,7 @@ import {
   type ChatLlmConfig,
   type CompleteResult,
 } from "./lib/chat/llm";
-import { stripToolCallMarkup } from "./lib/chat/strip";
+import { stripToolCallMarkup, stripOptionsReoffer } from "./lib/chat/strip";
 import { replyEchoKey } from "./lib/chat/replyEcho";
 import { offerForReply, planWriteOffer } from "./lib/chat/writeOffer";
 import { firstReasoningSentence, intentLineFor, stripInternalPhrasing, toolStepFor } from "./lib/chat/activity";
@@ -102,6 +101,7 @@ import { EMPTY_EVIDENCE, collectRepoEvidence, findUnquotedRefs, findUnverifiedOr
 import {
   OPTIONS_GUIDANCE,
   buildAnswerGuidance,
+  buildReplyFormatGuidance,
   buildChatPersonaLines,
   buildChatMessages,
   buildTurnContextSection,
@@ -128,11 +128,6 @@ import {
 // Preserve the public surface: repoToolsOffNote used to be exported from here.
 export { repoToolsOffNote };
 
-
-/** The user explicitly asked for alternatives to pick from ("kasih 3 opsi layout"). */
-function wantsOptions(text: string): boolean {
-  return /\b(options?|opsi|pilihan|alternatif|alternatives?|variasi|varian|variants?)\b/i.test(text);
-}
 
 export const getRepoSnapshot = action({
   args: { projectId: v.id("projects") },
@@ -163,15 +158,14 @@ type ChatContextData = {
 /** A chat turn as scheduled: a personal chat has no projectId (plan 039). */
 type ChatTurnArgs = Omit<ReplyArgs, "projectId"> & { projectId?: Id<"projects"> };
 
-/** A question about the CTO's own role: answered by the CTO alone, no handoff. */
-const CAPABILITY_QUESTION =
-  /\b(?:apa yang bisa (?:kamu|anda|lo|lu)|what can you do|siapa kamu|who are you|apa peran kamu|what(?:'s| is) your role|apa tugas kamu|apa yang kamu bisa)\b/i;
-
 /** A reply with a choice block must stay alone until the user picks. */
 const OPTIONS_BLOCK = /\[options\]/i;
 
 /** Tool result when a personal chat with no project is asked for repo tools. */
 const NO_PROJECT_TOOL_TEXT = "No project is attached to this chat, so there is no repository to read.";
+
+/** The classifier said nothing about these parts of the project. */
+const NO_AREAS = { frontend: false, backend: false, testing: false, security: false } as const;
 
 type ReplyArgs = {
   projectId: Id<"projects">;
@@ -212,7 +206,7 @@ async function loadRepoSnapshot(ctx: ActionCtx, projectId: Id<"projects">): Prom
  * looks like a work request", so the CTO answers with a short plan and the
  * Create task button. It never dispatches — a task starts only from the
  * button, an explicit command (explicitTaskCommand) or a go reply to a CTO
- * offer (isGoReply + findOfferedTask).
+ * offer (the classifier's goAhead + findOfferedTask).
  */
 async function resolveIntent(
   ctx: ActionCtx,
@@ -239,14 +233,21 @@ async function resolveIntent(
   } catch {
     /* best-effort */
   }
+  // A pick answers the options the team offered for work the user asked for:
+  // the chosen option is the work, so its task starts from the CTO's reply
+  // (the brief) — never from a second confirmation on the Create task button.
   if (optionPick) {
     return {
-      intent: "ask",
-      subtype: "recommendation",
-      requiresWorkspace: false,
-      requiresExecution: false,
+      intent: "task",
+      subtype: "implementation",
+      requiresWorkspace: true,
+      requiresExecution: true,
+      // The user is already picking: never offer the alternatives again.
+      wantsOptions: false,
+      areas: NO_AREAS,
+      goAhead: false,
       confidence: 1,
-      reasoning: "option pick",
+      reasoning: "option pick: the chosen option is the work to start",
     };
   }
   // Pasted or relayed text ("kata AI Agent saya …") is discussion material,
@@ -257,6 +258,9 @@ async function resolveIntent(
       subtype: "explanation",
       requiresWorkspace: false,
       requiresExecution: false,
+      wantsOptions: false,
+      areas: NO_AREAS,
+      goAhead: false,
       confidence: 1,
       reasoning: "pasted or relayed content",
     };
@@ -270,6 +274,9 @@ async function resolveIntent(
       subtype: "testing",
       requiresWorkspace: true,
       requiresExecution: true,
+      wantsOptions: false,
+      areas: { ...NO_AREAS, testing: true },
+      goAhead: false,
       confidence: 1,
       reasoning: "run-command request (suggestion only; Create task starts it)",
     };
@@ -287,6 +294,9 @@ async function resolveIntent(
       subtype: classified?.subtype ?? "explanation",
       requiresWorkspace: false,
       requiresExecution: false,
+      wantsOptions: classified?.wantsOptions ?? false,
+      areas: classified?.areas ?? NO_AREAS,
+      goAhead: classified?.goAhead ?? false,
       confidence: 1,
       reasoning: "deterministic question shape",
     };
@@ -299,6 +309,9 @@ async function resolveIntent(
       subtype: "explanation",
       requiresWorkspace: false,
       requiresExecution: false,
+      wantsOptions: false,
+      areas: NO_AREAS,
+      goAhead: false,
       confidence: 0.5,
       reasoning: "classifier unavailable; safe ask fallback",
     } as IntentResult)
@@ -980,15 +993,24 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
     }
 
     // Personal chat (plan 039 PC3): the conversation's own agent answers, alone. No CTO pre-route, no handoff, no
-    // @mention queue, no intent classifier. Tasks only with a project attached and only when asked explicitly (D5);
-    // without one a fixed sentence explains why.
+    // @mention queue. Tasks only with a project attached and only when asked explicitly (D5), or when the model
+    // read the message as "go ahead with the offer"; without a project a fixed sentence explains why.
     if (personal) {
       const agent = agents[0];
       const lastText = history[history.length - 1]?.content ?? "";
       const optionPick = isOptionPickText(lastText);
       const explicit = optionPick ? null : explicitTaskCommand(lastText);
       const roleOfPersonal = (id: string | undefined) => (String(id ?? "") === String(agent._id) ? agent.role : undefined);
-      const goOffer = !explicit && !optionPick && isGoReply(lastText) && scopeProjectId ? findOfferedTask(history, roleOfPersonal) : null;
+      const personalConfig = await cheapestChatConfig(llmProviders, resolveOpts);
+      const personalIntent = explicit
+        ? null
+        : await classifyIntent(lastText, personalConfig, null, {
+            roles: ROLE_KEYS as unknown as IntentRoutingContext["roles"],
+            team: [agent],
+            historyLines: history.slice(-6).map((row) => `${row.authorType === "user" ? "User" : "Agent"}: ${row.content.slice(0, 300)}`),
+            contextSummary: data.contextSummary,
+          });
+      const goOffer = !explicit && !optionPick && personalIntent?.goAhead === true && scopeProjectId ? findOfferedTask(history, roleOfPersonal) : null;
       if (explicit || goOffer) {
         if (!scopeProjectId || !personalConversationId) {
           await ctx.runMutation(internal.chatContext.insertAgentMessage, {
@@ -1012,17 +1034,10 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
         return;
       }
 
-      // This lane has no CTO, but the model still reads the request: only a
+      // The lane has no CTO, but the model still reads the request: only a
       // task it chose offers Create task, and a question never does (plan 021).
       // It fails closed to chat — the reply's own "this needs file writes"
       // still offers one through offerForReply.
-      const personalConfig = await cheapestChatConfig(llmProviders, resolveOpts);
-      const personalIntent = await classifyIntent(lastText, personalConfig, null, {
-        roles: ROLE_KEYS as unknown as IntentRoutingContext["roles"],
-        team: [agent],
-        historyLines: history.slice(-6).map((row) => `${row.authorType === "user" ? "User" : "Agent"}: ${row.content.slice(0, 300)}`),
-        contextSummary: data.contextSummary,
-      });
       const personalWrite = planWriteOffer({ speaker: agent, isCto: resolveRoleKey(agent.role) === "cto", addressed: true, team: [agent], text: lastText, taskIntent: { kind: personalIntent?.intent === "task" ? "task" : "chat", runCommands: detectChatRunCommands(lastText) ?? undefined }, optionPick, repoSnapshot });
       const repoTools = scopeProjectId ? await repoToolsAvailability(ctx, scopeProjectId) : null;
       const useRepoTools = repoTools?.available === true;
@@ -1040,7 +1055,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
         // without one it made every answer open with "belum saya cek repo".
         ...(scopeProjectId ? buildGroundingGuidance(useRepoTools, skillLoader !== undefined) : []),
         ...(scopeProjectId && personalWrite.offer ? buildPlanningGuidance(agent, { isOrchestrator: false, taskIntent: { kind: "task", frontend: false, backend: false, testing: false, security: false }, assigneeName: personalWrite.assignee ? roleLabel(personalWrite.assignee.role) : undefined, codeInChat: personalWrite.codeInChat, plan: personalWrite.plan }) : []),
-        wantsOptions(lastText) ? OPTIONS_GUIDANCE : "Answer in prose. Do not output an [options] block.",
+        buildReplyFormatGuidance(personalIntent?.wantsOptions === true),
         useRepoTools
           ? buildRepoToolProtocol(MAX_REPO_TOOL_CALLS, { loadSkill: skillLoader !== undefined, pastWork: true })
           : skillLoader
@@ -1183,7 +1198,9 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
       });
       return;
     }
-    if (!isOptionPick && isGoReply(lastUserContent)) {
+    // The classifier read the message as "go ahead with what you offered":
+    // no phrase list starts a task (lib/chat/intent.ts keeps only the shapes).
+    if (!isOptionPick && intent.goAhead) {
       const offer = findOfferedTask(history, roleOf);
       if (offer) {
         await startOfferedTask(ctx, projectArgs, { offer: { ...offer, messageId: history[offer.index]?.messageId }, team, orchestrator });
@@ -1192,15 +1209,34 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
       // No offer to start: a bare "gas" is just chat.
     }
     // The classifier decides picks semantically, so an Indonesian / mixed
-    // choice is handled like the English fast-path shape above.
-    const optionsOffered = history.some(
-      (row) => row.authorType === "agent" && OPTIONS_BLOCK.test(row.content ?? "")
-    );
-    if (isOptionPickIntent(intent, optionsOffered)) isOptionPick = true;
+    // choice is handled like the English fast-path shape above: the chosen
+    // option is the work to start, whatever vocabulary the pick used. The
+    // nearest teammate reply before the pick must be the options prompt:
+    // an older block that other turns already answered is closed.
+    const optionsOffered = (() => {
+      for (let i = history.length - 2; i >= 0; i -= 1) {
+        const row = history[i];
+        if (row.authorType === "user") return false;
+        if (row.authorType !== "agent" || !row.content) continue;
+        return OPTIONS_BLOCK.test(row.content);
+      }
+      return false;
+    })();
+    if (isOptionPickIntent(intent, optionsOffered)) {
+      isOptionPick = true;
+      intent = {
+        ...intent,
+        intent: "task",
+        subtype: "implementation",
+        requiresWorkspace: true,
+        requiresExecution: true,
+        wantsOptions: false,
+      };
+    }
     // `taskIntent.kind === "task"` makes the CTO propose a short plan and
     // end with the Create task sentence the web button keys on.
     let taskIntent = {
-      ...classifyChatIntent(lastUserContent),
+      ...intent.areas,
       kind: intent.intent === "task" ? "task" : "chat",
       subtype: intent.subtype,
       requiresWorkspace: intent.requiresWorkspace,
@@ -1237,6 +1273,11 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
     // classifier read as chat still gets the Create task offer from the reply
     // (planWriteOffer / offerForReply).
     const workShaped = !isOptionPick && !readOnlyWork && (taskIntent.kind === "task" || runRequest);
+    // A pick is the user's decision on what to build, so its task starts from
+    // the CTO's reply to the pick (the brief) — never from a second click on
+    // the Create task button. The pick's own intent is the guard: a pick that
+    // was not read as a build decision starts nothing.
+    const pickStartsWork = isOptionPick && !readOnlyWork && taskIntent.kind === "task";
 
     // The CTO plans and reviews; it does not write code. When a user picks it
     // for implementation work, say so and name the teammate who will receive
@@ -1253,21 +1294,32 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
       }
     }
 
-    // Plan 061: a work-shaped message gets its task in this same turn. The CTO
-    // still answers, but reports the task instead of asking for confirmation.
+    // Plan 061: a work-shaped message gets its task in this same turn, and a
+    // pick of the offered options starts the task for the chosen option with
+    // the CTO's reply as its brief. The CTO still answers, but reports the
+    // task instead of asking for confirmation.
     // dispatchTaskFromChat owns path safety, assignee/hint resolution and the
     // live-command dedupe, so a retry cannot create a second task.
-    const autoCreated = shouldAutoCreateTask({
-      workShaped,
-      runRequest,
-      optionPick: isOptionPick,
-      pasted: isPastedContent(lastUserContent),
-      mentionCount: mentionedAgents.length,
-      autoCreateChatTasks: data.autoCreateChatTasks,
-    });
+    // A thread turn answers inside the thread's own task, but only while that
+    // task still holds the work; a finished thread's new request starts a new
+    // task, or the request would be discussed and nothing would run.
+    const autoCreated = threadHoldsWork(scope.taskStatus)
+      ? false
+      : shouldAutoCreateTask({
+          workShaped,
+          runRequest,
+          optionPick: isOptionPick,
+          pickIsWork: pickStartsWork,
+          pasted: isPastedContent(lastUserContent),
+          mentionCount: mentionedAgents.length,
+          autoCreateChatTasks: data.autoCreateChatTasks,
+        });
     // The task is dispatched after the CTO reply so its structured handoff can
     // supply the owner when the classifier returned no role.
     let handoffOwner: ChatAgent | null = null;
+    // The CTO reply that answers a pick: it becomes the task's brief, composed
+    // by composeOfferedTask exactly like the Create task button composes it.
+    let pickReply: { content: string; messageId?: Id<"messages"> } | null = null;
 
     let routed: ChatAgent | null = null;
     // The route's role, domain and code topic ride on the Create task offer's hint (P1a).
@@ -1388,13 +1440,6 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
     let handoffNotRecorded = false;
     for (let turn = 0; turn < queue.length; turn += 1) {
       const agent = queue[turn];
-      // Design proposals are the one "ask" turn where the Designer should
-      // emit a clickable options block instead of a prose list.
-      const designerChoices =
-        /designer/i.test(agent.role ?? "") &&
-        /(propose|usulkan|layout|design|desain|option|opsi|alternative|alternatif|direction|arah|variant|variasi)/i.test(
-          lastUserContent
-        );
       if (answered.has(String(agent._id))) continue;
       answered.add(String(agent._id));
       const isCto = orchestrator !== null && agent._id === orchestrator._id;
@@ -1424,27 +1469,22 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
       const system = [
         ...buildChatPersonaLines(agent, projectName, queue, repoSnapshot, useRepoTools),
         ...buildGroundingGuidance(useRepoTools, skillLoader !== undefined), // D5: stable lines first, per-turn after
-        ...(intent.intent === "ask" ? buildAnswerGuidance(intent.subtype) : []),
-        ...buildPlanningGuidance(agent, { isOrchestrator: isCto, hasRepoTools: useRepoTools, taskIntent, assigneeName: write.assignee ? roleLabel(write.assignee.role) : undefined, codeInChat: write.codeInChat, plan: write.plan, taskAlreadyCreated: autoCreated }),
+        ...(intent.intent === "ask" ? buildAnswerGuidance(intent.subtype, intent.wantsOptions) : []),
+        ...buildPlanningGuidance(agent, { isOrchestrator: isCto, hasRepoTools: useRepoTools, taskIntent, assigneeName: write.assignee ? roleLabel(write.assignee.role) : undefined, codeInChat: write.codeInChat, plan: write.plan, taskAlreadyCreated: autoCreated, pickReply: isOptionPick }),
         ...(isCto && !isOptionPick
           ? buildHandoffGuidance(team, String(agent._id), {
               hasRepoTools: useRepoTools,
               offReason: useRepoTools ? undefined : (offNote ?? repoToolsOffNote(repoTools?.reason)).replace(/^Repo tools off: /, ""),
             })
           : []),
-        ...(isOptionPick
-          ? ["The user's last message is a button pick ('I choose …'), not their language: reply in the language of their earlier messages, in 2-3 sentences, and do not bring teammates in. Say which roles would do the work (as @Role) and that the Create task button under your reply starts it; never ask them to type a command."]
-          : []),
         ...(isRouted && !(isCto && workShaped) ? [buildRoutedOwnerNotice(useRepoTools)] : []),
         ...(handoffBy ? [buildHandoffNotice(handoffBy.by, handoffBy.request)] : []),
         selfReview
           ? buildSelfReviewGuidance(previousReplyOf(history, String(agent._id)), useRepoTools)
           : "",
-        // Questions (compare, explain, recommend) get a prose answer; the
-        // options picker is for choosing what to build, not for a verdict.
-        intent.intent === "ask" && !wantsOptions(lastUserContent) && !designerChoices
-          ? "Answer in prose. Do not output an [options] block."
-          : OPTIONS_GUIDANCE,
+        // The classifier decides the format: it read whether the user asked
+        // for alternatives to pick from. A pick never gets the options again.
+        intent.intent === "ask" || isOptionPick ? buildReplyFormatGuidance(false) : OPTIONS_GUIDANCE,
       ]
         .filter(Boolean)
         .join("\n");
@@ -1482,6 +1522,20 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
         );
         toolBudget.spend(result.toolCalls ?? 0);
         content = result.content;
+        // The CTO's answer to a pick is the plan for the chosen option: it
+        // becomes the task brief below (composeOfferedTask), like the button's.
+        // A reply that re-opens the options is stripped to its plan, or the
+        // card and the "Decision needed" tray would ask the user to pick again.
+        if (isOptionPick && isCto && content.trim()) {
+          const plan = stripOptionsReoffer(content);
+          if (plan !== content) {
+            content = plan;
+            if (result.messageId) {
+              await ctx.runMutation(internal.chatContext.updateStreamingAgentMessage, { messageId: result.messageId, content: plan }).catch(() => undefined);
+            }
+          }
+          if (content.trim()) pickReply = { content, ...(result.messageId ? { messageId: result.messageId } : {}) };
+        }
         if (handoffBy !== undefined && orchestrator && result.messageId) {
           await ctx.runMutation(internal.orgIntel.markChatHandoff, {
             messageId: result.messageId,
@@ -1532,7 +1586,10 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
         // plain capability question stays with the speaker; an invalid
         // structured reply asks the user to pick a role. The Lead scopes and
         // clarifies the request - it never dispatches (plan 021).
-        if (isCto && !isOptionPick && !CAPABILITY_QUESTION.test(lastUserContent) && !OPTIONS_BLOCK.test(content)) {
+        // The classifier said no role owns this message (a capability or
+        // status question): the CTO answers alone, so no handoff is read.
+        const noRoleOwns = intent.intent === "ask" && intent.owner !== undefined && intent.owner.role === null;
+        if (isCto && !isOptionPick && !noRoleOwns && !OPTIONS_BLOCK.test(content)) {
           const availableRoles = [...new Set(team.map((a) => resolveRoleKey(a.role)).filter((r): r is NonNullable<typeof r> => r !== null))];
           const structured = await requestStructuredReply({
             reply: content,
@@ -1627,17 +1684,40 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
     }
 
     if (autoCreated) {
-      await dispatchTaskFromChat(ctx, {
-        ...projectArgs,
-        ...(handoffOwner ? { preferredAgentIds: [handoffOwner._id as Id<"agents">] } : {}),
-      }, {
-        text: lastUserContent,
-        team,
-        orchestrator,
-        routing,
-        title: lastUserContent.split("\n")[0].slice(0, 80),
-        conversationContext: false,
-      });
+      // A pick names no work by itself: the task is the chosen option plus the
+      // CTO's plan for it, composed and started exactly like the button or a
+      // go reply (composeOfferedTask), so the pick never needs a second click.
+      const picked = pickReply
+        ? composeOfferedTask([...history, { authorType: "agent", content: pickReply.content }], history.length)
+        : null;
+      if (isOptionPick) {
+        if (picked && pickReply) {
+          await startOfferedTask(ctx, projectArgs, {
+            offer: {
+              command: picked.command,
+              ...(picked.title ? { title: picked.title } : {}),
+              reply: pickReply.content,
+              ...(pickReply.messageId ? { messageId: pickReply.messageId } : {}),
+            },
+            team,
+            orchestrator,
+          });
+        }
+        // Without the CTO's reply there is no brief: nothing is created and the
+        // Create task button under the previous reply stays the manual path.
+      } else {
+        await dispatchTaskFromChat(ctx, {
+          ...projectArgs,
+          ...(handoffOwner ? { preferredAgentIds: [handoffOwner._id as Id<"agents">] } : {}),
+        }, {
+          text: lastUserContent,
+          team,
+          orchestrator,
+          routing,
+          title: lastUserContent.split("\n")[0].slice(0, 80),
+          conversationContext: false,
+        });
+      }
     }
 
     // Several @mentioned teammates can independently report the same

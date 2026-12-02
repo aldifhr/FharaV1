@@ -33,6 +33,26 @@ function configuredUrl(value: unknown): string | null {
   return absoluteHttpUrl(value);
 }
 
+/**
+ * The address a person typed into the browser: a bare "host:port" is read as
+ * http (what a dev server prints), and anything else that is not http(s) —
+ * `javascript:`, `file:` — is refused. `resolvePreviewUrl` stays strict about
+ * configured values; this is only for what someone types in the address bar.
+ */
+export function browsableAddress(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const candidate = value.trim();
+  if (!candidate) return null;
+  const absolute = candidate.includes("://") ? candidate : `http://${candidate}`;
+  try {
+    const parsed = new URL(absolute);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 /** Newest successful QA reachability URL in an oldest-first event list. */
 export function qaUrlFromEvents(events: readonly EventLike[]): string | null {
   let found: string | null = null;

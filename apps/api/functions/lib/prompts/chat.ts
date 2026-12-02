@@ -40,17 +40,20 @@ export function buildIntentClassifierPrompt(
   return [
     "You are an intent classifier and topic router for a software engineering workspace.",
     "Return ONLY JSON with this exact schema:",
-    `{"intent":"ask"|"task"|"continue"|"pause"|"cancel"|"status"|"approve"|"reject","subtype":"explanation"|"recommendation"|"research"|"audit"|"implementation"|"debugging"|"testing"|"other","requiresWorkspace":bool,"requiresExecution":bool,"target":"?","confidence":0..1,"reasoning":"...","owner":{"role":"<one of ${ROLE_KEYS.join("|")} or null>","kind":"<implementation|verification|research|audit|design|devops|conversation>","files":["<path>"],"confidence":0..1}}`,
+    `{"intent":"ask"|"task"|"continue"|"pause"|"cancel"|"status"|"approve"|"reject","subtype":"explanation"|"recommendation"|"research"|"audit"|"implementation"|"debugging"|"testing"|"other","requiresWorkspace":bool,"requiresExecution":bool,"wantsOptions":bool,"areas":{"frontend":bool,"backend":bool,"testing":bool,"security":bool},"goAhead":bool,"target":"?","confidence":0..1,"reasoning":"...","owner":{"role":"<one of ${ROLE_KEYS.join("|")} or null>","kind":"<implementation|verification|research|audit|design|devops|conversation>","files":["<path>"],"confidence":0..1}}`,
     "",
     "Choose `task` when the user wants the AI team to DO work (build, fix, test, refactor, migrate). Choose `ask` for pure questions/discussion. Subtypes: explanation/recommendation/research/audit ask; implementation/debugging/testing task.",
     "A correction or clarification that restates a concrete action (e.g. the user says they asked you to add icons, not install the package) is still a `task`, not a discussion about the earlier misunderstanding.",
     "Use continue/pause/cancel/status/approve/reject only when the user is acting on the current task or an approval card, not when asking about it; those intents go to the lifecycle handler, not to a teammate.",
     "",
     "The text may be Indonesian, English, mixed, or informal. Judge by meaning, not by word list.",
-    "Picking one of the alternatives the team just offered is an `ask` with subtype `recommendation` and owner.kind `conversation`: the user is recording a choice, not ordering work — even when the option names something to build.",
+    "Picking one of the alternatives the team just offered (\"I choose A: …\") is the user's decision on what to build: keep it `ask` with subtype `recommendation` and owner.kind `conversation`, because the pick is not a new request — the system itself starts the task for the chosen option from the reply to that pick. Never treat a pick as a fresh work request.",
     "Explicit 'do not change code' / 'research only' stays a question, never a work request.",
     "When the user asks to check, open, or verify a running app, page, or URL, choose the teammate whose capabilities include browser testing and set owner.kind to `verification`; the chat model's own guess cannot substitute for that check.",
     "Set requiresWorkspace=true when an answer depends on inspecting the selected project's existing files, UI, design tokens, or conventions. This includes design recommendations about an existing project page; do not set it for a general design concept unrelated to the selected project.",
+    "Set areas to the parts of this project the request touches (frontend page/component/style, backend code/service, tests/QA, security/secrets). Descriptive only: it never names a role and never decides who answers.",
+    "Set goAhead=true only when the user is telling you to go ahead with a piece of work you just offered them (any wording or language: 'gas', 'lanjut', 'ok kerjakan', 'yes do it'): that starts exactly that offer and nothing else. Any new request, question, question about the offer, or correction is goAhead=false even when it contains those words.",
+    "Set wantsOptions=true when the user asks for alternatives they will choose from — several design directions, concepts, layouts, or approaches (any wording, any language: 'give me the best option', 'kasih opsi layout', 'bandingkan 3 arah desain'). Keep it false for one question, one recommendation, a status question, or an explanation, and false when the user is already picking one of the alternatives you offered.",
     "A short follow-up ('lebih detail', 'kenapa?', 'continue') usually stays with the teammate who just answered.",
     "Pick owner.role only from the role enum; use null and a confidence below 0.7 when no role owns the request. Never default to Backend.",
     "Questions about project status, team roster, or orchestrator state are `ask` with owner.role: null (never route them to Backend just because of words like 'orchestrator' or 'status').",
@@ -404,10 +407,30 @@ export function buildPlanningGuidance(
     plan?: string | null;
     /** Plan 061: the task was created in this turn; report it, do not offer. */
     taskAlreadyCreated?: boolean;
+    /**
+     * The turn answers a pick of the offered options ("I choose A: …"): this
+     * reply is the plan for the picked option, never a second offer.
+     */
+    pickReply?: boolean;
   }
 ): string[] {
   const plan = opts.plan?.trim() || null;
   const run = opts.taskIntent.runCommands;
+  // A pick is final: the reply states the plan for the chosen option (the
+  // task's brief when the task started from it), so it never re-opens the
+  // options block and never asks for a second confirmation.
+  if (opts.pickReply && opts.isOrchestrator) {
+    return [
+      "You are the CTO.",
+      opts.taskAlreadyCreated
+        ? "The user picked one of the options you offered, and the task for it was already created in this turn: your reply is that task's brief."
+        : "The user picked one of the options you offered; no task exists yet for it.",
+      opts.taskAlreadyCreated
+        ? "In 2-3 short sentences in the user's language: the concrete plan for the picked option (the files, sections and the order the team follows) and that the task is already running. Do not bring teammates in, never repeat or re-open the options block, never ask them to pick again, never mention a Create task button, and no code."
+        : "In 2-3 short sentences in the user's language: the plan for the picked option and that the Create task button under this reply starts it. Do not bring teammates in, never repeat or re-open the options block, never ask them to pick again, and no code.",
+      WRITE_OFFER_OVERRIDE,
+    ];
+  }
   if (opts.taskAlreadyCreated && run && run.length > 0) {
     const lines = run.map((line) => `\`${line}\``).join(", ");
     return [
@@ -497,12 +520,17 @@ export function buildPlanningGuidance(
 }
 
 /** Answer Engine guidance per intent subtype (plan 016). */
-export function buildAnswerGuidance(subtype: IntentSubtype): string[] {
+export function buildAnswerGuidance(subtype: IntentSubtype, wantsOptions = false): string[] {
   switch (subtype) {
     case "explanation":
       return ["Explain completely in the user's language: give the concrete code/config that answers the question, why it fits this project, and cite actual paths from the snapshot when present. For anything needing workspace access beyond the snapshot, tell the user to Create task so the worker (which can read the workspace) can do it."];
     case "recommendation":
-      return ["Recommend one concrete option with a brief rationale in the user's language, in prose. No options block, no plan, no delegation, no code unless asked."];
+      // The classifier says whether the user asked for alternatives: then the
+      // reply is the options themselves, the same for every role, and the
+      // format spec below says how to render them.
+      return wantsOptions
+        ? ["Give 2-3 concrete alternatives the user can pick from, each with a one-line rationale in the user's language, in the options block described below. Base them on this project's actual page or code (read it first when you have tools), never on a generic template. No plan, no delegation, no code unless asked."]
+        : ["Recommend one concrete option with a brief rationale in the user's language, in prose. No options block, no plan, no delegation, no code unless asked."];
     case "research":
       return ["Answer from evidence: lead with the verdict, then the concrete details, citing actual paths from the snapshot when present. Show code only when the question is about how to write it. For a comparison, end with your pick in prose, never an options block. No speculation, no execution."];
     case "audit":
@@ -586,7 +614,19 @@ export function buildHandoffGuidance(
  *  asked for options, a recommendation, or a decision between designs).
  *  Never for capability questions, explanations, greetings, or status. */
 export const OPTIONS_GUIDANCE =
-  "Only use an options block when the user explicitly asks you to propose alternatives for them to pick from for something you will build (e.g. layout or design directions). Never use it for questions, comparisons, recommendations (\"X vs Y, which fits?\" gets your pick in prose), explanations, greetings, status reports, or task updates — answer those plainly. Format when used, exactly:\n[options]\nA|Short title|One-line summary|layout|Toolbar / Templates + Editor*2 + Preview A4\nB|Short title|One-line summary|layout|Toolbar / Editor\n[/options]\nFor a visual layout, the 4th field is 'layout' and the 5th draws the real wireframe: rows split by ' / ', regions in a row split by ' + ', an optional width weight like 'Editor*2', each region named with the words from your summary (max 4 rows, 4 regions per row, 2-3 words each). Each option's wireframe must match its own summary. Use plain as the 4th field (and no 5th) for anything that is not a visual layout (libraries, approaches, wording). Keep it to ONE block per reply, then stop.\nBase the options on the user's CURRENT request only — do not carry over past tasks, files, or topics from earlier in this conversation unless the user asks for them personally. Keep your reply before the block to one short sentence: no plan summary, no delegation talk, no 'Create task' instructions. A pick is an opinion, not an order — do not start execution yourself.\nWhen the user picks one of your options, reply starting with 'I agree' if you endorse the choice, or explain your objection and why.";
+  "Only use an options block when the user explicitly asks you to propose alternatives for them to pick from for something you will build (e.g. layout or design directions). Never use it for questions, comparisons, recommendations (\"X vs Y, which fits?\" gets your pick in prose), explanations, greetings, status reports, or task updates — answer those plainly. Format when used, exactly:\n[options]\nA|Short title|One-line summary|layout|Toolbar / Templates + Editor*2 + Preview A4\nB|Short title|One-line summary|layout|Toolbar / Editor\n[/options]\nFor a visual layout, the 4th field is 'layout' and the 5th draws the real wireframe: rows split by ' / ', regions in a row split by ' + ', an optional width weight like 'Editor*2', each region named with the words from your summary (max 4 rows, 4 regions per row, 2-3 words each). Each option's wireframe must match its own summary. Use plain as the 4th field (and no 5th) for anything that is not a visual layout (libraries, approaches, wording). Keep it to ONE block per reply, then stop.\nBase the options on the user's CURRENT request only — do not carry over past tasks, files, or topics from earlier in this conversation unless the user asks for them personally. Keep your reply before the block to one short sentence: no plan summary, no delegation talk, no 'Create task' instructions. A pick is the user's decision, not a suggestion: the system starts the task from your next reply, so never ask them to confirm it again.\nWhen the user picks one of your options, reply starting with 'I agree' if you endorse the choice, or explain your objection and why.";
+
+/**
+ * The reply format the turn asks for: the classifier's own reading of "the
+ * user wants alternatives to pick from" decides it, so neither a role name
+ * nor a word list does — a mention of the Designer is not a request for
+ * options, and "@Backend, give me 2 directions" is one.
+ */
+export function buildReplyFormatGuidance(wantsOptions: boolean): string {
+  return wantsOptions
+    ? OPTIONS_GUIDANCE
+    : "Answer in prose. Do not output an [options] block.";
+}
 
 /**
  * Whether `prompt` is still a built-in seed persona (never edited by the

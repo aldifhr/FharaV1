@@ -195,6 +195,14 @@ interface Segment {
   calls: ToolCallText[];
 }
 
+/** Does the parsed object carry an arguments key of its own (or on its `function`)? */
+function carriesArguments(parsed: unknown): boolean {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+  const obj = parsed as Record<string, unknown>;
+  const source = obj.function && typeof obj.function === "object" ? (obj.function as Record<string, unknown>) : obj;
+  return "arguments" in source || "args" in source || "parameters" in source || "input" in source;
+}
+
 export interface ExtractedToolCalls {
   /** Every tool call in the reply, in text order. */
   calls: ToolCallText[];
@@ -259,19 +267,25 @@ export function extractToolCalls(text: string): ExtractedToolCalls {
     if (calls) segments.push({ start, end, calls });
   }
 
-  // Bare JSON tool calls, including ones a model emit inline with prose.
+  // Bare JSON tool calls. A call carries its own arguments, so an object quoted
+  // inline in prose stays prose ("Here is the config: {"tool":"grep"}"); a bare
+  // `{"tool":"grep"}` counts only when it stands on its own line(s).
   for (let i = 0; i < source.length; i += 1) {
     if (source[i] !== "{") continue;
     if (overlaps(i, i + 1)) continue;
     const end = balancedObjectEnd(source, i);
     if (end < 0) continue;
+    let parsed: unknown;
     let call: ToolCallText | null = null;
     try {
-      call = toCall(JSON.parse(source.slice(i, end)));
+      parsed = JSON.parse(source.slice(i, end));
+      call = toCall(parsed);
     } catch {
       call = null;
     }
     if (!call) continue;
+    const inline = source.slice(source.lastIndexOf("\n", i - 1) + 1, i).trim() !== "";
+    if (inline && !carriesArguments(parsed)) continue;
     // Strip the object only; prose before and after it stays.
     segments.push({ start: i, end, calls: [call] });
     i = end - 1;

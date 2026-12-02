@@ -5,8 +5,8 @@ import { isInside } from "./projectFilesPolicy";
 
 /**
  * Policy for /api/open-in: open a project folder or a task worktree in a
- * local editor or file manager. Pure node code (no Next imports) so it is
- * unit-tested directly.
+ * local editor, file manager or terminal. Pure node code (no Next imports) so
+ * it is unit-tested directly.
  *
  *  - Loopback only. The Host must be a loopback name (FHARA_ALLOWED_HOSTS is
  *    ignored here: a LAN address must never start programs on this machine),
@@ -63,12 +63,12 @@ export function checkLoopbackRequest(input: GuardInput): LoopbackVerdict {
   return { ok: true };
 }
 
-export type LauncherId = "vscode" | "cursor" | "files";
+export type LauncherId = "vscode" | "files" | "terminal";
 
 export const LAUNCHERS: Record<LauncherId, { label: string }> = {
   vscode: { label: "VS Code" },
-  cursor: { label: "Cursor" },
   files: { label: "File manager" },
+  terminal: { label: "Terminal" },
 };
 
 export function isLauncherId(value: unknown): value is LauncherId {
@@ -84,12 +84,18 @@ export function launcherCommand(
   switch (id) {
     case "vscode":
       return { file: platform === "win32" ? "code.cmd" : "code", args: [folder] };
-    case "cursor":
-      return { file: platform === "win32" ? "cursor.cmd" : "cursor", args: [folder] };
     case "files":
       if (platform === "darwin") return { file: "open", args: [folder] };
       if (platform === "win32") return { file: "explorer.exe", args: [folder] };
       return { file: "xdg-open", args: [folder] };
+    case "terminal":
+      // The folder is the terminal's starting directory, so the shell the person
+      // already uses opens there. Only the app that shows it runs, no command.
+      // The UI offers this launcher from the desktop shell alone
+      // (lib/desktopShell.ts), never from a browser tab.
+      if (platform === "darwin") return { file: "open", args: ["-a", "Terminal", folder] };
+      if (platform === "win32") return { file: "wt.exe", args: ["-d", folder] };
+      return { file: "x-terminal-emulator", args: [`--working-directory=${folder}`] };
   }
 }
 

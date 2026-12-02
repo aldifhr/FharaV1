@@ -469,7 +469,7 @@ describe("model tier precedence (plan 022)", () => {
   it("roles map to tiers: CTO → planner, Reviewer → reviewer, the rest → worker", () => {
     expect(tierForRole("cto")).toBe("planner");
     expect(tierForRole("reviewer")).toBe("reviewer");
-    for (const role of ["frontend", "backend", "qa", "devops", "designer", "support", "researcher"]) {
+    for (const role of ["lead", "frontend", "backend", "qa", "devops", "designer", "growth", "support", "researcher"]) {
       expect(tierForRole(role)).toBe("worker");
     }
   });

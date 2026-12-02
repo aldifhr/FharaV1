@@ -8,6 +8,7 @@ import {
   assertProjectAccess,
   assertTaskAccess,
   canViewProject,
+  getAccessibleConversation,
   getViewerId,
   visibleProjectIds,
 } from "./lib/authz";
@@ -16,7 +17,7 @@ import { refreshAgentStatus } from "./orchestration";
 import { onTaskSettled } from "./prFeedback";
 import { onIssueTaskChanged } from "./issueIntake";
 import { taskStatus } from "./schema";
-import { permissionModeValidator, projectDefaultPermissionMode } from "./lib/permissionModes";
+import { permissionModeValidator, resolvedPermissionMode } from "./lib/permissionModes";
 import { admitTaskInput } from "./lib/taskInputGuard";
 import { touchBriefQuestion } from "./briefs";
 import { commandNeedsChatContext } from "./lib/chat/intent";
@@ -31,11 +32,8 @@ import { hintForCommand, routedOwners } from "./lib/chat/taskAssignees";
 import { classifyCommandRouting } from "./lib/chat/commandRouting";
 import { cheapestChatConfig } from "./lib/chat/llm";
 import { loadProviderPool } from "./lib/llmResolver";
-
-/** A worker currently holds an unexpired lease on the task (e.g. resuming it). */
-function holdsLiveLease(task: Doc<"tasks">): boolean {
-  return Boolean(task.workerId) && (task.leaseExpiresAt ?? 0) > Date.now();
-}
+import { holdsLiveLease, removeTaskThread, taskThreadDeleteRefusal } from "./lib/threadRemoval";
+import { threadTaskRows } from "./lib/threadTaskRows";
 
 /**
  * Close a task's approvals in the given statuses as "cancelled" (no user
@@ -78,6 +76,19 @@ export const listByProject = query({
       .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
       .order("desc")
       .take(Math.min(Math.max(args.limit ?? 200, 1), 500));
+  },
+});
+
+/**
+ * The tasks one thread started, newest first. A thread reads its own work
+ * with this instead of the project's list, so another thread's tasks never
+ * appear in it.
+ */
+export const listByConversation = query({
+  args: { conversationId: v.id("conversations"), limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    await getAccessibleConversation(ctx, args.conversationId);
+    return await threadTaskRows(ctx, args.conversationId, args.limit);
   },
 });
 
@@ -145,7 +156,7 @@ export const createFromCommand = mutation({
     assignedAgentIds: v.optional(v.array(v.id("agents"))),
     /** Chat the command came from; its context is taken from that chat only. */
     conversationId: v.optional(v.id("conversations")),
-    /** Plan 020: the mode chosen in the composer; defaults to the project's. */
+    /** Plan 086: the mode chosen in the composer; defaults to the chat thread's. */
     permissionMode: v.optional(permissionModeValidator),
     /** Plan 049: workspace choice; falls back to the source conversation's. */
     workspaceStrategy: v.optional(v.union(v.literal("local"), v.literal("worktree"))),
@@ -309,7 +320,12 @@ export const createFromCommand = mutation({
       assignedAgentIds: routing.assignedAgentIds,
       ...(routing.routingHint ? { routingHint: routing.routingHint } : {}),
       ...(args.conversationId ? { conversationId: args.conversationId } : {}),
-      permissionMode: args.permissionMode ?? projectDefaultPermissionMode(project),
+      // Plan 086: the mode is the chat thread's own default, not the project's.
+      permissionMode: resolvedPermissionMode({
+        ...(args.permissionMode ? { requested: args.permissionMode } : {}),
+        conversation: sourceConversation,
+        project,
+      }),
       ...(args.workspaceStrategy ?? sourceConversation?.workspaceStrategy
         ? { workspaceStrategy: args.workspaceStrategy ?? sourceConversation?.workspaceStrategy }
         : {}),
@@ -399,84 +415,10 @@ export const remove = mutation({
   args: { taskId: v.id("tasks") },
   handler: async (ctx, args) => {
     const task = await assertTaskAccess(ctx, args.taskId);
-    if (task.status === "running") {
-      throw new Error("Running tasks cannot be deleted");
-    }
-    if (holdsLiveLease(task)) {
-      throw new Error("A worker is resuming this task; cancel it first");
-    }
-
-    const deleteByTask = async (
-      table:
-        | "messages"
-        | "approvals"
-        | "taskEvents"
-        | "fileChanges"
-        | "subtasks"
-        | "executions"
-        | "evaluations"
-        | "plans"
-        | "taskContexts"
-        | "taskBriefs"
-        | "agentEvents"
-        | "delegations"
-        | "lifecycleHistory"
-        | "taskPushes"
-        | "subtaskLive"
-    ) => {
-      const records = await ctx.db
-        .query(table)
-        .withIndex("by_task", (q) => q.eq("taskId", args.taskId))
-        .collect();
-      for (const record of records) await ctx.db.delete(record._id);
-    };
-
-    for (const table of [
-      "messages",
-      "approvals",
-      "taskEvents",
-      "fileChanges",
-      "subtasks",
-      "executions",
-      "evaluations",
-      "plans",
-      "taskContexts",
-      "taskBriefs",
-      "agentEvents",
-      "delegations",
-      "lifecycleHistory",
-      "taskPushes",
-      "subtaskLive",
-    ] as const) {
-      await deleteByTask(table);
-    }
-    // legacy: rows of the removed direct threads (stream rows, tool output bodies).
-    for (const row of await ctx.db.query("threadStreams").withIndex("by_task", (q) => q.eq("taskId", args.taskId)).collect()) {
-      await ctx.db.delete(row._id);
-    }
-    for (const row of await ctx.db.query("eventBodies").withIndex("by_task_and_seq", (q) => q.eq("taskId", args.taskId)).collect()) {
-      await ctx.db.delete(row._id);
-    }
-    // Post-push feedback loop: the task's PR reactions and notifications.
-    for (const status of ["open", "resolved"] as const) {
-      const notes = await ctx.db
-        .query("notifications")
-        .withIndex("by_task_and_status", (q) => q.eq("taskId", args.taskId).eq("status", status))
-        .collect();
-      for (const note of notes) await ctx.db.delete(note._id);
-    }
-    const reactions = await ctx.db
-      .query("prReactions")
-      .withIndex("by_owner_task", (q) => q.eq("ownerTaskId", args.taskId))
-      .collect();
-    for (const reaction of reactions) await ctx.db.delete(reaction._id);
-    // Nothing syncs the sidebar row after the task is gone; take it with us.
-    const threadRow = await ctx.db
-      .query("threadIndex")
-      .withIndex("by_task", (q) => q.eq("taskId", args.taskId))
-      .unique();
-    if (threadRow) await ctx.db.delete(threadRow._id);
-    await ctx.db.delete(args.taskId);
+    // One refusal rule for every deleter (tasks.remove, threads.remove).
+    const refusal = taskThreadDeleteRefusal(task);
+    if (refusal) throw new Error(refusal);
+    await removeTaskThread(ctx, task);
     return true;
   },
 });

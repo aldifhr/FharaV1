@@ -1,5 +1,22 @@
+@layer ui-sdk;
+
 @import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
 @import "tw-animate-css";
+
+/* ui-sdk's sheet styles a bare `a`: it underlines every link and colours it
+   with ui-sdk's own foreground token. The app's links are rows, cards and
+   buttons, not prose, so they take the inherited colour and no decoration.
+   Prose asks for its own underline and still gets it: the utilities below
+   (`[a]:underline` in the message and marker primitives) are in a later layer,
+   and `.document-body a` is unlayered. `components.app` comes after
+   `components.ui-sdk` because the import above declares that one first. */
+@layer components.app {
+  a {
+    color: inherit;
+    text-decoration: inherit;
+  }
+}
 
 @source "../../../node_modules/streamdown/dist/*.js";
 @source "../../../node_modules/@streamdown/code/dist/*.js";
@@ -366,6 +383,205 @@
   --shell-tone-5: #7a5a3f;
   --shell-tone-6: #35506e;
 
+}
+
+/* The Flamingo palette: bright pink surfaces with deep cranberry text and
+   alert accents, based on the flamingo 50-900 scale in the reference. */
+:root[data-palette="flamingo"] {
+  --background: #fff2fa;
+  --foreground: #650f42;
+  --border: rgb(101 15 66 / .10);
+  --input: rgb(101 15 66 / .18);
+  --ring: #f92f70;
+  --sidebar: #fff2fa;
+  --sidebar-foreground: #650f42;
+  --sidebar-primary: #d4145a;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ffb9d7;
+  --sidebar-accent-foreground: #650f42;
+  --sidebar-border: rgb(101 15 66 / .10);
+  --sidebar-ring: #f92f70;
+
+  --shell-canvas: #fff2fa;
+  --shell-panel: #ffffff;
+  --shell-panel-2: #ffd0e5;
+  --shell-hover: color-mix(in oklab, #ff92b9 45%, #ffffff);
+  --shell-bubble: color-mix(in oklab, #ffb9d7 80%, #ffffff);
+  --shell-bubble-sent: #d4145a;
+  --shell-bubble-sent-ink: #ffffff;
+  --shell-line: rgb(101 15 66 / .10);
+  --shell-line-strong: rgb(101 15 66 / .18);
+  --shell-ink: #650f42;
+  --shell-ink-2: #9a1a51;
+  --shell-ink-3: #d4145a;
+  --shell-inset: #ffb9d7;
+  --shell-dot: #ff92b9;
+  --shell-brand: #d4145a;
+  --shell-brand-2: #f92f70;
+  --shell-brand-hover: #9a1a51;
+  --shell-brand-soft: rgb(212 20 90 / .14);
+  --shell-brand-ink: #ffffff;
+  --shell-shadow-card: 0 1px 2px rgb(101 15 66 / .04), 0 8px 20px -14px rgb(101 15 66 / .16);
+  --shell-shadow-pop: 0 16px 40px -12px rgb(101 15 66 / .24), 0 0 0 1px rgb(101 15 66 / .10);
+  --shell-scrim: rgb(78 8 48 / .38);
+  --shell-tone-1: #7a4a58;
+  --shell-tone-2: #9e3d68;
+  --shell-tone-3: #74516f;
+  --shell-tone-4: #94516b;
+  --shell-tone-5: #985866;
+  --shell-tone-6: #744b60;
+}
+
+/* The Glacier palette: pale cyan-blue surfaces with deep blue text and icy
+   accent tones, based on the glacier h 230 reference scale. */
+:root[data-palette="glacier"] {
+  --background: #f1fbff;
+  --foreground: #143b62;
+  --border: rgb(20 59 98 / .10);
+  --input: rgb(20 59 98 / .18);
+  --ring: #4c93c9;
+  --sidebar: #f1fbff;
+  --sidebar-foreground: #143b62;
+  --sidebar-primary: #3071a1;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #dbeefe;
+  --sidebar-accent-foreground: #143b62;
+  --sidebar-border: rgb(20 59 98 / .10);
+  --sidebar-ring: #4c93c9;
+
+  --shell-canvas: #f1fbff;
+  --shell-panel: #ffffff;
+  --shell-panel-2: #dbeefe;
+  --shell-hover: color-mix(in oklab, #b5ddff 45%, #ffffff);
+  --shell-bubble: color-mix(in oklab, #dbeefe 80%, #ffffff);
+  --shell-bubble-sent: #3071a1;
+  --shell-bubble-sent-ink: #ffffff;
+  --shell-line: rgb(20 59 98 / .10);
+  --shell-line-strong: rgb(20 59 98 / .18);
+  --shell-ink: #143b62;
+  --shell-ink-2: #1e5780;
+  --shell-ink-3: #3071a1;
+  --shell-inset: #dbeefe;
+  --shell-dot: #b5ddff;
+  --shell-brand: #3071a1;
+  --shell-brand-2: #4c93c9;
+  --shell-brand-hover: #1e5780;
+  --shell-brand-soft: rgb(76 147 201 / .14);
+  --shell-brand-ink: #ffffff;
+  --shell-shadow-card: 0 1px 2px rgb(20 59 98 / .04), 0 8px 20px -14px rgb(20 59 98 / .16);
+  --shell-shadow-pop: 0 16px 40px -12px rgb(20 59 98 / .24), 0 0 0 1px rgb(20 59 98 / .10);
+  --shell-scrim: rgb(8 32 52 / .38);
+  --shell-tone-1: #35566a;
+  --shell-tone-2: #33506b;
+  --shell-tone-3: #4a4a7a;
+  --shell-tone-4: #6b4a63;
+  --shell-tone-5: #7a5a3f;
+  --shell-tone-6: #35506e;
+}
+
+/* The Lagoon palette: pale aqua surfaces with deep teal text and cyan accents,
+   based on the lagoon h 190 reference scale. */
+:root[data-palette="lagoon"] {
+  --background: #effcff;
+  --foreground: #123e49;
+  --border: rgb(18 62 73 / .10);
+  --input: rgb(18 62 73 / .18);
+  --ring: #36a9b7;
+  --sidebar: #effcff;
+  --sidebar-foreground: #123e49;
+  --sidebar-primary: #237d8b;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #c8f4f7;
+  --sidebar-accent-foreground: #123e49;
+  --sidebar-border: rgb(18 62 73 / .10);
+  --sidebar-ring: #36a9b7;
+
+  --shell-canvas: #effcff;
+  --shell-panel: #ffffff;
+  --shell-panel-2: #c8f4f7;
+  --shell-hover: color-mix(in oklab, #99e3e8 45%, #ffffff);
+  --shell-bubble: color-mix(in oklab, #c8f4f7 80%, #ffffff);
+  --shell-bubble-sent: #237d8b;
+  --shell-bubble-sent-ink: #ffffff;
+  --shell-line: rgb(18 62 73 / .10);
+  --shell-line-strong: rgb(18 62 73 / .18);
+  --shell-ink: #123e49;
+  --shell-ink-2: #1d626d;
+  --shell-ink-3: #237d8b;
+  --shell-inset: #c8f4f7;
+  --shell-dot: #99e3e8;
+  --shell-brand: #237d8b;
+  --shell-brand-2: #36a9b7;
+  --shell-brand-hover: #1d626d;
+  --shell-brand-soft: rgb(35 125 139 / .14);
+  --shell-brand-ink: #ffffff;
+  --shell-shadow-card: 0 1px 2px rgb(18 62 73 / .04), 0 8px 20px -14px rgb(18 62 73 / .16);
+  --shell-shadow-pop: 0 16px 40px -12px rgb(18 62 73 / .24), 0 0 0 1px rgb(18 62 73 / .10);
+  --shell-scrim: rgb(8 45 52 / .38);
+  --shell-tone-1: #3f5f57;
+  --shell-tone-2: #356d6b;
+  --shell-tone-3: #465b78;
+  --shell-tone-4: #6b5068;
+  --shell-tone-5: #5f745c;
+  --shell-tone-6: #3d6669;
+}
+
+/* The Ink palette: cool, blue-neutral dark surfaces based on the ink 50-900
+   scale in the appearance reference. */
+:root[data-palette="ink"].dark,
+.dark[data-palette="ink"] {
+  --background: oklch(0.20 0.030 260);
+  --foreground: oklch(0.92 0.012 260);
+  --card: oklch(0.28 0.030 260);
+  --card-foreground: oklch(0.92 0.012 260);
+  --popover: oklch(0.28 0.030 260);
+  --popover-foreground: oklch(0.92 0.012 260);
+  --secondary: oklch(0.26 0.030 260);
+  --secondary-foreground: oklch(0.92 0.012 260);
+  --muted: oklch(0.26 0.030 260);
+  --muted-foreground: oklch(0.68 0.030 260);
+  --accent: oklch(0.26 0.030 260);
+  --accent-foreground: oklch(0.92 0.012 260);
+  --border: rgb(218 225 246 / .12);
+  --input: rgb(218 225 246 / .20);
+  --ring: oklch(0.56 0.030 260);
+  --sidebar: oklch(0.20 0.030 260);
+  --sidebar-foreground: oklch(0.92 0.012 260);
+  --sidebar-primary: oklch(0.92 0.012 260);
+  --sidebar-primary-foreground: oklch(0.20 0.030 260);
+  --sidebar-accent: oklch(0.26 0.030 260);
+  --sidebar-accent-foreground: oklch(0.92 0.012 260);
+  --sidebar-border: rgb(218 225 246 / .12);
+  --sidebar-ring: oklch(0.56 0.030 260);
+
+  --shell-canvas: oklch(0.20 0.030 260);
+  --shell-panel: oklch(0.26 0.030 260);
+  --shell-panel-2: oklch(0.23 0.030 260);
+  --shell-hover: oklch(0.31 0.030 260);
+  --shell-bubble: oklch(0.29 0.030 260);
+  --shell-bubble-sent: oklch(0.56 0.030 260);
+  --shell-bubble-sent-ink: oklch(0.92 0.012 260);
+  --shell-line: rgb(218 225 246 / .11);
+  --shell-line-strong: rgb(218 225 246 / .22);
+  --shell-ink: oklch(0.92 0.012 260);
+  --shell-ink-2: oklch(0.82 0.020 260);
+  --shell-ink-3: oklch(0.68 0.030 260);
+  --shell-inset: oklch(0.23 0.030 260);
+  --shell-dot: oklch(0.36 0.030 260);
+  --shell-brand: oklch(0.92 0.012 260);
+  --shell-brand-2: oklch(0.82 0.020 260);
+  --shell-brand-hover: oklch(0.97 0.008 260);
+  --shell-brand-soft: rgb(218 225 246 / .12);
+  --shell-brand-ink: oklch(0.20 0.030 260);
+  --shell-shadow-card: 0 1px 2px rgb(0 0 0 / .35);
+  --shell-shadow-pop: 0 16px 40px -12px rgb(0 0 0 / .62), 0 0 0 1px rgb(218 225 246 / .12);
+  --shell-scrim: rgb(8 12 28 / .62);
+  --shell-tone-1: oklch(0.82 0.050 260);
+  --shell-tone-2: oklch(0.82 0.050 150);
+  --shell-tone-3: oklch(0.82 0.050 220);
+  --shell-tone-4: oklch(0.82 0.050 330);
+  --shell-tone-5: oklch(0.82 0.050 70);
+  --shell-tone-6: oklch(0.82 0.030 260);
 }
 
 html {

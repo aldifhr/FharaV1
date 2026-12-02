@@ -247,11 +247,20 @@ describe("decline on chat reply + cancel", () => {
   });
 });
 
-describe("shell.decisionsForProject", () => {
-  test("lists this project's pending approvals and the pickup state", async () => {
+describe("shell.decisionsForThread", () => {
+  test("lists this thread's pending approvals and the pickup state", async () => {
     const { t, projectId, request } = await setup();
     await request("npm", ["run", "test"]);
-    const res = await t.query(api.shell.decisionsForProject, { projectId });
+    const conversationId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("conversations", { projectId, kind: "project", status: "active", createdAt: 1 });
+      const pending = await ctx.db
+        .query("approvals")
+        .withIndex("by_project_and_status", (q) => q.eq("projectId", projectId).eq("status", "pending"))
+        .first();
+      if (pending) await ctx.db.patch(pending.taskId, { conversationId: id });
+      return id;
+    });
+    const res = await t.query(api.shell.decisionsForThread, { projectId, conversationId });
     expect(res?.approvals).toHaveLength(1);
     expect(res?.approvals[0]).toMatchObject({ kind: "run_command", offerAlways: true, taskTitle: "Run tests" });
     expect(res?.pickup.workerOnline).toBe(false);

@@ -1,11 +1,5 @@
 node_modules/
 .env/
-convex/_generated/
-apps/api/convex/_generated/
-apps/api/convex/*.js
-# Convex local backend state — the local deployment database must never be committed
-apps/api/.convex-local.sqlite3
-apps/api/.convex/
 workspaces/
 sandbox/
 *.log
@@ -34,3 +28,29 @@ packages/worker/tests/eval/.hidden-runs.local
 # Local agent tooling state (memory logs, per-machine plans mirror)
 .workbuddy-ai/
 .zcode/
+
+# vibestack:start
+gen/
+.spec-cache/
+.studio/
+dist/
+.vibe/
+.cache/
+.turbo/
+.alchemy/
+.wrangler/
+.worktrees/
+test/__traces__/
+/.claude/
+/CLAUDE.md
+/.codex/skills
+/.cursor/skills
+/.droid/skills
+/.factory/skills
+/.gemini/skills
+/.grok/skills
+/.grokbot/skills
+/.muse/skills
+/.t3/skills
+/.worktrees.json*
+# vibestack:end

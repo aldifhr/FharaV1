@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyChatIntent, explicitTaskCommand, hasAskShape, isOptionPick, isOptionPickIntent } from "./intent";
+import { explicitTaskCommand, hasAskShape, isOptionPick, isOptionPickIntent } from "./intent";
 
 describe("Indonesian question shapes stay chat", () => {
   const asks = [
@@ -16,7 +16,6 @@ describe("Indonesian question shapes stay chat", () => {
   for (const text of asks) {
     it(text, () => {
       expect(hasAskShape(text)).toBe(true);
-      expect(classifyChatIntent(text).kind).toBe("chat");
       expect(explicitTaskCommand(text)).toBeNull();
     });
   }
@@ -32,14 +31,14 @@ describe("Indonesian question shapes stay chat", () => {
   for (const text of tasks) {
     it(text, () => {
       expect(hasAskShape(text)).toBe(false);
-      expect(classifyChatIntent(text).kind).toBe("task");
       expect(explicitTaskCommand(text)).toBeNull();
     });
   }
   const prepositionOnly = ["ini cuma buat kamu aja", "itu buat ke depannya nanti"];
   for (const text of prepositionOnly) {
     it(`preposition only: ${text}`, () => {
-      expect(classifyChatIntent(text).kind).toBe("chat");
+      // "buat" as a preposition is not an order: nothing starts from it.
+      expect(explicitTaskCommand(text)).toBeNull();
     });
   }
 });
@@ -50,6 +49,9 @@ describe("option picks are decided semantically, not by an English shape", () =>
     subtype: "recommendation" as const,
     requiresWorkspace: false,
     requiresExecution: false,
+    wantsOptions: false,
+    areas: { frontend: false, backend: false, testing: false, security: false },
+    goAhead: false,
     confidence: 0.9,
     reasoning: "the user picked one of the offered alternatives",
   };

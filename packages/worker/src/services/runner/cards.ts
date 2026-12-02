@@ -109,9 +109,9 @@ export function buildVerificationCard(
 
 const VIEWPORT_NAMES: Record<string, string> = { desktop: "desktop", tablet: "tablet", mobile: "iPhone" };
 
-/** The checklist QA will work through: one row per viewport in visual mode. */
-export function plannedQaRows(visual: boolean): QaCardRow[] {
-  if (!visual) return [{ label: "structural check", status: "running" }];
+/** The checklist QA will work through: one row per responsive viewport. */
+export function plannedQaRows(responsive: boolean): QaCardRow[] {
+  if (!responsive) return [{ label: "structural check", status: "running" }];
   return QA_VIEWPORTS.map((viewport, index) => ({
     label: `${viewport.width} px, ${VIEWPORT_NAMES[viewport.label] ?? viewport.label}`,
     width: viewport.width,

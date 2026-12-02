@@ -1,5 +1,6 @@
 
 import { createContext, useContext } from "react";
+import type { CardSurfaceName } from "@/lib/threadCards";
 
 /**
  * What a card needs from the surface it is rendered on (chat timeline or
@@ -14,7 +15,7 @@ export type CardSurface = {
   approvalMode?: "ask" | "auto";
   onOpenTask?: (taskId: string) => void;
   /** Where cards are shown; verification belongs to task threads only. */
-  surface?: "project-chat" | "task-thread" | "personal-chat";
+  surface?: CardSurfaceName;
 };
 
 const CardContext = createContext<CardSurface>({});

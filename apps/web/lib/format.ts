@@ -18,3 +18,15 @@ export function shortDate(ms: number): string {
 export function isSameDay(ms: number, reference: number = Date.now()): boolean {
   return new Date(ms).toDateString() === new Date(reference).toDateString();
 }
+
+/** How long ago: "just now", "12m ago", "3h ago", "2d ago"; "—" without a time. */
+export function timeAgo(ms: number | null | undefined): string {
+  if (!ms) return "—";
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (s < 60) return "just now";
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m}m ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return `${Math.round(h / 24)}d ago`;
+}

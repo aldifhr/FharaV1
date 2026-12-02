@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { classifyChatIntent, findOfferedTask, GREETING, hasAskShape, isGoReply, type ChatTaskOffer } from "./intent";
+import { explicitTaskCommand, findOfferedTask, GREETING, hasAskShape, isGoReply, type ChatTaskOffer } from "./intent";
 import { buildOfferBrief, inferStack, isPoliteWriteRequest, offerPlanLine, replyNeedsTask } from "./offerBrief";
 import { offerForReply, planWriteOffer } from "./writeOffer";
 import { buildPersonalChatSystem, buildPlanningGuidance, buildChatPersonaLines } from "../prompts/chat";
@@ -24,7 +24,6 @@ describe("a chat write request produces an offer with a brief", () => {
     expect(isPoliteWriteRequest("could you add a login page?")).toBe(true);
     expect(isPoliteWriteRequest("bisa buatkan file index.html?")).toBe(true);
     expect(hasAskShape(ASK)).toBe(false);
-    expect(classifyChatIntent(ASK).kind).toBe("task");
     for (const t of ["can you be CTO?", "can you create files?", "can you create a file?", "how can you create index.html?", "can you explain index.html?"]) {
       expect(isPoliteWriteRequest(t)).toBe(false);
     }
@@ -32,7 +31,7 @@ describe("a chat write request produces an offer with a brief", () => {
   });
 
   test("routed to Frontend: offer assigned to Frontend with a plain HTML brief", () => {
-    const write = planWriteOffer({ speaker: fe, isCto: false, addressed: true, team, text: ASK, taskIntent: { kind: classifyChatIntent(ASK).kind }, optionPick: false, repoSnapshot: EMPTY_SNAPSHOT });
+    const write = planWriteOffer({ speaker: fe, isCto: false, addressed: true, team, text: ASK, taskIntent: { kind: "task" }, optionPick: false, repoSnapshot: EMPTY_SNAPSHOT });
     expect(write.plan).toBe("I'll add a plain HTML index.html at the repo root.");
     expect(write.offer).toEqual({
       kind: "implementation",
@@ -167,8 +166,9 @@ describe("'gas' after the offer creates exactly one task", () => {
 
 describe("a greeting does not create an offer", () => {
   test.each(["hi", "hello", "halo"])("%s", (text) => {
+    // A greeting is chat: the shape is guarded here, the classifier decides.
     expect(GREETING.test(text)).toBe(true);
-    expect(classifyChatIntent(text).kind).toBe("chat");
+    expect(explicitTaskCommand(text)).toBeNull();
     const write = planWriteOffer({ speaker: fe, isCto: false, addressed: true, team, text, taskIntent: { kind: "chat" }, optionPick: false });
     expect(write.offer).toBeNull();
     expect(offerForReply(write, "Hi! What are we building today?")).toBeNull();

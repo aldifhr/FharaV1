@@ -6,6 +6,7 @@ import {
   assertConversationAccess,
   assertProjectAccess,
   assertRegistryWriteAccess,
+  getAccessibleConversation,
   getViewerId,
 } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
@@ -14,7 +15,7 @@ import { projectTeamIds } from "./lib/projectTeam";
 import { isSystemLine } from "./lib/systemLine";
 import { syncConversationThread } from "./lib/threadIndex";
 import { deleteConversationCascade } from "./lib/conversationCascade";
-import { permissionModeValidator } from "./lib/permissionModes";
+import { permissionModeValidator, type PermissionMode } from "./lib/permissionModes";
 
 /**
  * Plan 007 (addendum §2): conversation participation as a persisted concept,
@@ -149,7 +150,12 @@ async function syncParticipants(
   }
 }
 
-/** The project's active conversation with the most recent activity, if any. */
+/**
+ * The project's own thread: its most recent active conversation that belongs
+ * to no task. A caller with only a project id sends into it; a task's thread
+ * is never it, and a personal conversation attached to the project stays
+ * personal.
+ */
 async function findActiveConversation(
   ctx: Ctx,
   projectId: Id<"projects">
@@ -161,8 +167,8 @@ async function findActiveConversation(
     )
     .collect()
     // Plan 039: a personal conversation attached to this project is never
-    // "the project's active conversation" (project chat must not post into it).
-    .then((all) => all.filter((row) => !isPersonalConversation(row)));
+    // the project's own thread (a project send must not post into it).
+    .then((all) => all.filter((row) => !isPersonalConversation(row) && !row.taskId));
   if (rows.length === 0) return null;
   return rows.reduce((latest, row) =>
     (row.lastMessageAt ?? row.createdAt) >= (latest.lastMessageAt ?? latest.createdAt)
@@ -172,10 +178,11 @@ async function findActiveConversation(
 }
 
 /**
- * Chat-engine entry point: resolve (or create) the project's active
- * conversation and sync the caller's selection into it. An explicit selection
- * replaces the participant set; with no selection the existing participants
- * stand, and a conversation with none seeds the default selection.
+ * Chat-engine entry point: resolve the thread this send belongs to — the one
+ * it names, else the project's own thread, else a new one — and sync the
+ * caller's selection into it. An explicit selection replaces the participant
+ * set; with no selection the existing participants stand, and a conversation
+ * with none seeds the default selection.
  */
 export const ensureForChat = internalMutation({
   args: {
@@ -189,7 +196,13 @@ export const ensureForChat = internalMutation({
 /** ensureForChat's logic, callable inside another mutation (messages.send). */
 export async function ensureChatConversation(
   ctx: MutationCtx,
-  args: { projectId: Id<"projects">; conversationId?: Id<"conversations">; preferredAgentIds?: Id<"agents">[] }
+  args: {
+    projectId: Id<"projects">;
+    conversationId?: Id<"conversations">;
+    preferredAgentIds?: Id<"agents">[];
+    /** Plan 086: the conversation's own default for new tasks. */
+    permissionMode?: PermissionMode;
+  }
 ): Promise<Id<"conversations">> {
   const project = await ctx.db.get(args.projectId);
   if (!project) throw new Error("Project not found");
@@ -203,6 +216,9 @@ export async function ensureChatConversation(
   if (conversation && conversation.projectId !== args.projectId) {
     throw new Error("Conversation does not belong to this project");
   }
+  // A send that names no thread goes to the project's own thread, so a caller
+  // with only a project id keeps one conversation; the thread workspace
+  // always names its thread.
   if (!conversation) {
     conversation = await findActiveConversation(ctx, args.projectId);
   }
@@ -219,6 +235,12 @@ export async function ensureChatConversation(
     conversation = (await ctx.db.get(id))!;
   }
 
+  // Plan 086: the composer's mode is this thread's default for new tasks, so
+  // the thread keeps the mode it was used in — including the first send, which
+  // is where the thread is created. Unchanged writes nothing.
+  if (args.permissionMode && conversation.permissionMode !== args.permissionMode) {
+    await ctx.db.patch(conversation._id, { permissionMode: args.permissionMode, updatedAt: Date.now() });
+  }
   if (args.preferredAgentIds?.length) {
     const team = await loadTeamAgents(ctx, project);
     await syncParticipants(
@@ -267,27 +289,10 @@ function participantView(
   };
 }
 
-export const getActive = query({
-  args: { projectId: v.id("projects") },
-  handler: async (ctx, args) => {
-    const project = await assertProjectAccess(ctx, args.projectId);
-    const conversation = await findActiveConversation(ctx, project._id);
-    if (!conversation) return null;
-
-    const rows = await activeParticipantRows(ctx, conversation._id);
-    const agents = await Promise.all(rows.map((row) => ctx.db.get(row.agentId)));
-    const participants = rows.flatMap((row, index) => {
-      const agent = agents[index];
-      return agent ? [participantView(agent, row.joinedAt)] : [];
-    });
-    return { conversation, participants };
-  },
-});
-
 /**
- * Plan 041: remember the composer's permission mode and model on the project
- * conversation. Personal and task chats have no project composer, so they are
- * refused. Only supplied fields change; an unset value keeps legacy behaviour.
+ * Plan 041: remember the composer's permission mode and model on the thread.
+ * Personal and task chats have no project composer, so they are refused. Only
+ * supplied fields change; an unset value keeps legacy behaviour.
  */
 export const setChatSettings = mutation({
   args: {
@@ -300,7 +305,7 @@ export const setChatSettings = mutation({
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) throw new Error("Conversation not found");
     await assertConversationAccess(ctx, conversation);
-    if (!conversation.projectId || conversation.taskId) throw new Error("Chat settings are only for project chats");
+    if (!conversation.projectId || conversation.taskId) throw new Error("Chat settings are only for project threads");
     await ctx.db.patch(conversation._id, {
       ...(args.permissionMode !== undefined ? { permissionMode: args.permissionMode } : {}),
       ...(args.preferredModelRowId !== undefined ? { preferredModelRowId: args.preferredModelRowId ?? undefined } : {}),
@@ -311,9 +316,9 @@ export const setChatSettings = mutation({
 });
 
 /**
- * Plan 043: a durable goal for this project chat. The chat turn builder reads
- * it from the conversation and puts it in the system section, so it steers
- * every reply in the thread. An empty goal clears it.
+ * Plan 043: a durable goal for this thread. The chat turn builder reads it
+ * from the conversation and puts it in the system section, so it steers every
+ * reply in the thread. An empty goal clears it.
  */
 export const setGoal = mutation({
   args: { conversationId: v.id("conversations"), goal: v.optional(v.string()) },
@@ -321,7 +326,7 @@ export const setGoal = mutation({
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) throw new Error("Conversation not found");
     await assertConversationAccess(ctx, conversation);
-    if (!conversation.projectId || conversation.taskId) throw new Error("Goals are only for project chats");
+    if (!conversation.projectId || conversation.taskId) throw new Error("Goals are only for project threads");
     const goal = (args.goal ?? "").trim().slice(0, 1000);
     await ctx.db.patch(conversation._id, { goal: goal || undefined, updatedAt: Date.now() });
     return { goal: goal || null };
@@ -445,58 +450,37 @@ export const closeConversation = mutation({
 });
 
 /**
- * Clear the project's chat: delete every message in the project — the
- * conversation messages (the same set `chatContext.getContext` feeds the
- * LLM, so this also resets the model's memory of the chat) and the
- * task-linked report messages, so the timeline is empty. Pinned messages
- * are kept. Task rows and their non-message history (subtasks, approvals,
- * file changes, …) are kept. The active conversation is closed and its
- * participants soft-left, so the next send starts a fresh thread. Returns
- * how many messages were deleted.
+ * Clear one thread: delete the messages it holds and its context summaries,
+ * so the model's memory of this thread resets. Task-linked rows (cards and
+ * reports) stay with their task, and every other thread is untouched — a
+ * thread's Clear never reaches another thread's history.
  */
-export const clearChat = mutation({
-  args: { projectId: v.id("projects") },
+export const clearThread = mutation({
+  args: { projectId: v.id("projects"), conversationId: v.id("conversations") },
   handler: async (ctx, args): Promise<{ deletedMessages: number }> => {
-    const project = await assertProjectAccess(ctx, args.projectId);
-
+    await assertProjectAccess(ctx, args.projectId);
+    const { conversation } = await getAccessibleConversation(ctx, args.conversationId);
+    if (conversation.projectId !== args.projectId) {
+      throw new Error("Conversation does not belong to this project");
+    }
+    if (isPersonalConversation(conversation)) throw new Error("A personal chat is not a project thread");
     const messages = await ctx.db
       .query("messages")
-      .withIndex("by_project", (q) => q.eq("projectId", project._id))
+      .withIndex("by_conversation", (q) => q.eq("conversationId", conversation._id))
       .collect();
     let deleted = 0;
     for (const message of messages) {
-      if (message.pinned === true) continue;
+      // A task's own rows render in the task's thread as well.
+      if (message.taskId) continue;
       await ctx.db.delete(message._id);
       deleted += 1;
     }
-
-    const now = Date.now();
-    const activeConversations = await ctx.db
-      .query("conversations")
-      .withIndex("by_project_and_status", (q) =>
-        q.eq("projectId", project._id).eq("status", "active")
-      )
+    const summaries = await ctx.db
+      .query("contextSummaries")
+      .withIndex("by_conversation", (q) => q.eq("conversationId", conversation._id))
       .collect();
-    for (const conversation of activeConversations) {
-      // Plan 039: an attached personal chat is not the project's chat.
-      if (isPersonalConversation(conversation)) continue;
-      await ctx.db.patch(conversation._id, {
-        status: "closed",
-        updatedAt: now,
-      });
-      const rows = await ctx.db
-        .query("conversationParticipants")
-        .withIndex("by_conversation", (q) =>
-          q.eq("conversationId", conversation._id)
-        )
-        .collect();
-      for (const row of rows) {
-        if (row.leftAt === undefined) {
-          await ctx.db.patch(row._id, { leftAt: now });
-        }
-      }
-    }
-
+    for (const summary of summaries) await ctx.db.delete(summary._id);
+    await ctx.db.patch(conversation._id, { updatedAt: Date.now() });
     return { deletedMessages: deleted };
   },
 });
@@ -663,11 +647,20 @@ export const get = query({
       _id: conversation._id,
       kind: conversationKind(conversation),
       status: conversation.status,
+      // The thread's name: the user's rename, else the first request that
+      // named it (lib/threadTitle.ts), else null for a thread with no name.
+      title: conversation.title?.trim() || null,
       agent: agent ? participantView(agent, conversation.createdAt) : null,
       project: project ? { _id: project._id, name: project.name } : null,
       projectAttachedAt: conversation.projectAttachedAt ?? null,
       createdAt: conversation.createdAt,
       lastMessageAt: conversation.lastMessageAt ?? null,
+      // Plan 086: the composer's per-thread settings. `permissionMode` is the
+      // thread's own choice (null = never chosen), so the web shows exactly
+      // what a new task in this thread resolves to.
+      permissionMode: conversation.permissionMode ?? null,
+      preferredModelRowId: conversation.preferredModelRowId ?? null,
+      workspaceStrategy: conversation.workspaceStrategy ?? null,
       participants,
     };
   },

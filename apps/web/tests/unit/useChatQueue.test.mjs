@@ -17,7 +17,7 @@ test("no key is empty and malformed JSON has a visible error", () => {
   try {
     assert.deepEqual(loadPersistedQueue("k"), {
       items: [],
-      error: "The saved project chat queue is unreadable.",
+      error: "The saved thread queue is unreadable.",
     });
   } finally {
     restore();

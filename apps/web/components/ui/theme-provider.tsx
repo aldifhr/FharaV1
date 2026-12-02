@@ -1,8 +1,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
-/** The palette actually applied to the page: Paper (light), Graphite (dark), Sky (light). */
-export type Theme = "light" | "dark" | "sky";
+/** The palette actually applied to the page. */
+export type Theme = "light" | "dark" | "sky" | "ink" | "flamingo" | "glacier" | "lagoon";
 /** What the user picked: a fixed palette, or follow the device (prefers-color-scheme). */
 export type ThemePreference = Theme | "system";
 
@@ -11,14 +11,14 @@ const LEGACY_STORAGE_KEY = "theme";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 /** Palettes a person picked, as stored. "system" resolves to one of these. */
-const FIXED_THEMES: readonly Theme[] = ["light", "dark", "sky"];
+const FIXED_THEMES: readonly Theme[] = ["light", "dark", "sky", "ink", "flamingo", "glacier", "lagoon"];
 
 const isFixedTheme = (value: string | null): value is Theme =>
   value !== null && (FIXED_THEMES as readonly string[]).includes(value);
 
-/** The mode a theme paints: both Paper and Sky are light; Graphite is dark. */
+/** The mode a theme paints. */
 function isDarkTheme(theme: Theme): boolean {
-  return theme === "dark";
+  return theme === "dark" || theme === "ink";
 }
 
 function systemTheme(): Theme {
@@ -47,10 +47,7 @@ function applyToDocument(theme: Theme) {
   root.style.colorScheme = isDarkTheme(theme) ? "dark" : "light";
   root.classList.toggle("dark", isDarkTheme(theme));
   root.setAttribute("data-theme", isDarkTheme(theme) ? "dark" : "light");
-  // The palette token block in app/globals.css. Paper is the default light
-  // palette, so it needs no attribute of its own; the attribute is still
-  // written so a switch away from Sky cannot leave the block applied.
-  root.setAttribute("data-palette", theme === "sky" ? "sky" : "paper");
+  root.setAttribute("data-palette", theme === "light" || theme === "dark" ? "paper" : theme);
 }
 
 type ThemeContextValue = {

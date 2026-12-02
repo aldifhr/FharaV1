@@ -2,7 +2,7 @@
  * Settings → Archive: closed chat threads.
  *
  * A thread is archived when it is closed: "New chat" in a personal chat
- * closes the previous one, and clearing a project chat closes its thread.
+ * closes the previous one, and clearing a thread closes nothing.
  * Closed personal threads keep their messages, so they can be restored
  * (made the agent's active personal chat again) or deleted for good.
  * Closed project threads with messages left (pinned ones survive a clear)

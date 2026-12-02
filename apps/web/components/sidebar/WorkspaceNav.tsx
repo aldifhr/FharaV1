@@ -1,27 +1,30 @@
 
 import { useState } from "react";
-import { Home, Inbox, LayoutDashboard, MoreHorizontal } from "lucide-react";
+import { Home, Inbox, ListChecks, MoreHorizontal } from "lucide-react";
 import { projectHref } from "@/lib/threadTree";
+import { homeRowActive } from "@/lib/sidebarActiveRow";
+import { useOptionalWorkspace } from "@/app/WorkspaceContext";
 import { sidebarNavLinks, type NavLink } from "./navLinks";
 import { InboxNav, NavRow } from "./SidebarNav";
 
 /**
  * The rows of the workspace column: where you can go inside the project the
- * rail has open. The four secondary destinations stay behind "More" so the
+ * rail has open. Home is the project's thread list (a thread inside it is lit by
+ * the list's own row); Tasks is the project's central task management (board,
+ * list and detail). The four secondary destinations stay behind "More" so the
  * list reads as one column instead of two half-full ones.
  */
 export default function WorkspaceNav({
   pathname,
   projectId,
-  tab,
   onNavigate,
 }: {
   pathname: string;
   projectId?: string;
-  tab?: string | null;
   onNavigate?: () => void;
 }) {
   const [more, setMore] = useState(false);
+  const workspace = useOptionalWorkspace();
   const { build, development, observe } = sidebarNavLinks({ pathname, projectId });
   const pick = (list: NavLink[], label: string) => list.find((item) => item.label === label);
   const primary = [pick(development, "Runs"), pick(development, "Pull requests"), pick(observe, "Activity")].filter(
@@ -32,6 +35,7 @@ export default function WorkspaceNav({
     pick(observe, "Improve"),
     pick(build, "Library"),
     pick(build, "Memory"),
+    pick(build, "Docs"),
     pick(development, "Orchestrator test"),
   ].filter((item): item is NavLink => Boolean(item));
   const link = (item: NavLink) => (
@@ -40,25 +44,24 @@ export default function WorkspaceNav({
 
   return (
     <div className="flex flex-col gap-px">
-      {/* Home always exists and follows the scope: the project's workspace
-          when one is selected, the combined Overview otherwise. */}
+      {/* Home always exists and follows the scope: the project's thread list
+          when one is selected, the combined Overview otherwise. A thread has its
+          own address and its own lit row in the list, so opening one leaves
+          Home unlit (lib/sidebarActiveRow.ts). */}
       <NavRow
         icon={Home}
         label="Home"
         href={projectId ? projectHref(projectId) : "/"}
-        active={
-          projectId
-            ? (pathname === projectHref(projectId) || pathname === `/workspace/${projectId}`) && tab !== "tasks"
-            : pathname === "/"
-        }
+        active={homeRowActive({ pathname, projectId, threadOpen: Boolean(workspace?.selectedThread) })}
         onClick={onNavigate}
       />
+      {/* Central task management: the project's board, list and task detail. */}
       {projectId && (
         <NavRow
-          icon={LayoutDashboard}
-          label="Board"
-          href={`/tasks?project=${encodeURIComponent(projectId)}`}
-          active={pathname === "/tasks"}
+          icon={ListChecks}
+          label="Tasks"
+          href={`${projectHref(projectId)}/tasks`}
+          active={pathname === `${projectHref(projectId)}/tasks`}
           onClick={onNavigate}
         />
       )}
@@ -81,3 +84,4 @@ export default function WorkspaceNav({
     </div>
   );
 }
+

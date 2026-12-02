@@ -570,6 +570,22 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Taste Skill (design-taste-frontend)
+
+- Source: https://github.com/leonxlnx/taste-skill (commit `952435f`), `skills/taste-skill`,
+  MIT License (Copyright (c) 2026 Leonxlnx).
+- Used in: `skills/builtin/design-taste-frontend/SKILL.md` (Fhara built-in skill). Modified by Fhara:
+  condensed to fit the inline skill prompt budget and adapted to Fhara's existing-app-first workflow.
+  The folder keeps the upstream MIT `LICENSE`.
+
+## Impeccable
+
+- Source: https://github.com/pbakaus/impeccable (commit `be9e260`),
+  Apache License 2.0 (Copyright Paul Bakaus).
+- Used in: `skills/builtin/impeccable/SKILL.md` (Fhara built-in skill). Modified by Fhara:
+  condensed to fit the inline skill prompt budget and adapted to Fhara's existing-app-first workflow.
+  The folder keeps an upstream attribution and license pointer.
+
 ## Anthropic skills (frontend-design)
 
 - Source: https://github.com/anthropics/skills (commit `2c5958e`), `skills/frontend-design`, Apache License 2.0

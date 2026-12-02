@@ -8,18 +8,19 @@ import { readUiPref } from "@/lib/uiPrefs";
 
 export type NavIcon = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
 
-const ICON_SIZE = 18;
+const ICON_SIZE = 16;
 export const ICON_STROKE = 1.7;
 
-// A nav row is a place to go, so it gets room: 40px tall, 14px label. The
-// lists underneath (needs you, team, projects) keep their compact rows.
+// A nav row is a place to go and it shares the column with the thread list, so
+// it stays compact: 32px tall, 13px label. The lists underneath (needs you,
+// team, projects) keep their own compact rows.
 const rowBase =
-  "relative flex h-10 w-full min-w-0 items-center gap-3 rounded-card px-3 text-[14px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand/40";
+  "relative flex h-8 w-full min-w-0 items-center gap-2.5 rounded-card px-2.5 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand/40";
 const rowIdle = "text-ink-2 hover:bg-hover hover:text-ink";
 const rowActive = "bg-hover font-medium text-ink";
 
 function ActiveBar() {
-  return <span aria-hidden="true" className="absolute inset-y-1.5 left-0 w-[2px] rounded-full bg-brand" />;
+  return <span aria-hidden="true" className="absolute inset-y-1 left-0 w-[2px] rounded-full bg-brand" />;
 }
 
 /** One nav row in the expanded sidebar: line icon, label, optional right-aligned count. */
@@ -48,7 +49,7 @@ export function NavRow({
       <Icon size={ICON_SIZE} strokeWidth={ICON_STROKE} className={active ? "text-brand" : "text-ink-3"} />
       <span className="min-w-0 flex-1 truncate text-left">{label}</span>
       {count !== undefined && count > 0 && (
-        <span className="shrink-0 font-mono text-[12.5px] font-medium tabular-nums text-ink-3">{count}</span>
+        <span className="shrink-0 font-mono text-[12px] font-medium tabular-nums text-ink-3">{count}</span>
       )}
     </>
   );

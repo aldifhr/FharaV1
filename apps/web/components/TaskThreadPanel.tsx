@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFharaRuntime, useMutation, useQuery } from "@fhara/runtime/react";
 import { motion } from "framer-motion";
 import { api } from "@fhara/runtime/api";
@@ -11,11 +11,15 @@ import { InspectorSurface } from "./ui/inspector";
 import { StatusTag } from "./ui/status-tag";
 import InitialAvatar from "./InitialAvatar";
 import ChatCard from "./chat/cards/ChatCard";
+import ActivityGroupRow from "./chat/ActivityGroupRow";
 import { CardSurfaceProvider } from "./chat/cards/CardContext";
+import { groupActivity, groupByIndex, type ActivityGroup } from "@/lib/activityGroups";
 import ReviewSnippet from "./chat/cards/ReviewSnippet";
 import ConfirmDialog, { type ConfirmRequest } from "./ConfirmDialog";
 import TaskHoldNotice from "./TaskHoldNotice";
 import TaskQuestionCard from "./TaskQuestionCard";
+import ThreadFlow from "./thread/ThreadFlow";
+import TaskLeftoversCard from "./thread/TaskLeftoversCard";
 import { canReplyTo, roleLabelForName, systemLineText, threadBlockOf } from "@/lib/systemLine";
 import { canRetryTask } from "@/lib/taskStatus";
 import { useToast } from "./Toasts";
@@ -26,6 +30,9 @@ import { QuoteBar, QuotedSnippet, quoteOf, type ChatQuote } from "./chat/QuoteBl
 import { clockTime } from "@/lib/format";
 import { refusalCopy } from "@/lib/taskInput";
 import { useMessageHistory } from "@/lib/useMessageHistory";
+import { projectMembers } from "@/lib/projectMembers";
+import { reviewRequired as reviewPassRequired } from "@/api/functions/lib/threadLifecycle";
+import { useDraftMentions } from "./chat/useDraftMentions";
 import HistoryBar from "./chat/HistoryBar";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : "Please try again.");
@@ -36,7 +43,7 @@ export default function TaskThreadPanel({
   collapsed,
   panelWidth,
   panelMaxWidth,
-  fullScreen = false,
+  bare = false,
   onPanelWidthChange,
   onToggle,
   onClose,
@@ -45,8 +52,8 @@ export default function TaskThreadPanel({
   collapsed: boolean;
   panelWidth: number;
   panelMaxWidth: number;
-  /** Phone layout: the thread fills the screen as a sheet. */
-  fullScreen?: boolean;
+  /** No surface of its own: it fills the main area, or the panel's Thread tab. */
+  bare?: boolean;
   onPanelWidthChange: (width: number) => void;
   onToggle: () => void;
   onClose: () => void;
@@ -76,6 +83,12 @@ export default function TaskThreadPanel({
   );
   const fileChanges = useQuery(api.fileChanges.listByTask, taskExists ? { taskId: taskId as any } : "skip");
   const agents = useQuery(api.agents.list, {});
+  // The project's team: "@" in this thread addresses one of them (registry
+  // roles), so the mention inserts the role label and the send carries its id.
+  const teamAgents = useMemo(
+    () => projectMembers((agents ?? []) as any[], (project as any)?.agentIds as string[] | undefined),
+    [agents, project]
+  );
   const execution = useQuery(api.executionView.getForTask, taskExists ? { taskId: taskId as any } : "skip");
 
   const sendThreadMessage = useMutation(api.messages.insertThreadMessage);
@@ -90,12 +103,19 @@ export default function TaskThreadPanel({
   const [retrying, setRetrying] = useState(false);
   const [steering, setSteering] = useState(false);
   const [reply, setReply] = useState("");
+  // "@Frontend" / "@QA" in this thread: the addressed teammate answers here.
+  // File contents are not attached from the thread composer (undefined list).
+  const mentions = useDraftMentions(reply, setReply, project, undefined, teamAgents as any);
   // Why the input guard refused the last steer/answer (quiet inline line).
   const [refusal, setRefusal] = useState<string | null>(null);
-  const [alsoSendToChat, setAlsoSendToChat] = useState(false);
   // Thread "Reply": the message the next reply quotes.
   const [quote, setQuote] = useState<ChatQuote | null>(null);
-  useEffect(() => setQuote(null), [taskId]);
+  // Activity runs the user opened or closed (lib/activityGroups).
+  const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    setQuote(null);
+    setGroupOpen({});
+  }, [taskId]);
   const [flashId, setFlashId] = useState<string | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
@@ -132,18 +152,18 @@ export default function TaskThreadPanel({
 
   // Escape closes the full-screen sheet on phones.
   useEffect(() => {
-    if (!fullScreen) return;
+    if (!bare) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !confirmReq) onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [fullScreen, onClose, confirmReq]);
+  }, [bare, onClose, confirmReq]);
 
   // ── Early returns (after all hooks) ────────────────────────────────────
   if (!taskId) return null;
 
-  if (collapsed && !fullScreen) {
+  if (collapsed && !bare) {
     return (
       <motion.aside
         initial={{ opacity: 0 }}
@@ -165,12 +185,12 @@ export default function TaskThreadPanel({
     );
   }
 
-  const surface = fullScreen ? "sheet" : "docked";
-  const header = (extra: { needsYou?: boolean } = {}) => (
+  const surface = bare ? "sheet" : "docked";
+  const header = (extra: { needsYou?: boolean; reviewRequired?: boolean }) => (
     <TaskThreadHeader
       task={task}
       projectName={(project as any)?.name}
-      fullScreen={fullScreen}
+      bare={bare}
       width={panelWidth}
       maxWidth={panelMaxWidth}
       onWidthChange={onPanelWidthChange}
@@ -183,7 +203,7 @@ export default function TaskThreadPanel({
   if (task === undefined || task === null) {
     return (
       <InspectorSurface variant={surface} width={panelWidth} maxWidth={panelMaxWidth} onWidthChange={onPanelWidthChange} resizeLabel="Resize task thread">
-        {header()}
+        {header({})}
         {task === undefined ? (
           <div className="space-y-3 p-4" role="status" aria-label="Loading task">
             <Skeleton className="h-4 w-3/5" />
@@ -200,7 +220,7 @@ export default function TaskThreadPanel({
   if (isLegacyDirect) {
     return (
       <InspectorSurface variant={surface} width={panelWidth} maxWidth={panelMaxWidth} onWidthChange={onPanelWidthChange} resizeLabel="Resize task thread">
-        {header()}
+        {header({})}
         <p className="p-5 text-[14px] text-ink-2">This was a direct thread. Direct threads were removed, so it is read-only.</p>
       </InspectorSurface>
     );
@@ -213,8 +233,7 @@ export default function TaskThreadPanel({
   const busy = sendingReply || steering;
 
   // Every reply lands in the thread (so the user sees it went through); a
-  // running task is also steered, a waiting one is answered. "Also send to
-  // chat" mirrors the reply into the project chat.
+  // running task is also steered, a waiting one is answered.
   const submit = async () => {
     const text = reply.trim();
     if (!text || busy) return;
@@ -241,10 +260,13 @@ export default function TaskThreadPanel({
         projectId: task.projectId,
         taskId: task._id,
         content: text,
-        alsoSendToChat,
         ...(quote ? { quotedMessageId: quote.messageId as any } : {}),
+        // A mentioned teammate answers in this thread (the chat lane, scoped
+        // by this message's taskId); the CTO still plans any real work.
+        ...(mentions.mentionedIds.length ? { addressedAgentIds: mentions.mentionedIds as any } : {}),
       });
       setReply("");
+      mentions.clearMentions();
       setQuote(null);
       if (steer) toast("success", taskStatus === "paused" ? "Saved — the agent reads it after you resume" : "Sent to the running agent");
     } catch (err) {
@@ -265,7 +287,7 @@ export default function TaskThreadPanel({
         setRefusal(refusalCopy(res.reason));
         return;
       }
-      await sendThreadMessage({ projectId: task.projectId, taskId: task._id, content: trimmed, alsoSendToChat });
+      await sendThreadMessage({ projectId: task.projectId, taskId: task._id, content: trimmed });
       setReply("");
     } catch (err) {
       toast("error", "Couldn't send answer", errorText(err));
@@ -335,11 +357,79 @@ export default function TaskThreadPanel({
       (m.authorType === "agent" && !ctoMessages.includes(m) && !isDelegationHandoff(m)) ||
       (m.authorType === "user" && m._id !== commandMessageId),
   );
-  const replyCount = threadReplies.filter((m: any) => systemLineText(m) === null).length;
   const lastQaReplyIndex = threadReplies.reduce((last: number, message: any, index: number) => {
     const agent = message.authorType === "agent" ? agentById(message.agentId) : null;
     return String(agent?.role ?? "").toLowerCase() === "qa" ? index : last;
   }, -1);
+  // The timeline reads as turns, not as a record dump: a speaker is named once
+  // per run, a run of activity cards (changed files, checks, QA) folds behind
+  // one summary line, and a row with nothing to show is left out. A collapsed
+  // run keeps its summary; the newest run starts open so its result is visible.
+  const activityGroups = groupActivity(threadReplies, {
+    // One task, one thread: every run here belongs to the same block.
+    sameBlock: () => true,
+    // The speaker header above the run already names the agent.
+    agentLabel: () => undefined,
+  });
+  const groupOf = groupByIndex(activityGroups);
+  const latestGroupId = activityGroups.length > 0 ? activityGroups[activityGroups.length - 1].id : null;
+  const replyEntries: Array<{
+    message: any;
+    index: number;
+    showSpeaker: boolean;
+    group: ActivityGroup | null;
+    open: boolean;
+    /** How many times in a row the same agent said exactly this. */
+    repeat: number;
+  }> = [];
+  let lastSpeaker: string | null = null;
+  threadReplies.forEach((m: any, index: number) => {
+    if (systemLineText(m, (name) => roleLabelForName(agents as any[], name)) !== null) return;
+    const isUser = m.authorType === "user";
+    const group = groupOf.get(index) ?? null;
+    const open = group
+      ? groupOpen[group.id] ?? (group.expandedByDefault || group.id === latestGroupId)
+      : true;
+    // A collapsed run shows its summary line and hides the items behind it.
+    if (group && !open && index !== group.start) return;
+    const hasBody =
+      Boolean(m.content?.trim()) ||
+      Boolean(m.card) ||
+      Boolean(m.quotedMessageId) ||
+      Boolean(group) ||
+      (checks.length > 0 && index === lastQaReplyIndex);
+    // Nothing said, nothing attached: worker residue, not a turn.
+    if (!hasBody) return;
+    const text = (m.content ?? "").trim();
+    const previous = replyEntries[replyEntries.length - 1];
+    // The same agent saying exactly the same thing again is one entry with a
+    // count, not the same paragraph three times ("No file changes needed").
+    const sameReport =
+      previous !== undefined &&
+      !previous.showSpeaker &&
+      !previous.group &&
+      !previous.message.card &&
+      !previous.message.quotedMessageId &&
+      !m.card &&
+      !m.quotedMessageId &&
+      text.length > 0 &&
+      text === String(previous.message.content ?? "").trim();
+    if (sameReport) {
+      previous.repeat += 1;
+      return;
+    }
+    const speaker = isUser ? "user" : `agent:${String(m.agentId ?? "")}`;
+    replyEntries.push({
+      message: m,
+      index,
+      showSpeaker: speaker !== lastSpeaker,
+      group: group && index === group.start ? group : null,
+      open,
+      repeat: 1,
+    });
+    lastSpeaker = speaker;
+  });
+  const replyCount = replyEntries.length;
   const needsYou = taskStatus === "needs_approval" || taskStatus === "waiting_input" || pendingApprovals.length > 0;
   const placeholder =
     taskStatus === "waiting_input"
@@ -414,7 +504,7 @@ export default function TaskThreadPanel({
         transition={{ duration: 0.2, ease: "easeOut" }}
         className="flex h-full min-h-0 flex-col overflow-hidden"
       >
-        {header({ needsYou })}
+        {header({ needsYou, reviewRequired: reviewPassRequired((execution as any)?.subtasks) })}
         <div className="shell-scroll h-0 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-5">
           {(taskStatus === "failed" || taskStatus === "rejected" || taskStatus === "cancelled" || taskStatus === "blocked") && (
             <div
@@ -464,6 +554,19 @@ export default function TaskThreadPanel({
             />
           ))}
           <TaskQuestionCard task={task as any} busy={sendingReply} onAnswer={(answer) => void submitAnswer(answer)} onCancel={askCancel} />
+          {/* The thread's flow: instruction, decision, agents, execution,
+              verification, your approval, completed — derived from this task's
+              own rows, so a stage never reads done before the work did. */}
+          <ThreadFlow
+            status={taskStatus}
+            hasRequest={(messages ?? []).some((m: any) => m.authorType === "user")}
+            assignedCount={((task as any).assignedAgentIds ?? []).length}
+            subtasks={(execution as any)?.subtasks ?? []}
+            approvals={(execution as any)?.approvals ?? []}
+          />
+          {/* What the task's own records say it never finished: a proposed file,
+              a push, a pull request, an approval, a child task. */}
+          <TaskLeftoversCard taskId={taskId} skip={!taskExists} />
           {ctoMessages.map((m: any, index: number) => {
             const msgAgent = agentById(m.agentId);
             const isLastCto = index === ctoMessages.length - 1;
@@ -526,32 +629,53 @@ export default function TaskThreadPanel({
             </div>
           )}
           <HistoryBar history={history} />
-          {threadReplies.map((m: any, index: number) => {
+          {replyEntries.map(({ message: m, index, showSpeaker, group, open, repeat }) => {
             const isUser = m.authorType === "user";
             const msgAgent = isUser ? null : agentById(m.agentId);
-            if (systemLineText(m, (name) => roleLabelForName(agents as any[], name)) !== null) return null;
             return (
               <div key={m._id} id={`thread-message-${m._id}`} className={rowClass(m)}>
                 {replyButton(m)}
-                <InitialAvatar agent={!isUser} avatarParams={isUser ? undefined : msgAgent?.avatarParams} name={isUser ? "You" : roleLabel(msgAgent?.role)} size={30} />
+                {showSpeaker ? (
+                  <InitialAvatar agent={!isUser} avatarParams={isUser ? undefined : msgAgent?.avatarParams} name={isUser ? "You" : roleLabel(msgAgent?.role)} size={30} />
+                ) : (
+                  // Same speaker as the row above: keep the avatar column, not the name.
+                  <span aria-hidden="true" className="w-[30px] shrink-0" />
+                )}
                 <div className="min-w-0 flex-1">
-                  {isUser ? (
-                    <p className="flex items-center gap-2 text-[15px] font-semibold text-ink">
-                      You <span className="text-[13px] font-normal text-ink-3">{timeOf(m._creationTime)}</span>
-                    </p>
-                  ) : (
-                    nameRow(msgAgent?.role, m._creationTime)
+                  {showSpeaker &&
+                    (isUser ? (
+                      <p className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+                        You <span className="text-[13px] font-normal text-ink-3">{timeOf(m._creationTime)}</span>
+                      </p>
+                    ) : (
+                      nameRow(msgAgent?.role, m._creationTime)
+                    ))}
+                  {group && (
+                    <ActivityGroupRow
+                      group={group}
+                      open={open}
+                      onToggle={() => setGroupOpen((prev) => ({ ...prev, [group.id]: !open }))}
+                      className={showSpeaker ? "mt-1" : ""}
+                    />
                   )}
-                  {quoteFor(m)}
-                  {m.content?.trim() ? <MessageText content={m.content} size="sm" maskSecrets={isUser} /> : null}
-                  {m.card && (
-                    <div className="mt-2.5">
-                      <CardSurfaceProvider value={{ surface: "task-thread" }}>
-                        <ChatCard card={m.card} />
-                      </CardSurfaceProvider>
-                    </div>
+                  {/* A collapsed run keeps only its summary line. */}
+                  {group && !open ? null : (
+                    <>
+                      {quoteFor(m)}
+                      {m.content?.trim() ? <MessageText content={m.content} size="sm" maskSecrets={isUser} /> : null}
+                      {m.card && (
+                        <div className="mt-2.5">
+                          <CardSurfaceProvider value={{ surface: "task-thread" }}>
+                            <ChatCard card={m.card} />
+                          </CardSurfaceProvider>
+                        </div>
+                      )}
+                      {index === lastQaReplyIndex && checksList}
+                      {repeat > 1 && (
+                        <p className="mt-1 text-[12px] text-ink-3">Repeated {repeat} times</p>
+                      )}
+                    </>
                   )}
-                  {index === lastQaReplyIndex && checksList}
                 </div>
               </div>
             );
@@ -576,11 +700,27 @@ export default function TaskThreadPanel({
         >
           <div className="rounded-2xl border border-line-strong bg-panel transition focus-within:border-ink/30 focus-within:ring-4 focus-within:ring-ink/30">
             {quote && <QuoteBar quote={quote} onCancel={() => setQuote(null)} />}
+            {mentions.agentResults.length > 0 && (
+              <div role="listbox" aria-label="Mention a teammate" className="flex flex-wrap gap-1 border-b border-line px-2 py-1.5">
+                {mentions.agentResults.slice(0, 8).map((agent) => (
+                  <button
+                    key={agent._id}
+                    type="button"
+                    role="option"
+                    aria-selected="false"
+                    onClick={() => mentions.insertAgent(agent)}
+                    className="rounded-field bg-hover px-2 py-1 text-[12.5px] font-medium text-ink outline-none hover:bg-line focus-visible:ring-2 focus-visible:ring-ink/30"
+                  >
+                    @{roleLabel(agent.role)}
+                  </button>
+                ))}
+              </div>
+            )}
             <textarea
               ref={replyRef}
               value={reply}
               onChange={(event) => {
-                setReply(event.target.value);
+                mentions.handleInput(event.target.value);
                 if (refusal) setRefusal(null);
               }}
               onKeyDown={(event) => {
@@ -635,15 +775,6 @@ export default function TaskThreadPanel({
               >
                 <AtSign size={16} />
               </button>
-              <label className="ml-1 flex cursor-pointer select-none items-center gap-2 text-[13.5px] text-ink-2">
-                <input
-                  type="checkbox"
-                  checked={alsoSendToChat}
-                  onChange={(event) => setAlsoSendToChat(event.target.checked)}
-                  className="h-4 w-4 rounded border-line-strong accent-ink"
-                />
-                Also send to chat
-              </label>
               <button
                 type="submit"
                 disabled={busy || !reply.trim()}

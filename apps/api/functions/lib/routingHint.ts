@@ -22,6 +22,13 @@ export const routingHintValidator = v.object({
   brief: v.optional(v.string()),
   files: v.optional(v.array(v.string())),
   hard: v.optional(v.boolean()),
+  /**
+   * The roles the user named, in the order they named them (a multi-agent
+   * @mention or the CTO's ordered handoff). The planner keeps that order: one
+   * subtask per role, each depending on the previous one, and it runs them
+   * one at a time instead of together.
+   */
+  orderedRoles: v.optional(v.array(v.string())),
 });
 
 export type RoutingHint = Infer<typeof routingHintValidator>;
@@ -45,6 +52,8 @@ export const taskOfferValidator = v.object({
 
 /** At most this many file names ride on a hint. */
 export const MAX_HINT_FILES = 8;
+/** At most this many roles ride on a hint's named order. */
+export const MAX_HINT_ORDER = 4;
 const MAX_BRIEF = 300;
 const MAX_TOPIC = 120;
 
@@ -89,12 +98,23 @@ export function buildRoutingHint(input: {
   brief?: string | null;
   text?: string;
   hard?: boolean;
+  orderedRoles?: ReadonlyArray<string | null | undefined>;
 }): RoutingHint {
   // The CTO plans and approves architecture; it never owns the work, so it is never a hint's role.
   const role = hintRole(input.role) === "cto" ? undefined : hintRole(input.role);
   const files = input.text ? hintFiles(input.text) : [];
   const brief = input.brief?.trim().slice(0, MAX_BRIEF);
   const topic = input.topic?.trim().slice(0, MAX_TOPIC);
+  // Only a named order of two or more roles carries anything: one role is
+  // already `role`, and the planner would read an order of one as noise. The CTO
+  // plans and reviews, it never owns a step in the order.
+  const orderedRoles = [
+    ...new Set(
+      (input.orderedRoles ?? [])
+        .map((entry) => hintRole(entry))
+        .filter((key): key is RoleKey => Boolean(key) && key !== "cto"),
+    ),
+  ].slice(0, MAX_HINT_ORDER);
   return {
     source: input.source,
     ...(role ? { role } : {}),
@@ -104,6 +124,7 @@ export function buildRoutingHint(input: {
     ...(brief ? { brief } : {}),
     ...(files.length ? { files } : {}),
     ...(input.hard ? { hard: true } : {}),
+    ...(orderedRoles.length > 1 ? { orderedRoles } : {}),
   };
 }
 

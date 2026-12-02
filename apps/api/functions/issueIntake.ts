@@ -27,7 +27,7 @@ import { v } from "@fhara/runtime/values";
 import { assertProjectAccess, visibleProjects } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 import { globalGithubConnection, resolveGithubToken } from "./lib/githubAuth";
-import { projectDefaultPermissionMode } from "./lib/permissionModes";
+import { resolvedPermissionMode } from "./lib/permissionModes";
 import { isAutomationHeld } from "./lib/automationHold";
 import {
   draftCommand,
@@ -397,7 +397,7 @@ export const start = mutation({
       title,
       command,
       status: "queued",
-      permissionMode: projectDefaultPermissionMode(project),
+      permissionMode: resolvedPermissionMode({ project }),
       ...(project.shadowAgentDefault ? { shadowAgent: true } : {}),
       updatedAt: now,
     });

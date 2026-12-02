@@ -59,6 +59,18 @@ export interface ChatScope {
   kind: ConversationKind;
   agentId: Id<"agents"> | null;
   projectId: Id<"projects"> | null;
+  /**
+   * The task this turn answers inside (a thread turn, plan: thread workspace).
+   * Set from the answered message's `taskId`, so every reply of the turn lands
+   * in that thread instead of the project chat. Absent for a project chat.
+   */
+  taskId?: Id<"tasks"> | null;
+  /**
+   * That task's status, so the turn knows whether the thread already holds
+   * work (`threadHoldsWork`): a live task answers/steers, a finished one
+   * starts a new task for a new request instead of only discussing it.
+   */
+  taskStatus?: string | null;
 }
 
 export function chatScopeOf(row: {

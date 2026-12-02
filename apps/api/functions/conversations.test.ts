@@ -76,7 +76,7 @@ function participantRows(t: T, conversationId: string) {
 }
 
 describe("ensureForChat: resolve-or-create + seed", () => {
-  test("creates the active conversation with no default participant (O3: To: Team)", async () => {
+  test("creates a thread with no default participant (O3: To: Team)", async () => {
     const { t, projectId } = await setup();
 
     const conversationId = await t.mutation(internal.conversations.ensureForChat, {
@@ -88,10 +88,6 @@ describe("ensureForChat: resolve-or-create + seed", () => {
     });
     // No CTO default: a message nobody was @mentioned in is routed by System.
     expect(participants).toHaveLength(0);
-
-    const active = await t.query(api.conversations.getActive, { projectId });
-    expect(active?.conversation._id).toBe(conversationId);
-    expect(active?.participants).toHaveLength(0);
   });
 
   test("no CTO default and no migration to the CTO; chat context falls back to a non-CTO agent", async () => {
@@ -136,6 +132,7 @@ describe("ensureForChat: resolve-or-create + seed", () => {
     });
     await t.mutation(internal.conversations.ensureForChat, {
       projectId,
+      conversationId,
       preferredAgentIds: [feId],
     });
 
@@ -291,23 +288,26 @@ describe("getContext fallback preserves the historical selection", () => {
   });
 });
 
-describe("clearChat", () => {
-  test("deletes unpinned messages but keeps pinned ones", async () => {
+describe("clearThread", () => {
+  test("deletes this thread's messages and keeps another thread's", async () => {
     const { t, projectId } = await setup();
 
-    const unpinned = await t.run(async (ctx) =>
-      ctx.db.insert("messages", { projectId, authorType: "user", content: "hello" })
+    const conversationId = await t.mutation(internal.conversations.ensureForChat, { projectId });
+    const otherConversationId = await t.run(async (ctx) =>
+      ctx.db.insert("conversations", { projectId, kind: "project", status: "active", createdAt: 2 })
     );
-    const pinned = await t.run(async (ctx) =>
-      ctx.db.insert("messages", { projectId, authorType: "agent", content: "pinned", pinned: true })
+    const mine = await t.run(async (ctx) =>
+      ctx.db.insert("messages", { projectId, conversationId, authorType: "user", content: "hello" })
+    );
+    const elsewhere = await t.run(async (ctx) =>
+      ctx.db.insert("messages", { projectId, conversationId: otherConversationId, authorType: "user", content: "other thread" })
     );
 
-    const result = await t.mutation(api.conversations.clearChat, { projectId });
+    const result = await t.mutation(api.conversations.clearThread, { projectId, conversationId });
     expect(result.deletedMessages).toBe(1);
 
-    const remaining = await t.query(api.messages.listByProject, { projectId });
-    expect(remaining.map((m) => m._id)).toEqual([pinned]);
-    expect(await t.run(async (ctx) => ctx.db.get(unpinned))).toBeNull();
+    expect(await t.run(async (ctx) => ctx.db.get(mine))).toBeNull();
+    expect(await t.run(async (ctx) => ctx.db.get(elsewhere))).not.toBeNull();
   });
 });
 
@@ -519,7 +519,7 @@ describe("registry read models (addendum §1)", () => {
 
     const view = await t.query(api.agents.getRegistryView, { projectId });
     expect(view.find((a) => a._id === feId)?.activeConversations).toHaveLength(0);
-    expect(await t.query(api.conversations.getActive, { projectId })).toBeNull();
+    expect((await t.run((ctx) => ctx.db.get(conversationId)))?.status).toBe("closed");
   });
 });
 
@@ -545,7 +545,7 @@ describe("a project with no agentIds runs with the fixed team", () => {
   });
 });
 
-describe("plan 041: chat settings live on the project conversation", () => {
+describe("plan 041: chat settings live on the thread", () => {
   test("round-trips mode and model, keeps the other field on a partial patch, and refuses task chats", async () => {
     const { t, projectId } = await setup();
     const ids = await t.run(async (ctx) => {
@@ -586,7 +586,33 @@ describe("plan 041: chat settings live on the project conversation", () => {
         conversationId: ids.taskConversation,
         permissionMode: "supervised",
       }),
-    ).rejects.toThrow(/project chats/);
+    ).rejects.toThrow(/project threads/);
+  });
+});
+
+describe("plan 075: the permission mode is the chat thread's own", () => {
+  test("a send stamps the thread's mode and the header query reads it back", async () => {
+    const { t, projectId } = await setup();
+    const sent = await t.mutation(api.messages.send, {
+      projectId,
+      content: "add a footer",
+      permissionMode: "auto_edits",
+    });
+    const read = (id: string) => t.run((ctx) => ctx.db.get(id as never));
+    expect((await read(sent.conversationId))?.permissionMode).toBe("auto_edits");
+
+    // A second send with the same mode leaves the row as it is.
+    await t.mutation(api.messages.send, { projectId, content: "and a header", permissionMode: "auto_edits" });
+    expect((await read(sent.conversationId))?.permissionMode).toBe("auto_edits");
+
+    // A different pick on the project's thread replaces it.
+    await t.mutation(api.messages.send, { projectId, content: "and a nav", permissionMode: "supervised" });
+    expect((await read(sent.conversationId))?.permissionMode).toBe("supervised");
+
+    // The composer reads the thread's own choice with its header data.
+    expect(
+      await t.query(api.conversations.get, { conversationId: sent.conversationId as never })
+    ).toMatchObject({ permissionMode: "supervised" });
   });
 });
 

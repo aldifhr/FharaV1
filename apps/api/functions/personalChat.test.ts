@@ -108,8 +108,11 @@ describe("sendInConversation", () => {
     const reply = scheduled.find((s) => s.name.includes("replyToChat"));
     expect(reply?.args[0]).toEqual({ conversationId: id, userMessageId: res.messageId });
     expect((await t.run((ctx) => ctx.db.get(id)))?.lastMessageAt).toBeGreaterThan(0);
-    // Never shows up in a project timeline.
-    expect(await t.query(api.messages.listByProject, { projectId: ids.projectId })).toHaveLength(0);
+    // Never shows up in a project timeline: the row carries no projectId.
+    const projectRows = await t.run((ctx) =>
+      ctx.db.query("messages").withIndex("by_project", (q) => q.eq("projectId", ids.projectId)).collect()
+    );
+    expect(projectRows).toHaveLength(0);
   });
 
   test("clientId dedupe works without a project", async () => {
@@ -132,7 +135,7 @@ describe("sendInConversation", () => {
     const project = await t.mutation(api.messages.send, { projectId: ids.projectId, content: "project msg" });
     await expect(
       t.mutation(api.messages.sendInConversation, { conversationId: project.conversationId as Id<"conversations">, content: "x" })
-    ).rejects.toThrow(/project chat/);
+    ).rejects.toThrow(/thread's own send/);
     const id = await t.mutation(api.conversations.getOrCreatePersonal, { agentId: ids.ctoId });
     await expect(t.mutation(api.messages.sendInConversation, { conversationId: id, content: "   " })).rejects.toThrow(/required/);
     await expect(

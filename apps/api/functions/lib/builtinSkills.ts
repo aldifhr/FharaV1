@@ -60,6 +60,28 @@ export const BUILTIN_SKILL_META: readonly BuiltinSkillMeta[] = [
     },
   },
   {
+    key: "design-taste-frontend",
+    roles: ["frontend"],
+    tags: ["design", "frontend", "builtin"],
+    upstream: {
+      repo: "leonxlnx/taste-skill",
+      path: "skills/taste-skill/SKILL.md",
+      license: "MIT",
+      sha: "952435f63acece7d2fcb4b4d3c1786c1c43603e0",
+    },
+  },
+  {
+    key: "impeccable",
+    roles: ["qa"],
+    tags: ["design", "ux", "review", "builtin"],
+    upstream: {
+      repo: "pbakaus/impeccable",
+      path: ".agents/skills/impeccable/SKILL.md",
+      license: "Apache-2.0",
+      sha: "be9e2608003a9eb5248ce021c92789c014fd3360",
+    },
+  },
+  {
     // Audit-shaped (report findings, WCAG criteria), so QA owns it; Frontend
     // builds against the accessibility rules inside ui-ux-rules instead.
     key: "accessibility-audit",

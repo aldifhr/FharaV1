@@ -97,7 +97,9 @@ describe("personal chat lifecycle (PC6)", () => {
     const rows = await s.t.query(api.messages.listByConversation, { conversationId: conv });
     expect(rows.length).toBeGreaterThanOrEqual(5);
     expect(rows.every((m) => m.projectId === undefined)).toBe(true);
-    const projectTimeline = await s.t.query(api.messages.listByProject, { projectId: s.projectId });
+    const projectTimeline = await s.t.run((ctx) =>
+      ctx.db.query("messages").withIndex("by_project", (q) => q.eq("projectId", s.projectId)).collect()
+    );
     const ids = new Set(rows.map((m) => String(m._id)));
     expect(projectTimeline.some((m) => ids.has(String(m._id)))).toBe(false);
     expect(projectTimeline.some((m) => m.conversationId === conv)).toBe(false);

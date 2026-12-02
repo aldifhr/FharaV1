@@ -14,16 +14,13 @@ import { stripLeakedToolCallTags } from "./lib/chat/strip";
 import { isContinueRequest } from "./lib/chat/continueReply";
 import { ChatStoppedError } from "./lib/chat/replyStop";
 import { chatScopeOf, type ChatScope } from "./lib/conversationShape";
+import { CONTEXT_MEASURE_LIMIT, THREAD_CONTEXT_KEEP, carriedTokens, contextUsage } from "./lib/threadContext";
+import { stripFileAttachments, threadMessagesDesc } from "./lib/threadMessages";
+import { titleConversationFromMessage } from "./lib/threadTitle";
 import { effectiveTeamIds, projectTeamIds } from "./lib/projectTeam";
 import { isSystemLine, normalizeSystemLine, SYSTEM_VOICE } from "./lib/systemLine";
 import { routingHintValidator } from "./lib/routingHint";
 import { handoffValidator } from "./schema";
-
-/** Drop the `--- File: <path> ---` blocks `attachMentionedFiles` appends so
- *  repeated file context does not accumulate in the chat prompt. */
-function stripFileAttachments(content: string): string {
-  return content.replace(/\n\n--- File: [^\n]+ ---\n[\s\S]*?(?=\n\n--- File: |\s*$)/g, "").trim();
-}
 
 /**
  * A quote stays inside its scope: the same project for project chat, the
@@ -88,7 +85,7 @@ export async function insertChatUserMessage(
     ...(args.preferredModelRowId ? { preferredModelRowId: args.preferredModelRowId } : {}),
   };
   if (!args.projectId && !args.conversationId) throw new Error("Message needs a project or a conversation");
-  return await ctx.db.insert("messages", {
+  const messageId = await ctx.db.insert("messages", {
     ...(args.projectId ? { projectId: args.projectId } : {}),
     authorType: "user",
     content,
@@ -99,6 +96,11 @@ export async function insertChatUserMessage(
     ...(Object.keys(replyOptions).length ? { replyOptions } : {}),
     ...(args.invokedSkills?.length ? { invokedSkills: args.invokedSkills } : {}),
   });
+  // The first request names the thread (lib/threadTitle.ts): every later
+  // message, and an agent's reply, leaves the name alone, and a rename
+  // (`threads.rename`) sets it first so it stands.
+  await titleConversationFromMessage(ctx, args.conversationId, content);
+  return messageId;
 }
 
 /** The user pressed Stop on the reply to this message (lib/chat/replyStop.ts): a late run writes nothing more. */
@@ -256,6 +258,8 @@ export const createStreamingAgentMessage = internalMutation({
     agentId: v.optional(v.id("agents")),
     conversationId: v.optional(v.id("conversations")),
     replyToMessageId: v.optional(v.id("messages")),
+    // A thread turn: the bubble renders in that task's thread.
+    taskId: v.optional(v.id("tasks")),
     intentLine: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -268,6 +272,7 @@ export const createStreamingAgentMessage = internalMutation({
       content: "",
       replyToMessageId: args.replyToMessageId,
       conversationId: args.conversationId,
+      ...(args.taskId ? { taskId: args.taskId } : {}),
       streaming: true,
       ...(args.intentLine ? { intentLine: args.intentLine } : {}),
     });
@@ -389,9 +394,15 @@ export const getChatScope = internalQuery({
     if (!message) return null;
     const conversationId = message.conversationId ?? args.conversationId;
     const conversation = conversationId ? await ctx.db.get(conversationId) : null;
-    if (conversation) return chatScopeOf(conversation);
+    // A thread turn: the answered message belongs to a task, so the whole turn
+    // (replies, cards, system lines) renders in that thread, and the task's
+    // status says whether that thread already holds the work.
+    const taskId = message.taskId ?? null;
+    const task = taskId ? await ctx.db.get(taskId) : null;
+    const taskStatus = task?.status ?? null;
+    if (conversation) return { ...chatScopeOf(conversation), taskId, taskStatus };
     if (!message.projectId) return null;
-    return { kind: "project", agentId: null, projectId: message.projectId };
+    return { kind: "project", agentId: null, projectId: message.projectId, taskId, taskStatus };
   },
 });
 
@@ -411,6 +422,8 @@ export const getContext = internalQuery({
     /** The user message being answered: history stops there, so a reply
      *  never answers a newer message sent while it was queued. */
     userMessageId: v.optional(v.id("messages")),
+    /** Thread turn: read the thread's own history, not the project chat. */
+    taskId: v.optional(v.id("tasks")),
   },
   handler: async (ctx, args) => {
     const project = await ctx.db.get(args.projectId);
@@ -453,25 +466,55 @@ export const getContext = internalQuery({
           : selectDefaultChatAgents(effectiveTeamIds(project.agentIds, all), all, args.preferredAgentIds);
     }
 
-    // Context isolation: when a conversation is given, history must come
-    // ONLY from that conversation (never other conversations in the same
-    // project), read by conversation so a busy sibling cannot push it out of
-    // the window, and a conversation of another project yields nothing.
+    // Context isolation: every turn answers from the thread it happens in.
+    // A chat turn reads its own conversation (never a sibling conversation in
+    // the same project), read by conversation so a busy sibling cannot push it
+    // out of the window, and a conversation of another project yields nothing.
     // Messages without conversationId are legacy pre-007 and are only
     // included when no conversation is scoped.
     const conversation = args.conversationId ? await ctx.db.get(args.conversationId) : null;
     const inProject = conversation?.projectId === args.projectId;
-    const rows = !args.conversationId
-      ? await ctx.db.query("messages").withIndex("by_project", (q) => q.eq("projectId", args.projectId)).order("desc").take(200)
-      : inProject
-        ? await ctx.db.query("messages").withIndex("by_conversation", (q) => q.eq("conversationId", args.conversationId)).order("desc").take(200)
+    // A thread turn answers from its own thread: the task's bubbles plus the
+    // chat the task was started from (lib/threadMessages.ts, the same merge
+    // messages.listByTask shows). The project chat is never read.
+    const threadTask = args.taskId ? await ctx.db.get(args.taskId) : null;
+    const threadConversationId = threadTask?.conversationId ?? null;
+    const threadRef = {
+      ...(args.taskId ? { taskId: args.taskId } : {}),
+      ...(args.taskId ? (threadConversationId ? { conversationId: threadConversationId } : {}) : args.conversationId && inProject ? { conversationId: args.conversationId } : {}),
+    };
+    // The thread's own row carries the gauge its last turn measured and the
+    // summary its last compaction wrote (lib/threadContext.ts).
+    const threadRow = args.taskId
+      ? await ctx.db.query("threadIndex").withIndex("by_task", (q) => q.eq("taskId", args.taskId!)).unique()
+      : args.conversationId && inProject
+        ? await ctx.db.query("threadIndex").withIndex("by_conversation", (q) => q.eq("conversationId", args.conversationId!)).unique()
+        : null;
+    const rows = args.taskId || (args.conversationId && inProject)
+      ? await threadMessagesDesc(ctx, threadRef, CONTEXT_MEASURE_LIMIT)
+      : !args.conversationId
+        ? await ctx.db.query("messages").withIndex("by_project", (q) => q.eq("projectId", args.projectId)).order("desc").take(200)
         : [];
-    const scoped = rows
-      .filter((m) => m.projectId === args.projectId && (!args.conversationId || m.conversationId === args.conversationId))
-      .filter((m) => !anchor || m._creationTime <= anchor._creationTime);
-    const history = scoped
-      .filter((m) => !m.taskId)
-      .slice(0, 12)
+    // The thread's carried messages: everything written after its last
+    // compaction, which is what the gauge measures and what the prompt may
+    // carry. A thread turn keeps its own bubbles; a chat turn drops
+    // task-linked rows, which are a thread's activity, not chat history.
+    const historyFrom = threadRow?.contextSummaryAt ?? 0;
+    const carried = rows
+      .filter((m) => m.projectId === args.projectId)
+      .filter((m) => Boolean(args.taskId) || !m.taskId)
+      .filter((m) => m._creationTime > historyFrom);
+    // The window stops at the message being answered. Its place in the
+    // newest-first read decides that, not its timestamp: messages written in
+    // one millisecond share a `_creationTime`, which let a message sent while
+    // this reply was queued into the answer's history. An anchor a compaction
+    // already summarised falls back to the timestamp, which then leaves the
+    // window empty (the turn answers from the summary alone).
+    const anchorAt = anchor ? carried.findIndex((row) => row._id === anchor._id) : -1;
+    const windowRows =
+      anchorAt >= 0 ? carried.slice(anchorAt) : carried.filter((m) => !anchor || m._creationTime <= anchor._creationTime);
+    const history = windowRows
+      .slice(0, THREAD_CONTEXT_KEEP)
       .reverse()
       .map((m) => ({
         authorType: m.authorType,
@@ -487,29 +530,38 @@ export const getContext = internalQuery({
         ...(m.voice ? { voice: m.voice } : {}),
         ...(m.handoffFromAgentId ? { handoffFromAgentId: m.handoffFromAgentId } : {}),
       }));
+    // The gauge the thread list shows: the summary a compaction wrote plus
+    // every turn it left in place, against the 1M-token window.
+    const usage = contextUsage(carriedTokens(threadRow?.contextSummary, carried.map((m) => m.content)));
 
-    // Plan 016: the active task for router context (title + status).
+    // Plan 016: the active task for router context (title + status). A thread
+    // turn reports the task of its own thread, never a sibling thread's work.
     let activeTask: { title: string; status: string } | null = null;
-    const activeRows = await ctx.db
-      .query("tasks")
-      .withIndex("by_status", (q) => q.eq("status", "running"))
-      .collect();
-    const queuedRows = await ctx.db
-      .query("tasks")
-      .withIndex("by_status", (q) => q.eq("status", "queued"))
-      .collect();
-    for (const row of [...activeRows, ...queuedRows]) {
-      if (row.projectId === args.projectId) {
-        activeTask = { title: row.title, status: row.status };
-        break;
+    if (threadTask) {
+      activeTask = { title: threadTask.title, status: threadTask.status };
+    } else {
+      const activeRows = await ctx.db
+        .query("tasks")
+        .withIndex("by_status", (q) => q.eq("status", "running"))
+        .collect();
+      const queuedRows = await ctx.db
+        .query("tasks")
+        .withIndex("by_status", (q) => q.eq("status", "queued"))
+        .collect();
+      for (const row of [...activeRows, ...queuedRows]) {
+        if (row.projectId === args.projectId) {
+          activeTask = { title: row.title, status: row.status };
+          break;
+        }
       }
     }
 
-    // Plan 006 Phase 3: conversation summary + last 12 replaces raw history
-    // for compaction. The latest summary for this conversation (if any)
-    // is included so the router path can carry bounded context.
-    let contextSummary: string | undefined;
-    if (args.conversationId && inProject) {
+    // The thread's own compaction summary (lib/threadContext.ts): what replaced
+    // the older turns, so the prompt carries the summary + the turns after it.
+    // The older `contextSummaries` table is only read when the thread row has
+    // none (writes go to the thread row, which covers chat and task threads).
+    let contextSummary: string | undefined = threadRow?.contextSummary;
+    if (!contextSummary && args.conversationId && inProject) {
       const summaries = await ctx.db
         .query("contextSummaries")
         .withIndex("by_conversation", (q) => q.eq("conversationId", args.conversationId!))
@@ -573,6 +625,10 @@ export const getContext = internalQuery({
       projectName: project.name,
       history,
       contextSummary,
+      // The gauge of this thread's context (0–100% of the 1M window) and when
+      // its last compaction ran, for the turn and the thread list.
+      contextUsage: usage,
+      contextCompactedAt: threadRow?.contextSummaryAt ?? null,
       activeTask,
       llmProviders,
       autoCreateChatTasks: project.autoCreateChatTasks,
@@ -608,9 +664,14 @@ export const getPersonalContext = internalQuery({
       .withIndex("by_conversation", (q) => q.eq("conversationId", args.conversationId))
       .order("desc")
       .take(200);
-    const history = rows
-      .filter((m) => !m.taskId && (!anchor || m._creationTime <= anchor._creationTime))
-      .slice(0, 12)
+    // The window stops at the message being answered, by its place in the
+    // newest-first read (the rule getContext states): its timestamp does not
+    // tell it apart from a message written in the same millisecond.
+    const anchorAt = anchor ? rows.findIndex((row) => row._id === anchor._id) : -1;
+    const windowRows = anchorAt >= 0 ? rows.slice(anchorAt) : rows;
+    const history = windowRows
+      .filter((m) => !m.taskId && (anchorAt >= 0 || !anchor || m._creationTime <= anchor._creationTime))
+      .slice(0, THREAD_CONTEXT_KEEP)
       .reverse()
       .map((m) => ({
         authorType: m.authorType,
@@ -654,6 +715,8 @@ export const getPersonalContext = internalQuery({
       projectName: project?.name ?? "",
       history,
       contextSummary: summaries[0]?.summary,
+      // The same gauge a project thread shows, from this chat's own messages.
+      contextUsage: contextUsage(carriedTokens(undefined, rows.filter((m) => !m.taskId).map((m) => m.content))),
       activeTask: null,
       llmProviders: await loadProviderPool(ctx, { projectId: project?._id, includeOpencode: true }),
     };
@@ -696,3 +759,4 @@ export const getActiveTaskId = internalQuery({
     return null;
   },
 });
+

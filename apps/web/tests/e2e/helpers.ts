@@ -3,9 +3,10 @@ import { expect, type Page } from "@playwright/test";
 /** Routes that exist in the app, with the heading each one should settle on. */
 export const ROUTES = [
   { path: "/", heading: "Overview" },
-  { path: "/tasks", heading: "Board" },
   { path: "/inbox", heading: "Inbox" },
   { path: "/search", heading: "Search" },
+  // The repository's own Markdown, read through /api/repo-docs.
+  { path: "/docs", heading: "Docs" },
 ] as const;
 
 /**

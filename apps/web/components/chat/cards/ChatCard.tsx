@@ -1,10 +1,12 @@
 
+import type { ReactNode } from "react";
 import { useQuery } from "@fhara/runtime/react";
 import { api } from "@fhara/runtime/api";
 import { ArrowUpRight, Users } from "lucide-react";
 import type {
   AssignmentCardData,
   ChangesCardData,
+  OptionsCardData,
   PlanCardData,
   PushCardData,
   QaCardData,
@@ -12,8 +14,10 @@ import type {
   VerificationCardData,
 } from "@/api/functions/cardTypes";
 import { ROLE_COLORS, roleKeyForMention, roleLabel, NEUTRAL_MENTION_COLOR } from "@/lib/agentRoles";
+import { cardRendererFor, type CardRenderer } from "@/lib/threadCards";
 import { useCardSurface } from "./CardContext";
 import ChangesCard from "./ChangesCard";
+import OptionsCard from "./OptionsCard";
 import PlanCard from "./PlanCard";
 import PushCard from "./PushCard";
 import QaCard from "./QaCard";
@@ -24,32 +28,31 @@ import { CARD_DIVIDER, CARD_SURFACE, MUTED, RoleAvatar } from "./primitives";
 export type MessageCard = { kind: string; data: any };
 
 /**
+ * What draws each card (`lib/threadCards` decides which kind reaches which
+ * renderer and on which surface, and a kind without a renderer fails
+ * typecheck and its test).
+ */
+const RENDERERS: Record<CardRenderer, (data: any) => ReactNode> = {
+  assignment: (data) => <AssignmentCard data={data as AssignmentCardData} />,
+  verification: (data) => <VerificationCard data={data as VerificationCardData} />,
+  qa: (data) => <QaCard data={data as QaCardData} />,
+  push: (data) => <PushCard data={data as PushCardData} />,
+  changes: (data) => <ChangesCard data={data as ChangesCardData} />,
+  plan: (data) => <PlanCard data={data as PlanCardData} />,
+  side_effect: (data) => <SideEffectCard data={data as SideEffectCardData} />,
+  options: (data) => <OptionsCard data={data as OptionsCardData} />,
+};
+
+/**
  * The single renderer for `messages.card` (plan 019). Unknown kinds render
  * nothing, so an older client never breaks on a newer card.
  */
 export default function ChatCard({ card }: { card: MessageCard | undefined | null }) {
   const surface = useCardSurface();
   if (!card || typeof card !== "object" || !card.data) return null;
-  switch (card.kind) {
-    case "assignment":
-      return <AssignmentCard data={card.data as AssignmentCardData} />;
-    case "verification":
-      // Verification output is detailed and belongs in the task thread;
-      // the project chat shows the task card and approvals instead.
-      return surface.surface === "task-thread" ? <VerificationCard data={card.data as VerificationCardData} /> : null;
-    case "qa":
-      return <QaCard data={card.data as QaCardData} />;
-    case "push":
-      return <PushCard data={card.data as PushCardData} />;
-    case "changes":
-      return <ChangesCard data={card.data as ChangesCardData} />;
-    case "plan":
-      return <PlanCard data={card.data as PlanCardData} />;
-    case "side_effect":
-      return <SideEffectCard data={card.data as SideEffectCardData} />;
-    default:
-      return null;
-  }
+  const renderer = cardRendererFor(card.kind, surface.surface);
+  if (!renderer) return null;
+  return <>{RENDERERS[renderer](card.data)}</>;
 }
 
 /** Live completed/total subtasks for the assigned task; nothing before a plan exists. */

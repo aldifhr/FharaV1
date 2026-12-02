@@ -1,10 +1,12 @@
 /**
  * The governed host tools an agent can be granted (plan 036).
  *
- * The names are the ones the worker's governance registry and the
- * Agent Reach web tool use. An agent only gets a tool when its
- * `supportedTools` list contains the name — the worker's tool scope is
- * never widened on the agent's behalf.
+ * The names are the ones the worker's governance registry and the Agent Reach web
+ * tool use. This list only names the tools; whether a role may use one is the
+ * role table's `permissions` (`lib/roles.ts`), which the worker enforces
+ * (`utils/rolePolicy.ts` `mayUseWebReach`, `writeDenial`, `shellDenial`). An
+ * agent only gets a tool when its `supportedTools` holds the name AND its role
+ * grants it — so a tool listed here is never a grant by itself.
  *
  * Pure TS: imported by the web app (`@/api/functions/lib/toolNames`).
  */

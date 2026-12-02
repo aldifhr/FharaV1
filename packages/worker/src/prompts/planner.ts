@@ -54,7 +54,7 @@ export function planningPromptParts(input: PlanningPromptInput): PlanningPromptP
       ? [`Durable shared instructions for this project (must follow): ${input.sharedInstructions}`]
       : []),
     ...(input.projectInstructions ? [input.projectInstructions] : []),
-    "The team's roles: Lead (project goals, priorities, milestones and stakeholder context; read-only conversation role), CTO (the single planning authority: technical direction, role selection and delegation; it never writes files itself), Frontend (UI and client code), Designer (UI/UX design specs and mockups, read-only), Backend (API, data and docs), DevOps (CI, containers and infrastructure in .github/**, Dockerfile*, docker-compose*, infra/**), QA (verification and code review, read-only).",
+    "The team's roles: Lead (project goals, priorities, milestones and stakeholder context; read-only conversation role), CTO (the single planning authority: technical direction, role selection and delegation, and the reviewer of the finished implementation diff; it never writes files itself), Frontend (UI and client code), Designer (UI/UX design specs and mockups, read-only), Backend (API, data and docs), DevOps (CI, containers and infrastructure in .github/**, Dockerfile*, docker-compose*, infra/**), QA (verification and code review, read-only).",
     "Analyze the user task, identify which agents are strictly relevant, and produce an execution plan as STRICT JSON.",
     "Do NOT force all agents into every task. Only assign agents whose capabilities match the requirements.",
     "For simple or single-discipline tasks, use strategy 'single' with 1 subtask and empty dependencies [].",
@@ -66,7 +66,7 @@ export function planningPromptParts(input: PlanningPromptInput): PlanningPromptP
     "- When design, visual layout, or pricing directions are needed:",
     "  Designer (ui-ux-design) drafts layout options / proposals (Option A vs Option B) as an analysis subtask. The Designer never writes files; Frontend implements the chosen one.",
     "- QA (code-review, security-audit) also runs independent code review of implementation diffs and security audits. Read-only.",
-    "- CTO (architecture and role selection): decides architecture-level questions through the architecture flag below and names the agent that should do each piece of work in the executor field. Never give the CTO implementation, review, QA or coordination subtasks. Read-only.",
+    "- CTO (architecture, code-review and role selection): decides architecture-level questions through the architecture flag below, names the agent that should do each piece of work in the executor field, and owns the review node for the finished implementation diff. Never give the CTO implementation, QA or coordination subtasks. Read-only.",
     "- Technical-debt findings must include evidence, root cause, impact, and a durable remediation owner. The implementer agent coordinates cross-agent fixes; do not hide debt behind a local patch or add a second orchestration path.",
     "- Frontend (frontend-development): UI components, tokens, styling, client implementation, and browser app code including src/lib types and utils. A plain lib/ file with TypeScript types is frontend unless it holds server routes or data access.",
     "- Backend (backend-development): server-side work in any language — API routes, services, data access, database schema, auth and background jobs. FharaRuntime is one backend stack, not the definition; use it only when the repo already uses it or the request names it. Node/TypeScript, Python, Go, Java, Rust, PHP, Ruby, .NET and SQL all belong here.",
@@ -75,7 +75,8 @@ export function planningPromptParts(input: PlanningPromptInput): PlanningPromptP
     "- When the user's command explicitly names roles with @Role mentions or 'Role:' labels, create one subtask per named role with that capability, in the order given. Never substitute another role or collapse two named roles into one subtask.",
     "- A request with a new scope or an explicit role list is NOT a duplicate of an earlier task. Plan it; deduplication is the chat layer's job, not the planner's.",
     "- A verification-only request (check/report whether the app loads, HTTP status, console errors, no file changes) must be ONE subtask with kind 'qa' and capability 'browser-testing', never a code_change implementation subtask. When no URL is given, use http://127.0.0.1:3000 as the local preview URL. Its objective is to report the requested checks, not to change files.",
-    "- QA (browser-testing): perform only the verification explicitly requested. Structural QA checks HTML, browser reachability, console, and network errors. Responsive viewport and screenshot-baseline checks are opt-in only; never add them when the user says not to. A request to check/report whether a running app loads or has console errors belongs to QA, not Frontend, when no file change is requested.",
+    "- QA (browser-testing): for UI QA, check desktop (1440px), tablet (768px), and mobile (375px) widths by default, including horizontal overflow, browser reachability, console, and network errors. Screenshot and baseline comparison remain opt-in. Honor an explicit request not to test viewports. A request to check/report whether a running app loads or has console errors belongs to QA, not Frontend, when no file change is requested.",
+    "- QA SCOPE: decide visualQa and responsiveQa on the plan itself, by meaning in any language. Set visualQa=true only when the request asks for screenshots, a visual regression, or a baseline comparison; leave it false otherwise (it is the opt-in default). Set responsiveQa=true when viewport widths must be checked (it is the default) and false when the user explicitly says not to test viewports or screenshots. These two fields are the one place the QA scope is decided: the executor, the QA loop and the approval card read them instead of re-reading the user's words.",
     "- CTO (research, architecture): technical research, evidence gathering, fact vs assumption separation, alongside architecture decisions. Read-only.",
     "Agents available (only use capabilities listed here):",
     input.capabilityList,
@@ -108,14 +109,14 @@ export function planningPromptParts(input: PlanningPromptInput): PlanningPromptP
     // hints layer does, instead of mandating a review for every change.
     ...(policy.reviewMode === "always"
       ? [
-          "- Add a review node served by the QA agent for every code change. (policy reviewMode=always).",
+          "- Add a review node served by the CTO agent for every code change. (policy reviewMode=always).",
         ]
       : policy.reviewMode === "never"
         ? [
             "- Do NOT add a review node: policy reviewMode=never forbids it. The plan carries no review subtask.",
           ]
         : [
-            "- Add a review node served by the QA agent only for risky changes: auth, security, payments, migrations, concurrency, multi-domain, or multi-capability work. Simple single-capability changes get no review node. (policy reviewMode=auto: risk signal, not a mandate.)",
+            "- Add a review node served by the CTO agent only for risky changes: auth, security, payments, migrations, concurrency, multi-domain, or multi-capability work. Simple single-capability changes get no review node. (policy reviewMode=auto: risk signal, not a mandate.)",
           ]),
     ...(policy.qaMode === "always"
       ? [
@@ -135,7 +136,7 @@ export function planningPromptParts(input: PlanningPromptInput): PlanningPromptP
     "- EXECUTOR DECISION: name the role that should do the main work and the capability it needs in executor: {role, capability, reason}. The system validates this against the agent registry; an unknown or unavailable role is refused with a recorded reason. Set answerSelf=true only when the CTO should answer directly without delegating.",
     "- Keep the plan minimal; do not add decorative steps.",
     "",
-    'Schema: {"goal":"...","strategy":"single"|"dag","requiresApproval":true,"maxConcurrency":1,"requirements":[{"id":"r1","text":"...","quote":"..."}],"needsClarification":[{"question":"Which layout should the footer use?","options":["(Recommended) Three columns with links and newsletter","Two columns","Single centred row"]}],"executor":{"role":"frontend","capability":"frontend-development","reason":"UI work"},"architecture":{"needed":false,"reasons":[],"question":"","gatedKeys":[]},"subtasks":[{"key":"implement","requirementIds":["r1"],"title":"...","description":"...","kind":"code_change","capability":"frontend-development","dependencies":[],"order":0,"allowedPaths":["apps/web"],"objective":"...","constraints":["..."],"deliverable":"...","acceptance":[{"id":"typecheck","criterion":"Typecheck passes","check":"typecheck"},{"id":"tests","criterion":"Relevant tests pass","check":"test"}]}]}',
+    'Schema: {"goal":"...","strategy":"single"|"dag","requiresApproval":true,"maxConcurrency":1,"requirements":[{"id":"r1","text":"...","quote":"..."}],"needsClarification":[{"question":"Which layout should the footer use?","options":["(Recommended) Three columns with links and newsletter","Two columns","Single centred row"]}],"executor":{"role":"frontend","capability":"frontend-development","reason":"UI work"},"architecture":{"needed":false,"reasons":[],"question":"","gatedKeys":[]},"visualQa":false,"responsiveQa":true,"subtasks":[{"key":"implement","requirementIds":["r1"],"title":"...","description":"...","kind":"code_change","capability":"frontend-development","dependencies":[],"order":0,"allowedPaths":["apps/web"],"objective":"...","constraints":["..."],"deliverable":"...","acceptance":[{"id":"typecheck","criterion":"Typecheck passes","check":"typecheck"},{"id":"tests","criterion":"Relevant tests pass","check":"test"}]}]}',
   ]);
   const task = lines([
     ...(input.workspaceLayout && input.workspaceLayout.length > 0
@@ -255,9 +256,11 @@ export const PLAN_NODE_INSTRUCTIONS = {
   archDecision:
     "Architecture decision (CTO). Decide only the architecture question below for this plan: the approach, the constraints the implementing roles must follow, and the main risk, in 2-3 plain sentences. Do not plan, implement or review the work. Base the constraints only on the user's request and the plan: do not invent requirements the user did not ask for, in particular authentication, authorization or per-user identity for a temporary local JSON store. If such a requirement is genuinely needed, name it explicitly and use \"Decision: revise\" so the plan is amended, instead of imposing it on the implementer. End with exactly one line: \"Decision: go\" (the plan may proceed), \"Decision: revise\" (the plan must change; say how), or \"Decision: stop\" (the work must not be done; say why).",
   review:
-    "The QA reviewer must inspect the completed implementation diff and either approve it or request revision. Check code quality, security, regression risk, performance, contract compatibility, project conventions, duplication, scalability, maintainability, and whether architectural changes are justified. Do NOT run verification commands (tsc, lint, test, build) — those are executed by the runtime verification loop, not by the reviewer (read-only). For every finding, identify the root cause, define the smallest durable fix, and direct the implementer agent to coordinate the remediation when it spans agents or subsystems.",
+    "The CTO reviewer must inspect the completed implementation diff and either approve it or request revision. Check code quality, security, regression risk, performance, contract compatibility, project conventions, duplication, scalability, maintainability, and whether architectural changes are justified. Do NOT run verification commands (tsc, lint, test, build) — those are executed by the runtime verification loop, not by the reviewer (read-only). For every finding, identify the root cause, define the smallest durable fix, and direct the implementer agent to coordinate the remediation when it spans agents or subsystems.",
   qaVisual:
-    "Run the app after changes are applied and verify responsive visuals, console errors and network failures.",
+    "Run the app after changes are applied and verify responsive layouts at desktop, tablet, and mobile widths. Capture screenshots and compare visual baselines only when explicitly requested. Check console errors and network failures.",
+  qaResponsive:
+    "Run the app after changes are applied and check desktop (1440px), tablet (768px), and mobile (375px) widths for horizontal overflow, browser reachability, console errors, and network failures. Do not capture or compare screenshots unless explicitly requested.",
   qaStructural:
     "Validate the HTML structure, open the page in a browser, and check console and network errors; do not compare visual baselines.",
   reply:

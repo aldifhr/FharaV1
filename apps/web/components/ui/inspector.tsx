@@ -232,7 +232,11 @@ export function InspectorHeader({
   );
 }
 
-/** Underline tabs: the selected tab gets an ink underline, the rest stay muted. */
+/**
+ * Underline tabs: the selected tab gets an ink underline, the rest stay muted.
+ * A tab given `onClose` carries its own close button, so a panel without a
+ * header closes a tab from that tab, and its last tab closes the panel.
+ */
 export function InspectorTabs<T extends string>({
   value,
   options,
@@ -240,7 +244,7 @@ export function InspectorTabs<T extends string>({
   label,
 }: {
   value: T;
-  options: ReadonlyArray<{ value: T; label: string; dirty?: boolean }>;
+  options: ReadonlyArray<{ value: T; label: string; dirty?: boolean; onClose?: () => void }>;
   onChange: (value: T) => void;
   label: string;
 }) {
@@ -249,19 +253,39 @@ export function InspectorTabs<T extends string>({
       {options.map((option) => {
         const active = option.value === value;
         return (
-          <button
+          // A presentation wrapper only, so the tab and its close stay siblings:
+          // a close button never nests inside the tab's button.
+          <div
             key={option.value}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            onClick={() => onChange(option.value)}
-            className={`rounded-lg px-3 py-1.5 text-[13px] outline-none transition focus-visible:text-ink ${
+            role="presentation"
+            className={`flex shrink-0 items-center rounded-lg transition ${
               active ? "bg-hover font-medium text-ink shadow-sm" : "text-ink-3 hover:bg-hover/70 hover:text-ink"
             }`}
           >
-            {option.label}
-            {option.dirty && <span aria-label="unsaved changes" className="ml-1 text-ink-3">•</span>}
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => onChange(option.value)}
+              className={`rounded-lg py-1.5 text-[13px] outline-none transition focus-visible:text-ink ${
+                option.onClose ? "pl-3 pr-1" : "px-3"
+              }`}
+            >
+              {option.label}
+              {option.dirty && <span aria-label="unsaved changes" className="ml-1 text-ink-3">•</span>}
+            </button>
+            {option.onClose && (
+              <button
+                type="button"
+                onClick={option.onClose}
+                aria-label={`Close the ${option.label} tab`}
+                title={`Close the ${option.label} tab`}
+                className="-mr-0.5 shrink-0 rounded p-0.5 text-ink-3 outline-none transition hover:bg-ink/10 hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/30"
+              >
+                <X size={12} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         );
       })}
     </div>

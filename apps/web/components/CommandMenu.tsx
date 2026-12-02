@@ -7,7 +7,7 @@ import { FolderPlus, ListPlus, MessageSquare, Moon, Settings as SettingsIcon, Su
 import { api } from "@fhara/runtime/api";
 import AgentAvatar from "./AgentAvatar";
 import { agentName, roleLabel } from "@/lib/agentRoles";
-import { newTaskHref, recentThreads } from "@/lib/commandMenu";
+import { newThreadHref, recentThreads } from "@/lib/commandMenu";
 import { projectHref } from "@/lib/threadTree";
 import { requestThread } from "@/lib/pendingThread";
 
@@ -85,8 +85,8 @@ export default function CommandMenu({ open, onClose, projectId }: { open: boolea
     fn();
   };
 
-  // "New task" lands in the open project, else the most recently active one.
-  const taskProject = projectId
+  // "New thread" lands in the open project, else the most recently active one.
+  const threadProject = projectId
     ? { id: projectId, name: null as string | null }
     : threads?.length
       ? (() => {
@@ -97,15 +97,15 @@ export default function CommandMenu({ open, onClose, projectId }: { open: boolea
 
   const actions: Entry[] = [
     { key: "new-project", label: "New project", icon: FolderPlus, keywords: "create add", run: act(openNewProject) },
-    ...(taskProject
-      ? [{ key: "new-task", label: "New task", sub: taskProject.name ? `In ${taskProject.name}` : undefined, icon: ListPlus, keywords: "create add", run: go(newTaskHref(taskProject.id)) }]
+    ...(threadProject
+      ? [{ key: "new-thread", label: "New thread", sub: threadProject.name ? `In ${threadProject.name}` : undefined, icon: ListPlus, keywords: "create add chat conversation", run: go(newThreadHref(threadProject.id)) }]
       : []),
     { key: "settings", label: "Open settings", icon: SettingsIcon, keywords: "preferences", run: act(() => openSettings(projectId)) },
     {
       key: "theme",
       label: theme === "dark" ? "Switch to a light theme" : "Switch to the dark theme",
       icon: theme === "dark" ? Sun : Moon,
-      keywords: "toggle theme appearance dark light paper sky graphite mode palette",
+      keywords: "toggle theme appearance dark light paper sky soft mint graphite mode palette",
       run: act(toggleTheme),
     },
   ];

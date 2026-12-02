@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { qaUrlFromEvents, resolvePreviewUrl } from "../../lib/previewUrl.ts";
+import { browsableAddress, qaUrlFromEvents, resolvePreviewUrl } from "../../lib/previewUrl.ts";
 
 const check = (label, status, details) => ({ type: "task.check", payload: { label, status, details } });
 
@@ -48,4 +48,15 @@ test("project dev URL is the last valid fallback", () => {
     resolvePreviewUrl({ devUrl: "http://localhost:5173", events: [] }),
     { url: "http://localhost:5173", source: "dev" }
   );
+});
+
+test("a typed address gets http when it has no scheme, and only http(s) is browsable", () => {
+  assert.equal(browsableAddress("localhost:5173"), "http://localhost:5173/");
+  assert.equal(browsableAddress(" 127.0.0.1:3000/app "), "http://127.0.0.1:3000/app");
+  assert.equal(browsableAddress("https://example.com"), "https://example.com/");
+  assert.equal(browsableAddress("javascript:alert(1)"), null);
+  assert.equal(browsableAddress("file:///etc/passwd"), null);
+  assert.equal(browsableAddress("not an address"), null);
+  assert.equal(browsableAddress(""), null);
+  assert.equal(browsableAddress(undefined), null);
 });

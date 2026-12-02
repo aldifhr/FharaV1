@@ -127,6 +127,7 @@ describe.skipIf(process.platform === "win32")("fake opencode binary", () => {
       script,
       [
         "#!/bin/sh",
+        `if [ "$1" = "--version" ]; then echo 1.19.5; exit 0; fi`,
         `if [ "$1" = debug ]; then ${debugEnv} exec node "${FAKE_DEBUG}" "$3"; fi`,
         `env > "${dir}/env.txt"`,
         `touch "${dir}/ran"`,

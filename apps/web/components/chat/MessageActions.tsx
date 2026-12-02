@@ -4,6 +4,13 @@ import { useMutation } from "@fhara/runtime/react";
 import { Brain, Check, Copy, MoreHorizontal, PanelRightOpen, Pencil, Pin, PinOff, Plus, Reply, ShieldCheck } from "lucide-react";
 import { api } from "@fhara/runtime/api";
 import { useToast } from "../Toasts";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
 
 /** Per-message controls of the chat timeline (split out of MessageList.tsx). */
 
@@ -72,22 +79,6 @@ export function MessageActions({
   const ref = useRef<HTMLDivElement>(null);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent | TouchEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("touchstart", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("touchstart", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
   // Long-press anywhere on the row opens the menu on touch screens.
   useEffect(() => {
     const row = ref.current?.closest<HTMLElement>(".group");
@@ -112,7 +103,7 @@ export function MessageActions({
     };
   }, []);
 
-  const item = "flex w-full items-center gap-2.5 px-3 py-2 text-left text-[14px] text-ink hover:bg-hover";
+  const item = "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[14px] text-ink focus:bg-hover focus:text-ink";
   const hoverBtn = `flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-ink-3 outline-none transition hover:border-line hover:bg-panel hover:text-ink focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ink/30 ${open ? "opacity-100" : "opacity-0 group-hover:opacity-100"} [@media(hover:none)]:hidden`;
   return (
     <div ref={ref} className={`flex items-center gap-0.5 ${inline ? "relative shrink-0 self-center" : "absolute right-0 top-0"}`}>
@@ -121,25 +112,18 @@ export function MessageActions({
           <Reply size={15} />
         </button>
       )}
-      <button
-        type="button"
-        aria-label="Message actions"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className={hoverBtn}
-      >
-        <MoreHorizontal size={16} />
-      </button>
-      {open && (
-        <div role="menu" className="absolute right-0 top-full z-30 mt-1 w-48 overflow-hidden rounded-xl border border-line bg-panel py-1 shadow-[0_12px_32px_-12px_rgba(20,20,40,0.3)]">
-          <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); onTogglePin(); }}>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenuTrigger
+          render={<button type="button" aria-label="Message actions" className={hoverBtn} />}
+        >
+          <MoreHorizontal size={16} />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" sideOffset={4} className="w-48 rounded-xl border border-line bg-panel p-1 shadow-pop">
+          <DropdownMenuItem className={item} onClick={() => { setOpen(false); onTogglePin(); }}>
             {pinned ? <PinOff size={15} className="text-ink-3" /> : <Pin size={15} className="text-ink-3" />}
             {pinned ? "Unpin message" : "Pin message"}
-          </button>
-          <button
-            type="button"
-            role="menuitem"
+          </DropdownMenuItem>
+          <DropdownMenuItem
             className={item}
             onClick={() => {
               setOpen(false);
@@ -150,21 +134,19 @@ export function MessageActions({
             }}
           >
             <Copy size={15} className="text-ink-3" /> Copy text
-          </button>
+          </DropdownMenuItem>
           {onReply && (
-            <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); onReply(); }}>
+            <DropdownMenuItem className={item} onClick={() => { setOpen(false); onReply(); }}>
               <Reply size={15} className="text-ink-3" /> Reply
-            </button>
+            </DropdownMenuItem>
           )}
           {onEditDraft && (
-            <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); onEditDraft(); }}>
+            <DropdownMenuItem className={item} onClick={() => { setOpen(false); onEditDraft(); }}>
               <Pencil size={15} className="text-ink-3" /> Edit prompt
-            </button>
+            </DropdownMenuItem>
           )}
           {messageId && content?.trim() && (
-            <button
-              type="button"
-              role="menuitem"
+            <DropdownMenuItem
               className={item}
               onClick={() => {
                 setOpen(false);
@@ -177,20 +159,23 @@ export function MessageActions({
               }}
             >
               <Brain size={15} className="text-ink-3" /> Remember
-            </button>
+            </DropdownMenuItem>
           )}
           {onSecondOpinion && (
-            <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); onSecondOpinion(); }}>
+            <DropdownMenuItem className={item} onClick={() => { setOpen(false); onSecondOpinion(); }}>
               <ShieldCheck size={15} className="text-ink-3" /> Second opinion
-            </button>
+            </DropdownMenuItem>
           )}
           {taskId && (
-            <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); onOpenTask(taskId); }}>
-              <PanelRightOpen size={15} className="text-ink-3" /> Open task thread
-            </button>
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem className={item} onClick={() => { setOpen(false); onOpenTask(taskId); }}>
+                <PanelRightOpen size={15} className="text-ink-3" /> Open task thread
+              </DropdownMenuItem>
+            </>
           )}
-        </div>
-      )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }

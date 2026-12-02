@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import * as path from "node:path";
-import { wantsVisualQa } from "@/orchestrator/planner";
+import { qaScope } from "@/execution/qaScope";
 import type { ReviewResult } from "@/utils/json";
 import type { FileDiff } from "@/tools/gitDiff";
 import { commitWorktree, describeCommit } from "@/tools/gitWorktree";
@@ -83,6 +83,8 @@ export async function requestApplyApproval(
   // apply, so before approval they are "not run" unless a previous
   // invocation recorded a real result.
   const { build: buildMetric, tests: testMetric } = verificationMetrics(state.verification?.checks);
+  // What QA will check, from the plan (the request can only forbid a part).
+  const qaPlanned = qaScope(plan, input.task.command);
   const requested = await deps.api.requestApproval({
     taskId,
     projectId: project._id,
@@ -106,9 +108,11 @@ export async function requestApplyApproval(
         tests: testMetric,
         qa:
           qaNodes.length > 0
-            ? (plan.visualQa ?? wantsVisualQa(input.task.command))
+            ? qaPlanned.visual
               ? "Visual QA planned (runs after apply)"
-              : "Structural QA planned (runs after apply)"
+              : qaPlanned.responsive
+                ? "Responsive QA planned (runs after apply)"
+                : "Structural QA planned (runs after apply)"
             : "not requested",
       },
     },

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { classifyCommand } from "@/orchestrator/classifier";
-import { applyPlanningHints, buildPlanningPrompt, createPlan, ensureRequiredSubtasks, heuristicPlan, parsePlanDue, wantsVisualQa } from "@/orchestrator/planner";
+import { applyPlanningHints, buildPlanningPrompt, createPlan, ensureRequiredSubtasks, heuristicPlan, parsePlanDue, qaScope } from "@/orchestrator/planner";
 import type { AgentDefinition, ExecutionPlan } from "@/orchestrator/types";
+import type { TaskLlmResolver } from "@/llm/resolver";
 import { loadPolicy } from "@/orchestrator/policy";
 import { listWorkspaceLayout } from "@/utils/workspaceLayout";
 import * as fsp from "node:fs/promises";
@@ -34,6 +35,12 @@ const qa: AgentDefinition = {
   role: "qa",
   capabilities: ["browser-testing"],
 };
+const shell: AgentDefinition = {
+  _id: "sh",
+  name: "Shell",
+  role: "devops",
+  capabilities: ["devops", "shell-execution"],
+};
 
 describe("planner", () => {
   it("parsePlanDue: ISO dates survive, junk and past dates are dropped (plan 063)", () => {
@@ -63,6 +70,98 @@ describe("planner", () => {
         policy,
       })
     ).rejects.toThrow(/planner/i);
+  });
+
+  it("plans explicit browser verification as QA despite a research classification", async () => {
+    const command = "Check the running page at mobile and desktop widths";
+    const result = await createPlan({
+      command,
+      classification: {
+        ...classifyCommand(command),
+        kind: "research",
+        suggestedCapabilities: ["research"],
+      },
+      agents: [reviewer, qa],
+      policy: { ...policy, qaMode: "auto" },
+      routingHint: { source: "mention", role: "qa", hard: true },
+    });
+    expect(result.plan.subtasks.map((subtask) => subtask.kind)).toEqual(["qa"]);
+    expect(result.plan.subtasks[0].capability).toBe("browser-testing");
+  });
+
+  it("uses the semantic browser-testing capability when text classification says research", async () => {
+    const command = "Verify the LandingPage in a browser";
+    const result = await createPlan({
+      command,
+      classification: {
+        ...classifyCommand(command),
+        kind: "research",
+        suggestedCapabilities: ["browser-testing"],
+      },
+      agents: [reviewer, qa],
+      policy: { ...policy, qaMode: "auto" },
+    });
+    expect(result.plan.subtasks.map((subtask) => subtask.kind)).toEqual(["qa"]);
+  });
+
+  it("does not silently replace unavailable or disabled explicit browser QA with research", async () => {
+    const command = "Check the running page";
+    const input = {
+      command,
+      classification: {
+        ...classifyCommand(command),
+        kind: "research" as const,
+        suggestedCapabilities: ["research"],
+      },
+      agents: [reviewer, qa],
+      routingHint: { source: "mention" as const, role: "qa", hard: true },
+    };
+    await expect(createPlan({ ...input, agents: [reviewer], policy: { ...policy, qaMode: "auto" } }))
+      .rejects.toThrow(/no browser-testing agent/i);
+    await expect(createPlan({ ...input, policy: { ...policy, qaMode: "never" } }))
+      .rejects.toThrow(/QA is disabled/i);
+  });
+
+  it("keeps a 'testing' hint for a run-command request as a shell task, not browser QA", async () => {
+    const command = "tolong jalankan tes";
+    const classification = classifyCommand(command);
+    expect(classification.kind).toBe("command");
+    expect(classification.commands).toEqual(["npm run test"]);
+    // Chat uses subtype "testing" for run-test offers; verification uses
+    // domain "verification". A run request must never become browser QA.
+    const llmResolver = {
+      handlesFor: () => [{
+        connectionId: "",
+        connectionName: "fake",
+        config: { provider: "openai-compatible", model: "m", apiKey: "x", baseUrl: "http://x" } as never,
+        provider: {
+          complete: async () => ({
+            content: JSON.stringify({
+              goal: "g",
+              strategy: "single",
+              requiresApproval: false,
+              maxConcurrency: 1,
+              subtasks: [],
+            }),
+          }),
+        },
+      }],
+    } as unknown as TaskLlmResolver;
+    for (const routingHint of [
+      { source: "offer" as const, kind: "testing" },
+      { source: "mention" as const, role: "qa", hard: true, kind: "testing" },
+    ]) {
+      const result = await createPlan({
+        command,
+        classification,
+        agents: [reviewer, shell],
+        policy: { ...policy, qaMode: "never" },
+        routingHint,
+        llmResolver,
+      });
+      expect(result.plan.subtasks.map((subtask) => subtask.kind)).toEqual(["shell"]);
+      expect(result.plan.subtasks[0].description).toBe("Run exactly: npm run test");
+    }
   });
 
   it("adds a QA subtask only when a QA signal fires and a capable agent exists", () => {
@@ -309,31 +408,35 @@ describe("planner", () => {
   });
 });
 
-describe("wantsVisualQa", () => {
-  it("is false when the request prohibits screenshots, baselines and viewports", () => {
-    const command = [
-      "Create structure-check-abc.html with a heading and a paragraph.",
-      "Ask @QA to validate only the HTML structure, browser reachability,",
-      "console errors and network errors.",
-      "Do not take screenshots, do not compare baselines or pixels,",
-      "and do not test responsive or desktop/tablet/mobile viewports.",
-    ].join(" ");
-    expect(wantsVisualQa(command)).toBe(false);
+describe("qaScope", () => {
+  const prohibition = [
+    "Create structure-check-abc.html with a heading and a paragraph.",
+    "Ask @QA to validate only the HTML structure, browser reachability,",
+    "console errors and network errors.",
+    "Do not take screenshots, do not compare baselines or pixels,",
+    "and do not test responsive or desktop/tablet/mobile viewports.",
+  ].join(" ");
+
+  it("takes the scope from the plan, not from the request's words", () => {
+    // The same words: only the plan's fields ask for screenshots.
+    const command = "Run a visual regression check with screenshots of every viewport";
+    expect(qaScope({}, command)).toEqual({ visual: false, responsive: true });
+    expect(qaScope({ visualQa: true }, command)).toEqual({ visual: true, responsive: true });
   });
 
-  it("is false for an Indonesian prohibition", () => {
-    const command =
-      "Buat halaman struktur.html. Jangan jalankan screenshot, baseline, atau uji viewport responsive.";
-    expect(wantsVisualQa(command)).toBe(false);
+  it("lets the request only forbid a part of the plan's scope", () => {
+    expect(qaScope({ visualQa: true, responsiveQa: true }, prohibition)).toEqual({
+      visual: false,
+      responsive: false,
+    });
   });
 
-  it("is true when visual regression is explicitly requested", () => {
-    expect(wantsVisualQa("Run a visual regression check with screenshots of every viewport")).toBe(
-      true
-    );
+  it("defaults responsive checks on and honors an Indonesian viewport prohibition", () => {
+    expect(qaScope({}, "Run QA on the app").responsive).toBe(true);
+    expect(qaScope({}, "Jangan uji viewport responsive").responsive).toBe(false);
   });
 
-  it("records the structural-only intent on the plan and the QA node text", () => {
+  it("records structural-only intent on the plan and QA node text", () => {
     const command = [
       "Create structure-check-abc.html.",
       "Ask @QA to validate only HTML structure and browser reachability.",
@@ -349,6 +452,7 @@ describe("wantsVisualQa", () => {
     const qaTask = plan.subtasks.find((subtask) => subtask.kind === "qa");
     expect(qaTask).toBeDefined();
     expect(plan.visualQa).toBe(false);
+    expect(plan.responsiveQa).toBe(false);
     expect(qaTask?.title).toBe("Validate HTML and browser reachability");
     expect(qaTask?.description.toLowerCase()).not.toContain("screenshot");
   });
@@ -384,6 +488,8 @@ describe("planner prompt modes (plan 013 step 6)", () => {
     const prompt = promptWith({});
     expect(prompt).toContain("policy reviewMode=auto");
     expect(prompt).toContain("policy qaMode=auto");
+    expect(prompt).toContain("check desktop (1440px), tablet (768px), and mobile (375px) widths by default");
+    expect(prompt).toContain("Screenshot and baseline comparison remain opt-in.");
     expect(prompt).not.toContain("for every code change");
   });
 });

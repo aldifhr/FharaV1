@@ -109,38 +109,6 @@ export function isRefusalReply(text: string, mentionedAssignees = 0): boolean {
   return REFUSAL_REPLY.test(text.slice(0, 400));
 }
 
-export function classifyChatIntent(text: string): { kind: string; frontend: boolean; backend: boolean; testing: boolean; security: boolean } {
-  const t = text.toLowerCase();
-  const frontend = /\b(frontend|ui|react|component|page|button|css|tailwind)\b/.test(t);
-  const backend = backendWordPattern().test(t);
-  const testing = /\b(test|qa|e2e|bug|error)\b/.test(t);
-  const security = /\b(security|audit|vulnerab|secret)\b/.test(t);
-
-  // Explicit user instruction always wins: "do not create a task" must be
-  // honored as chat even when the text contains change verbs.
-  if (EXPLICIT_NEGATION.test(text)) {
-    return { kind: "chat", frontend, backend, testing, security };
-  }
-  // "can you create file index.html": polite, but a request for concrete work (an offer, never a start).
-  if (isPoliteWriteRequest(text)) return { kind: "task", frontend, backend, testing, security };
-  // Boundary guard (same as worker router): question/advice shapes never
-  // become tasks, even when they contain a change verb. Capability/
-  // confirmation questions ("can you be X?", "bisa kan?") belong here too.
-  if ((QUESTION_SHAPE.test(text) || QUESTION_SHAPE_ID.test(text)) || ADVICE_SHAPE.test(text) || CONFIRMATION_SHAPE.test(text) || DISCUSSION_SHAPE_ID.test(text.trim()) || isSelfReviewRequest(text)) {
-    return { kind: "chat", frontend, backend, testing, security };
-  }
-  const verbs = t.replace(BUAT_PREPOSITION, " ");
-  // Read-only analysis without a change verb is chat (audit/research).
-  const hasChangeVerb = /\b(buat\w*|tambah\w*|implement|build|create|fix|perbaiki|refactor|update|change|add|remove)\b/i.test(verbs);
-  const isReadOnly = /\b(audit|review|research|investigate|analyze|analyse)\b/i.test(t);
-  if (isReadOnly && !hasChangeVerb) {
-    return { kind: "chat", frontend, backend, testing, security };
-  }
-
-  // If command contains impl keywords, treat as task regardless
-  const impl = /\b(buatin|buat\w*|tambah\w*|implement|build|create|fix|perbaiki|refactor|update|change|add|remove|migrate|convert|scaffold|setup|install|pindah|konversi|pasang|sesuaikan)\b/.test(verbs);
-  return { kind: impl ? "task" : "chat", frontend, backend, testing, security };
-}
 
 /**
  * LLM Intent Classifier (plan 016). Structured output mirrors the worker
@@ -165,6 +133,25 @@ export interface IntentResult {
   subtype: IntentSubtype;
   requiresWorkspace: boolean;
   requiresExecution: boolean;
+  /**
+   * The user asked for alternatives they will pick from (design directions,
+   * concepts, layouts) — the classifier's own reading, in any wording or
+   * language. It decides the reply format, so no role name and no word list
+   * does (a mention of the Designer is not a request for options).
+   */
+  wantsOptions: boolean;
+  /**
+   * Which parts of the project the request touches. Descriptive only: the
+   * planner and the write offer read it, no routing decision does, and it never
+   * names a role (a role comes from `owner`).
+   */
+  areas: { frontend: boolean; backend: boolean; testing: boolean; security: boolean };
+  /**
+   * The user is telling you to go ahead with the work you just offered ("gas",
+   * "lanjut", "ok kerjakan") — the classifier's reading, so no phrase list
+   * starts a task (see `chat.ts`, which starts the offered task on this).
+   */
+  goAhead: boolean;
   target?: string;
   confidence: number;
   reasoning: string;
@@ -197,6 +184,14 @@ export function parseIntentResult(raw: string, routing?: IntentRoutingContext): 
       subtype,
       requiresWorkspace: Boolean(o.requiresWorkspace),
       requiresExecution: o.intent === "task" ? true : Boolean(o.requiresExecution),
+      wantsOptions: Boolean((o as Record<string, unknown>).wantsOptions),
+      areas: {
+        frontend: Boolean((o as Record<string, unknown>).areas && ((o as Record<string, any>).areas as Record<string, unknown>).frontend),
+        backend: Boolean((o as Record<string, unknown>).areas && ((o as Record<string, any>).areas as Record<string, unknown>).backend),
+        testing: Boolean((o as Record<string, unknown>).areas && ((o as Record<string, any>).areas as Record<string, unknown>).testing),
+        security: Boolean((o as Record<string, unknown>).areas && ((o as Record<string, any>).areas as Record<string, unknown>).security),
+      },
+      goAhead: Boolean((o as Record<string, unknown>).goAhead),
       target: typeof o.target === "string" ? o.target : undefined,
       confidence: o.confidence,
       reasoning: typeof o.reasoning === "string" ? o.reasoning : "",
@@ -245,11 +240,14 @@ export function isOptionPickIntent(
 // ---------------------------------------------------------------------------
 // Explicit task starts (chat never starts a task by itself).
 //
-// A task starts only from the Create task button, an explicit command
+// A task starts from the Create task button, an explicit command
 // ("/task …", or a message that opens with a go word such as "kerjakan …"),
-// or a bare go reply ("gas", "lanjut", "ok kerjakan") right after a CTO reply
-// that offered Create task. Everything else is chat: the regex/LLM
-// classifier only shapes the reply (answer vs plan proposal with the button).
+// a bare go reply ("gas", "lanjut", "ok kerjakan") right after a CTO reply
+// that offered Create task, or the user's pick of the offered options
+// ("I choose A: …"): the options are only ever offered for work to build,
+// so the pick is the decision and its task starts from the CTO's reply to it.
+// Everything else is chat: the regex/LLM classifier only shapes the reply
+// (answer vs plan proposal with the button).
 // ---------------------------------------------------------------------------
 
 /** Words that, opening a message, make it an explicit order to start a task. */
@@ -519,8 +517,9 @@ export function findOfferedTask(
     if (isOfferUsed(m.taskOffer)) return null;
     const pick = prevUser?.match(OPTION_PICK)?.[1];
     if (!pick && !m.taskOffer && !(isCto && OFFERS_CREATE_TASK.test(m.content))) {
-      // Later chatter in the same turn must not hide the real offer.
-      continue;
+      // O3: the nearest reply decides. A later reply that offers nothing is
+      // not a go target, so an older offer before it is not started either.
+      return null;
     }
     const { command, title } = composeOfferedTask(history, i);
     const assigneeAgentId = m.taskOffer?.assigneeAgentId ?? (isCto ? undefined : m.agentId);

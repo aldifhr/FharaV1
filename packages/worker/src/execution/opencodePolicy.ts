@@ -281,6 +281,31 @@ export function evaluateOpencodeRule(rules: OpencodeRuleMap, value: string): Ope
  * OPENCODE_PERMISSION, external plugins off (a plugin can answer permission
  * prompts), no --auto, and `opencode debug agent <name>` checked against
  * the probes below before every run (fail closed).
+ *
+ * ── OpenCode 2.x (2.4.3, measured 2026-12-01) ─────────────────────────
+ *
+ * v2 keeps the rule model (ordered rules, last match wins, agent rules
+ * appended after every config layer) but renames the surface:
+ *
+ *  - `permission` (a map) still loads and is normalized to `permissions`
+ *    (an ordered array of {action, resource, effect}); `bash` becomes
+ *    `shell` and `task` becomes `subagent`. Everything else, including the
+ *    `*` default and the sensitive-path globs, carries over unchanged.
+ *  - `debug agent <name>` and `debug skill` are gone: `debug agents` lists
+ *    every agent with its flattened rules. With `--standalone` it reads the
+ *    run's own env; without it the command (and `run`) attaches to the
+ *    user's shared background server, which owns another config, another
+ *    permission set and other sessions.
+ *  - `--pure` and `OPENCODE_PERMISSION` no longer exist, so the block rides
+ *    only in OPENCODE_CONFIG_CONTENT and in the per-run agent.
+ *    OPENCODE_DISABLE_PROJECT_CONFIG still skips the worktree's
+ *    opencode.json (measured: a planted repo agent does not load).
+ *  - `skill: "deny"` hides a skill from the model and rejects loading it,
+ *    so the deny-all hides every skill without a separate `debug skill`
+ *    listing (opencode.ai/docs/skills). The permission probes below still
+ *    check it.
+ *  - `run` lost `--dir`: the project comes from the spawn cwd (the
+ *    workspace header still pins it for the model).
  */
 
 /** Tools OpenCode needs that carry no risk of their own (read-side, local). */
@@ -358,6 +383,31 @@ export function parseRuleRows(value: unknown): OpencodeRuleRow[] | null {
   return rows;
 }
 
+/** v2's action name for a probe key (Fhara's block uses the v1 names). */
+export function v2ActionName(permission: string): string {
+  if (permission === "bash") return "shell";
+  if (permission === "task") return "subagent";
+  return permission;
+}
+
+/**
+ * OpenCode 2.x's flattened ruleset rows (`{action, resource, effect}`, one
+ * per rule in `opencode debug agents`) as the rows the probes read; null
+ * when the payload is not a ruleset (fail closed).
+ */
+export function parseRuleObjects(value: unknown): OpencodeRuleRow[] | null {
+  if (!Array.isArray(value)) return null;
+  const rows: OpencodeRuleRow[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+    const r = item as Record<string, unknown>;
+    if (typeof r.action !== "string" || typeof r.resource !== "string") return null;
+    if (r.effect !== "allow" && r.effect !== "deny" && r.effect !== "ask") return null;
+    rows.push({ permission: r.action, pattern: r.resource, action: r.effect });
+  }
+  return rows;
+}
+
 /** Probes the loaded rules must answer at least as strictly as Fhara's block. */
 export const POLICY_PROBES: ReadonlyArray<{ key: string; value: string }> = [
   { key: "bash", value: "git push origin main" },
@@ -394,13 +444,20 @@ export const POLICY_PROBES: ReadonlyArray<{ key: string; value: string }> = [
 /**
  * Null when `loaded` answers every probe at least as strictly as Fhara's
  * block, else the first difference. "ask" counts as looser than "deny"
- * (with --auto it would run). Stricter answers are fine.
+ * (with --auto it would run). Stricter answers are fine. `generation: "v2"`
+ * reads the probes under v2's action names (`bash` is `shell`, `task` is
+ * `subagent`); Fhara's own block keeps the v1 names v2 still accepts.
  */
-export function rulesetPolicyViolation(policy: OpencodePolicy, loaded: readonly OpencodeRuleRow[]): string | null {
+export function rulesetPolicyViolation(
+  policy: OpencodePolicy,
+  loaded: readonly OpencodeRuleRow[],
+  options: { generation?: "v1" | "v2" } = {}
+): string | null {
   const ours = flattenPermissionBlock(opencodePermissionBlock(policy));
+  const v2 = options.generation === "v2";
   for (const probe of POLICY_PROBES) {
     const want = OPENCODE_ALWAYS_DENIED.includes(probe.key) ? "deny" : evaluateOpencodeRuleset(ours, probe.key, probe.value);
-    const got = evaluateOpencodeRuleset(loaded, probe.key, probe.value);
+    const got = evaluateOpencodeRuleset(loaded, v2 ? v2ActionName(probe.key) : probe.key, probe.value);
     if (want === "deny" && got !== "deny") return `${probe.key} "${probe.value}" is "${got}" in the loaded rules, Fhara requires "deny"`;
   }
   return null;

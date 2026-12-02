@@ -29,7 +29,8 @@ export default function TaskThreadHeader({
   task,
   projectName,
   needsYou = false,
-  fullScreen,
+  reviewRequired = false,
+  bare,
   width,
   maxWidth,
   onWidthChange,
@@ -38,19 +39,22 @@ export default function TaskThreadHeader({
   task: any;
   projectName?: string;
   needsYou?: boolean;
-  fullScreen: boolean;
+  /** A review/QA pass of this thread is parked on the user. */
+  reviewRequired?: boolean;
+  /** No surface of its own: no resize and no close, only the Back arrow. */
+  bare: boolean;
   width: number;
   maxWidth: number;
   onWidthChange: (width: number) => void;
   onClose: () => void;
 }) {
-  const back = fullScreen ? (
+  const back = bare ? (
     <button type="button" onClick={onClose} aria-label="Back to chat" className={`-ml-1 ${HEADER_BUTTON}`}>
       <ArrowLeft size={18} />
     </button>
   ) : undefined;
   const wide = isWidePanel(width, maxWidth);
-  const widen = fullScreen ? null : (
+  const widen = bare ? null : (
     <button
       type="button"
       onClick={() => onWidthChange(toggledPanelWidth(width, maxWidth))}
@@ -61,7 +65,7 @@ export default function TaskThreadHeader({
       {wide ? <Minimize2 size={15} /> : <ArrowUpRight size={16} />}
     </button>
   );
-  const close = fullScreen ? undefined : onClose;
+  const close = bare ? undefined : onClose;
 
   if (!task) {
     return (
@@ -82,8 +86,16 @@ export default function TaskThreadHeader({
     <InspectorHeader
       icon={back}
       title={<EditableTitle title={task.title} renameRef={{ taskId: String(task._id) }} label="task" />}
-      subtitle={`Task thread · ${projectName ?? "Workspace"}`}
-      status={<StatusTag tone={taskStatusTone(status, needsYou)}>{needsYou ? "Needs you" : statusLabel(status)}</StatusTag>}
+      subtitle={`Thread · ${projectName ?? "Workspace"}`}
+      status={
+        // Review Required comes from the stored subtask state: an approval the
+        // user owns inside a running task must not read "In progress".
+        reviewRequired ? (
+          <StatusTag tone="warn">Review required</StatusTag>
+        ) : (
+          <StatusTag tone={taskStatusTone(status, needsYou)}>{needsYou ? "Needs you" : statusLabel(status)}</StatusTag>
+        )
+      }
       actions={
         <>
           {/* Plan 022: Pause / Resume beside Stop. Only Stop confirms. */}

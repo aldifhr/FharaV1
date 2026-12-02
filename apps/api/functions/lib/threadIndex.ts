@@ -2,6 +2,10 @@
  * The one writer of `threadIndex` (Paradev B1 / threadbear T7): the
  * per-project thread list the sidebar reads, sorted by last activity.
  *
+ * A chat and a task started in it are two threads, not one: the chat keeps the
+ * row it had and the task gets a row of its own, so "Create task" never takes
+ * the thread the user was writing in out of the list.
+ *
  * `syncTaskThread` / `syncConversationThread` derive a row from its source
  * document and write it only when a shown field changed (title, status,
  * needsYou, branch, worktree, owner, archived). A preview-only or lease-only
@@ -24,7 +28,7 @@ export const CONVERSATION_ACTIVITY_THROTTLE_MS = 60_000;
 const TITLE_MAX = 200;
 
 /** Fields a task patch may carry that the thread row shows. */
-const TASK_SHOWN_FIELDS = ["status", "title", "branchName", "worktreePath", "pausedBy", "mode", "parentTaskId", "projectId"];
+const TASK_SHOWN_FIELDS = ["status", "title", "branchName", "worktreePath", "pausedBy", "mode", "parentTaskId", "projectId", "archivedAt"];
 
 export function normaliseTitle(raw: string): string | null {
   const title = raw.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX);
@@ -63,11 +67,16 @@ export function taskShown(task: Doc<"tasks">): Shown {
     branchName: task.branchName,
     worktreeKey: worktreeKeyOf(task.worktreePath, task.branchName),
     ownerTaskId: task.reviewFix?.ownerTaskId ?? task.parentTaskId,
-    archivedAt: undefined,
+    // Thread workspace: the user archived it (additive). The thread keeps
+    // running; only the Active list stops showing it.
+    archivedAt: task.archivedAt,
   };
 }
 
-/** Project conversations not bound to a task; a task's chat is its task row. */
+/**
+ * A project conversation's own row. A conversation whose `taskId` names a live
+ * task (legacy: the task's own chat) has none: that row is the task's.
+ */
 export function conversationShown(conversation: Doc<"conversations">): Shown | null {
   if (!conversation.projectId || conversation.taskId) return null;
   const closed = conversation.status === "closed";
@@ -80,7 +89,9 @@ export function conversationShown(conversation: Doc<"conversations">): Shown | n
     branchName: undefined,
     worktreeKey: undefined,
     ownerTaskId: undefined,
-    archivedAt: closed ? (conversation.updatedAt ?? conversation.createdAt) : undefined,
+    // Thread workspace: an explicit archive, else a closed conversation (a
+    // closed chat keeps its history and reads as archived).
+    archivedAt: conversation.archivedAt ?? (closed ? (conversation.updatedAt ?? conversation.createdAt) : undefined),
   };
 }
 
@@ -125,15 +136,33 @@ async function upsert(
   return "patched";
 }
 
+/**
+ * Sync a task's thread row.
+ *
+ * A task is a thread of its own: the row carries the task's id and nothing
+ * else. A task started in a chat (`tasks.conversationId`) used to take over the
+ * chat's row, so pressing "Create task" made the thread the user was writing in
+ * leave the list and come back as the task, and the task's timeline showed the
+ * chat again. Both now keep a row: the chat stays under "Threads", the task
+ * shows under "Tasks", and each has its own address.
+ */
 export async function syncTaskThread(ctx: MutationCtx, taskId: Id<"tasks">, opts: { seen?: boolean } = {}): Promise<SyncResult> {
   const task = await ctx.db.get(taskId);
-  const existing = await ctx.db
+  const own = await ctx.db
     .query("threadIndex")
     .withIndex("by_task", (q) => q.eq("taskId", taskId))
     .unique();
   // A new row starts at the task's own last activity; a change moves it to now.
-  const activityAt = existing ? Date.now() : (task?.updatedAt ?? task?._creationTime ?? Date.now());
-  return upsert(ctx, existing, task ? taskShown(task) : null, { taskId }, activityAt, opts);
+  const activityAt = own ? Date.now() : (task?.updatedAt ?? task?._creationTime ?? Date.now());
+  const result = await upsert(ctx, own, task ? taskShown(task) : null, { taskId }, activityAt, opts);
+  // A row an older index wrote for the chat and the task started in it is the
+  // task's row: drop the chat link here, so the chat is indexed as the thread
+  // it is (`syncConversationThread`).
+  if (own && own.conversationId !== undefined && result !== "deleted") {
+    await ctx.db.patch(own._id, { conversationId: undefined });
+    return result === "unchanged" ? "patched" : result;
+  }
+  return result;
 }
 
 export async function syncConversationThread(
@@ -142,10 +171,33 @@ export async function syncConversationThread(
   opts: { seen?: boolean } = {},
 ): Promise<SyncResult> {
   const conversation = await ctx.db.get(conversationId);
-  const existing = await ctx.db
+  // Legacy (removed 2026-11-12): `conversations.taskId` named the task whose
+  // chat this conversation was, so its row is that task's row and the list
+  // keeps one entry for it. A chat a task was started IN is not this case: it
+  // keeps a row of its own (below).
+  if (conversation?.taskId && (await ctx.db.get(conversation.taskId))) {
+    const stale = await ctx.db
+      .query("threadIndex")
+      .withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
+      .unique();
+    const result = await syncTaskThread(ctx, conversation.taskId, opts);
+    if (stale && stale.taskId !== conversation.taskId) await ctx.db.delete(stale._id);
+    return result;
+  }
+  let existing = await ctx.db
     .query("threadIndex")
     .withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
     .unique();
+  // A row an older index wrote for the chat and the task started in it: the
+  // task keeps that row (`syncTaskThread` drops the link), and the chat is
+  // written as the thread the user still writes in instead of losing its row.
+  if (existing?.taskId) {
+    await syncTaskThread(ctx, existing.taskId);
+    existing = await ctx.db
+      .query("threadIndex")
+      .withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
+      .unique();
+  }
   const activityAt = conversation?.lastMessageAt ?? conversation?.updatedAt ?? conversation?.createdAt ?? Date.now();
   // Throttle: a message bump moves the row only once per window.
   const touch = !!existing && activityAt - existing.lastActivityAt >= CONVERSATION_ACTIVITY_THROTTLE_MS;
@@ -167,4 +219,100 @@ export async function patchTask(ctx: MutationCtx, taskId: Id<"tasks">, fields: P
   }
   await ctx.db.patch(taskId, fields);
   if (Object.keys(fields).some((key) => TASK_SHOWN_FIELDS.includes(key))) await syncTaskThread(ctx, taskId);
+}
+
+
+/**
+ * Mark one thread seen (thread workspace): `lastActivityAt > seenAt` is what
+ * makes a row unread. `seenAt` lives on the derived row because it is a fact
+ * about the reader, not about the task: `upsert` never rewrites it (it only
+ * spreads the derived `Shown` fields and the activity time), so a status or
+ * title change of the task keeps the row read. Returns false when the row is
+ * gone.
+ */
+export async function markThreadSeen(
+  ctx: MutationCtx,
+  refs: { taskId?: Id<"tasks">; conversationId?: Id<"conversations"> },
+  now = Date.now()
+): Promise<boolean> {
+  const existing = refs.taskId
+    ? await ctx.db
+        .query("threadIndex")
+        .withIndex("by_task", (q) => q.eq("taskId", refs.taskId))
+        .unique()
+    : refs.conversationId
+      ? await ctx.db
+          .query("threadIndex")
+          .withIndex("by_conversation", (q) => q.eq("conversationId", refs.conversationId))
+          .unique()
+      : null;
+  if (!existing) return false;
+  if (existing.seenAt !== undefined && existing.seenAt >= existing.lastActivityAt) return true;
+  await ctx.db.patch(existing._id, { seenAt: Math.max(now, existing.lastActivityAt) });
+  return true;
+}
+
+/**
+ * The thread row a task or a conversation owns, or null when the index has
+ * none. Reads run through the row's own index (`by_task` / `by_conversation`).
+ */
+export async function findThreadRow(
+  ctx: Pick<MutationCtx, "db">,
+  refs: { taskId?: Id<"tasks">; conversationId?: Id<"conversations"> }
+): Promise<ThreadRow | null> {
+  if (refs.taskId) {
+    return (await ctx.db
+      .query("threadIndex")
+      .withIndex("by_task", (q) => q.eq("taskId", refs.taskId!))
+      .unique()) as ThreadRow | null;
+  }
+  if (refs.conversationId) {
+    return (await ctx.db
+      .query("threadIndex")
+      .withIndex("by_conversation", (q) => q.eq("conversationId", refs.conversationId!))
+      .unique()) as ThreadRow | null;
+  }
+  return null;
+}
+
+/** What a turn measured or a compaction wrote for one thread. */
+export interface ThreadContextRecord {
+  /** The gauge the turn measured: what the thread still carries, in tokens. */
+  tokens?: number;
+  /** The summary a compaction wrote (absent when only the gauge moved). */
+  summary?: string;
+  /** The newest message the summary covers: the next prompt reads after it. */
+  summaryAt?: number;
+  /** How many turns the summary replaced. */
+  summaryMessages?: number;
+}
+
+/**
+ * Record a thread's context: the gauge its turn measured and, when a
+ * compaction ran, the summary plus the cutoff it covers. These are facts about
+ * the thread's own context, like `seenAt`, so `upsert` (which only spreads
+ * the derived `Shown` fields and the activity time) never rewrites them.
+ * Returns false when the thread has no row.
+ */
+export async function recordThreadContext(
+  ctx: Pick<MutationCtx, "db">,
+  refs: { taskId?: Id<"tasks">; conversationId?: Id<"conversations"> },
+  record: ThreadContextRecord,
+  now = Date.now()
+): Promise<boolean> {
+  const row = await findThreadRow(ctx, refs);
+  if (!row) return false;
+  const patch: Partial<Doc<"threadIndex">> = {};
+  if (record.tokens !== undefined) {
+    patch.contextTokens = record.tokens;
+    patch.contextTokensAt = now;
+  }
+  if (record.summary !== undefined) {
+    patch.contextSummary = record.summary;
+    patch.contextSummaryAt = record.summaryAt ?? now;
+    patch.contextSummaryMessages = record.summaryMessages ?? 0;
+  }
+  if (Object.keys(patch).length === 0) return true;
+  await ctx.db.patch(row._id, patch);
+  return true;
 }

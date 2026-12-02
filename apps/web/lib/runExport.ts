@@ -153,6 +153,113 @@ function eventLine(ev: RunEvent): string {
 // ---------------------------------------------------------------------------
 // Markdown
 
+/** "1 plan · 8 execution · 2 approval": what the timeline is made of. */
+function typeCounts(steps: Step[]): string {
+  const counts = new Map<string, number>();
+  for (const step of steps) counts.set(step.type, (counts.get(step.type) ?? 0) + 1);
+  return [...counts.entries()].map(([type, n]) => `${n} ${type}`).join(" · ");
+}
+
+/** "5 completed · 1 failed · 1 skipped". */
+function statusCounts(statuses: string[]): string {
+  const counts = new Map<string, number>();
+  for (const status of statuses) counts.set(status, (counts.get(status) ?? 0) + 1);
+  return [...counts.entries()].map(([status, n]) => `${status} ${n}`).join(" · ");
+}
+
+const TIERS = ["planner", "worker", "reviewer", "other"] as const;
+
+type FooterFacts = {
+  /** `task.check` events in the run. */
+  checks: number;
+  failedChecks: number;
+  /** Events the server loaded, and how many of them this document carries. */
+  totalEvents: number;
+  shownEvents: number;
+};
+
+/**
+ * The report's footer: the ids, timings and counts the sections above leave
+ * out, so a reader (or an assistant) ends on the run's own shape — what ran,
+ * under which mode, what waited on the user, and how much of the log this
+ * document actually carries. Rendered below the events, so the footer is the
+ * last thing in the file.
+ */
+function buildFooter(run: RunExportData, opts: RunExportOptions, facts: FooterFacts): string {
+  const { task, totals } = run;
+  const wall = totals.durationMs ?? (task.endedAt === null ? opts.exportedAt - task.startedAt : null);
+  const approvals = run.steps.filter((s) => s.type === "approval");
+  const autoApprovals = approvals.filter((s) => s.decidedBy === "auto").length;
+  const waiting = approvals.filter((s) => s.waiting === true).length;
+  const pushes = run.steps.filter((s) => s.type === "push").length;
+  const tierLines = TIERS.filter((tier) => totals.byTier[tier].calls > 0).map(
+    (tier) => `${tier} ${formatTokens(totals.byTier[tier].inputTokens)}/${formatTokens(totals.byTier[tier].outputTokens)}`
+  );
+
+  const rows: Array<[string, string]> = [
+    ["Task", `${task._id}${task.mode ? ` · ${task.mode}` : ""}`],
+    ["Project", `${task.projectName} · ${task.projectId}`],
+    ["Thread", task.conversationId ?? "none (no chat behind it)"],
+    ["Permissions", task.permissionMode],
+    ["Branch", task.branchName ?? "none"],
+    ["Created", stamp(task.createdAt)],
+    ["Started", stamp(task.startedAt)],
+    ["Ended", task.endedAt === null ? "still running" : stamp(task.endedAt)],
+    ["Wall clock", formatDuration(wall)],
+    ["Steps", `${run.steps.length} (${typeCounts(run.steps)})`],
+  ];
+  if (run.graph.length) {
+    rows.push(["Subtasks", `${run.graph.length} (${statusCounts(run.graph.map((node) => node.status))})`]);
+  }
+  if (run.plan) {
+    const plan = run.plan;
+    rows.push([
+      "Plan",
+      `v${plan.version}${plan.createdBy ? ` · ${plan.createdBy}` : ""}${plan.degradedReason ? ` · degraded: ${plan.degradedReason}` : ""}`,
+    ]);
+  }
+  if (run.replans.length) {
+    const shown = run.replans
+      .slice(0, 4)
+      .map((r) => `v${r.fromVersion} to v${r.toVersion}${r.reason ? `: ${inline(r.reason, 120)}` : ""}`);
+    if (run.replans.length > 4) shown.push(`and ${run.replans.length - 4} more`);
+    rows.push(["Replans", shown.join(" · ")]);
+  }
+  if (approvals.length) {
+    rows.push([
+      "Approvals",
+      `${approvals.length}${autoApprovals ? ` (${autoApprovals} auto)` : ""}${waiting ? ` · ${waiting} waiting on you` : ""}`,
+    ]);
+  }
+  if (pushes) rows.push(["Pushes", String(pushes)]);
+  rows.push(["Checks", `${facts.checks}${facts.failedChecks ? ` · ${facts.failedChecks} failed` : ""}`]);
+  rows.push(["Events", `${facts.shownEvents} of ${facts.totalEvents}${run.eventsTruncated ? "+ (older not loaded)" : ""}`]);
+  if (tierLines.length) rows.push(["Tokens by tier", tierLines.join(" · ")]);
+  rows.push(["Cost", `${formatCost(totals.estimatedCost)}${totals.estimated ? " (estimated)" : ""}`]);
+  const coverage = task.requirementCoverage;
+  if (coverage) {
+    rows.push([
+      "Requirements",
+      `${coverage.outcome} · ${coverage.covered.length} covered · ${coverage.uncovered.length} uncovered · ${coverage.missingEvidence.length} missing evidence`,
+    ]);
+  }
+  if (task.pendingQuestion) rows.push(["Pending question", inline(task.pendingQuestion, 300)]);
+  if (task.completionWarning) rows.push(["Completion warning", inline(task.completionWarning, 300)]);
+  const truncated = [run.eventsTruncated ? "events" : null, totals.usageTruncated ? "usage" : null].filter(Boolean);
+  rows.push(["Truncated", truncated.length ? truncated.join(" · ") : "no"]);
+
+  const lines = ["", "---", "", "## Run details", "", "| Field | Detail |", "|---|---|"];
+  for (const [field, detail] of rows) lines.push(`| ${field} | ${cell(detail)} |`);
+  const close = [
+    `End of report · ${run.steps.length} steps`,
+    `${facts.totalEvents} events`,
+    `exported ${stamp(opts.exportedAt)} ${zoneLabel(opts.exportedAt)}`,
+    opts.appVersion ? `Fhara v${opts.appVersion}` : null,
+  ].filter(Boolean);
+  lines.push("", `_${close.join(" · ")}_`);
+  return lines.join("\n");
+}
+
 export function buildRunMarkdown(run: RunExportData, opts: RunExportOptions): string {
   const maxChars = opts.maxChars ?? EXPORT_LIMITS.maxChars;
   const { task, totals } = run;
@@ -281,7 +388,9 @@ export function buildRunMarkdown(run: RunExportData, opts: RunExportOptions): st
   const sections = (failureBlocks.length ? ["", "## Failures and fixes", "", failureBlocks.join("\n\n")] : []);
   const body = [...head, ...sections, ...checkLines, ...tail].join("\n");
 
-  // Events: last 150, trimmed further (oldest first) to fit the budget.
+  // Events: last 150, trimmed further (oldest first) to fit the budget. The
+  // footer says how many of them this document carries, so it is rebuilt with
+  // the trimmed list.
   const evAll = run.events;
   let ev = evAll.slice(-EXPORT_LIMITS.events);
   const render = (list: RunEvent[]) => {
@@ -292,16 +401,20 @@ export function buildRunMarkdown(run: RunExportData, opts: RunExportOptions): st
     const header = `## Events (last ${list.length} of ${evAll.length}${run.eventsTruncated ? "+" : ""})`;
     return ["", "", header, "", ...(notes.length ? [`_[truncated: ${notes.join("; ")}]_`, ""] : []), fenced(list.map(eventLine).join("\n") || "(none)")].join("\n");
   };
+  const footerOf = (shown: number) =>
+    buildFooter(run, opts, { checks: checks.length, failedChecks: failedChecks.length, totalEvents: evAll.length, shownEvents: shown });
   let events = render(ev);
-  while (body.length + events.length > maxChars && ev.length > 0) {
+  let footer = footerOf(ev.length);
+  while (body.length + events.length + footer.length > maxChars && ev.length > 0) {
     // Drop roughly the overflow's worth of lines, at least 5 at a time.
-    const over = body.length + events.length - maxChars;
+    const over = body.length + events.length + footer.length - maxChars;
     const avg = Math.max(40, events.length / Math.max(1, ev.length));
     ev = ev.slice(Math.max(5, Math.ceil(over / avg)));
     events = render(ev);
+    footer = footerOf(ev.length);
   }
 
-  let doc = `${body}${evAll.length ? events : ""}\n`;
+  let doc = `${body}${evAll.length ? events : ""}${footer}\n`;
   if (doc.length > maxChars) {
     // Events alone weren't enough: hard-cut the rest and say so.
     const marker = `\n\n… [report truncated: ${doc.length - maxChars} chars cut to stay under ${maxChars}]\n`;

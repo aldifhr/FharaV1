@@ -23,11 +23,13 @@ import { agentName, roleLabel } from "@/lib/agentRoles";
 import InitialAvatar from "../InitialAvatar";
 import { QuoteBar, type ChatQuote } from "./QuoteBlock";
 import ComposerToolsMenu from "./ComposerToolsMenu";
+import ContextGauge from "./ContextGauge";
 import { useToast } from "../Toasts";
 import useVoiceInput from "./useVoiceInput";
 import { useAutoGrowRef, type QueuedMessage } from "./useChatQueue";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { useUiPref } from "@/lib/uiPrefs";
+import type { ThreadContextUsage } from "@/lib/threadContextLabel";
 import { matchesChord, useKeybindings } from "@/lib/keybindings";
 import {
   PERMISSION_MODES,
@@ -45,7 +47,7 @@ import { committedUsage, completeSlash, filterSlashEntries, runsOnEnter, slashMe
 type MentionAgent = { _id: string; name: string; role: string; avatarParams?: unknown };
 type MentionOption = { kind: "agent"; agent: MentionAgent } | { kind: "file"; path: string };
 
-/** Project-chat default: the registry's project builtins (ChatPanel adds team skills). */
+/** Thread default: the registry's project builtins (ChatPanel adds team skills). */
 const DEFAULT_SLASH_ENTRIES: SlashMenuEntry[] = slashMenuEntries("project", []);
 
 const rowBtn =
@@ -91,6 +93,7 @@ export default function ChatComposer({
   workspaceStrategy = null,
   onWorkspaceStrategyChange,
   dock = null,
+  contextUsage = null,
 }: {
   draft: string;
   onDraftChange: (value: string) => void;
@@ -118,7 +121,7 @@ export default function ChatComposer({
   targets: MentionAgent[];
   targetId: string | null;
   onTargetChange: (agentId: string | null) => void;
-  /** Plan 020: permission mode for tasks this composer dispatches. */
+  /** Plan 086: the thread's own permission mode for tasks this composer dispatches. */
   permissionMode?: PermissionMode;
   onPermissionModeChange?: (mode: PermissionMode) => void;
   /** Plan 055: models the composer can pick for this turn's reply (Auto = global list). */
@@ -144,6 +147,8 @@ export default function ChatComposer({
   onWorkspaceStrategyChange?: (strategy: "local" | "worktree") => void;
   /** Docked above the input inside the composer frame (the project's open tasks). */
   dock?: React.ReactNode;
+  /** How full this thread's context is (lib/threadContext.ts), shown beside Send. */
+  contextUsage?: ThreadContextUsage | null;
 }) {
   const toast = useToast();
   const textareaRef = useAutoGrowRef([draft], 200);
@@ -653,7 +658,7 @@ export default function ChatComposer({
                     aria-haspopup="listbox"
                     aria-expanded={modeOpen}
                     aria-label={`Permission mode: ${PERMISSION_MODE_LABELS[permissionMode]}`}
-                    title={PERMISSION_MODE_HINTS[permissionMode]}
+                    title={`${PERMISSION_MODE_HINTS[permissionMode]}. Saved for this thread.`}
                     className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-[13px] text-ink-2 outline-none transition hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/30"
                   >
                     <Shield size={14} className="shrink-0 text-ink-3" aria-hidden="true" />
@@ -756,6 +761,7 @@ export default function ChatComposer({
                   {stopLabel(stop.stopping)}
                 </button>
               )}
+              <ContextGauge usage={contextUsage} />
               <span aria-hidden="true" className="mr-2 hidden shrink-0 text-[11px] text-ink-3 sm:inline">
                 {sendHint}
               </span>

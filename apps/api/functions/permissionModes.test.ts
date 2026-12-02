@@ -84,15 +84,36 @@ describe("orchestration.autoApprove", () => {
 });
 
 describe("tasks.createFromCommand permission mode", () => {
-  test("uses the composer's mode, else the project default, else full access", async () => {
+  test("uses the composer's pick, else the chat thread's own mode, else full access", async () => {
     const { t, projectId } = await setup();
-    const plain = await t.mutation(api.tasks.createFromCommand, { projectId, command: "first" });
-    const picked = await t.mutation(api.tasks.createFromCommand, { projectId, command: "second", permissionMode: "full_access" });
-    await t.run(async (ctx) => ctx.db.patch(projectId, { defaultPermissionMode: "auto_edits" }));
-    const defaulted = await t.mutation(api.tasks.createFromCommand, { projectId, command: "third" });
-    const modes = await t.run(async (ctx) =>
-      Promise.all([plain, picked, defaulted].map(async (id) => (await ctx.db.get(id))?.permissionMode))
+    const conversationId = await t.run((ctx) =>
+      ctx.db.insert("conversations", { projectId, status: "active", createdAt: 1 })
     );
-    expect(modes).toEqual(["full_access", "full_access", "auto_edits"]);
+    const picked = await t.mutation(api.tasks.createFromCommand, {
+      projectId,
+      command: "picked",
+      permissionMode: "supervised",
+      conversationId,
+    });
+    // A thread that never chose starts in full access.
+    const plain = await t.mutation(api.tasks.createFromCommand, { projectId, command: "plain", conversationId });
+    // The thread's own mode wins over the project's legacy value.
+    await t.run(async (ctx) => ctx.db.patch(conversationId, { permissionMode: "auto_edits" }));
+    await t.run(async (ctx) => ctx.db.patch(projectId, { defaultPermissionMode: "supervised" }));
+    const thread = await t.mutation(api.tasks.createFromCommand, { projectId, command: "thread", conversationId });
+    // A thread that never chose keeps the legacy project value instead of
+    // loosening to the default.
+    const secondThread = await t.run((ctx) =>
+      ctx.db.insert("conversations", { projectId, status: "active", createdAt: 2 })
+    );
+    const legacy = await t.mutation(api.tasks.createFromCommand, {
+      projectId,
+      command: "legacy",
+      conversationId: secondThread,
+    });
+    const modes = await t.run(async (ctx) =>
+      Promise.all([picked, plain, thread, legacy].map(async (id) => (await ctx.db.get(id))?.permissionMode))
+    );
+    expect(modes).toEqual(["supervised", "full_access", "auto_edits", "supervised"]);
   });
 });

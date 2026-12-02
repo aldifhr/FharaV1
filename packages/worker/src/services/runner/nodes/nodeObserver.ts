@@ -3,6 +3,7 @@ import type { WorkerApi, WorkerExecutionId } from "@/workerApi";
 import type { ExecutionRoute, ModelRoutingInfo } from "@/llm/resolver";
 import type { SubtaskExecutionInput } from "@/execution/agentExecutor";
 import { capabilitiesOf } from "@/orchestrator/capabilities";
+import { NO_CHANGE_OUTPUT } from "@/execution/noChangeOutput";
 import { stallEventType, type StallObservation } from "@/utils/stallDetector";
 import { usageLedgerArgs } from "../session";
 import { describeActivity } from "../activity";
@@ -160,6 +161,12 @@ export function createNodeObserver(input: NodeObserverInput): Required<Handlers>
     },
     onMessage: async (content) => {
       beat();
+      // A fix a stage loop spawned (review / verification / QA) that landed
+      // nothing is not a turn of its own: the stage card says the round
+      // changed nothing, so the thread is spared the same paragraph per
+      // attempt. A planned node's answer is always posted.
+      const loopFix = (ctx.fixDepthByKey.get(nodeKey) ?? 0) > 0;
+      if (loopFix && content.trim() === NO_CHANGE_OUTPUT) return;
       // Suppress exact-duplicate consecutive postings per agent+subtask
       // (QA loops and fix loops re-execute identical summary text — the
       // conversation showed the same QA verdict 4x in a row).

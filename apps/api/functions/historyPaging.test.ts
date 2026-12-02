@@ -78,9 +78,15 @@ describe("history paging (D12)", () => {
     const { earlier, hasMore } = await loadEarlier(fetchPage, { earlier: [], live }, { floor: target._creationTime });
     const all = mergeHistory(earlier, live);
     expect(all.some((m) => m._id === target._id)).toBe(true);
-    expect(all[0].content).toBe("message 11");
-    // Contiguous from the turn to the newest message, and older rows remain.
-    expect(all).toHaveLength(THREAD_SIZE - 10);
+    // `floor` is a millisecond, and a burst of writes shares one: the page can
+    // start a message or two before the turn. What must hold is that it starts
+    // no later than the turn and stays contiguous from there to the newest row.
+    const startNumber = Number(all[0].content.replace("message ", ""));
+    expect(startNumber).toBeLessThanOrEqual(11);
+    expect(all.map((m) => m.content)).toEqual(
+      Array.from({ length: THREAD_SIZE - startNumber + 1 }, (_, i) => `message ${startNumber + i}`)
+    );
+    expect(new Set(all.map((m) => m._id)).size).toBe(all.length);
     expect(hasMore).toBe(true);
   }, 120_000);
 
@@ -93,20 +99,28 @@ describe("history paging (D12)", () => {
     expect(page.rows).toHaveLength(20);
     expect(page.reachedFloor).toBe(false);
     const rest = await t.query(api.messages.pageEarlier, { scope, before: newest._creationTime, floor: rows[50]._creationTime, limit: 20 });
-    expect(rest.rows.map((m) => m.content)).toEqual(Array.from({ length: 9 }, (_, i) => `message ${51 + i}`));
+    // The floor and the cursor are milliseconds: the page is exactly the rows
+    // whose timestamp is in [floor, before), so a burst written in one
+    // millisecond comes as a whole, never as a lossy slice.
+    const expected = rows
+      .filter((m) => m._creationTime >= rows[50]._creationTime && m._creationTime < newest._creationTime)
+      .map((m) => m.content);
+    expect(expected.length).toBeGreaterThan(1);
+    expect(rest.rows.map((m) => m.content)).toEqual(expected);
     expect(rest).toMatchObject({ reachedFloor: true, hasMore: true });
   });
 
-  test("project scope outline skips task-thread turns", async () => {
+  test("a conversation scope outline lists that thread's turns only", async () => {
     const t = runtimeTest(schema, modules);
-    const projectId = await t.run(async (ctx) => {
+    const ids = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
-      const taskId = await ctx.db.insert("tasks", { projectId, title: "T", command: "do", status: "running" });
-      await ctx.db.insert("messages", { projectId, authorType: "user", content: "chat turn\nsecond line" });
-      await ctx.db.insert("messages", { projectId, taskId, authorType: "user", content: "thread reply" });
-      return projectId;
+      const mine = await ctx.db.insert("conversations", { projectId, kind: "project", status: "active", createdAt: 1 });
+      const other = await ctx.db.insert("conversations", { projectId, kind: "project", status: "active", createdAt: 2 });
+      await ctx.db.insert("messages", { projectId, conversationId: mine, authorType: "user", content: "chat turn\nsecond line" });
+      await ctx.db.insert("messages", { projectId, conversationId: other, authorType: "user", content: "other turn" });
+      return { mine };
     });
-    const outline = await t.query(api.messages.turnOutline, { scope: { kind: "project", projectId } });
+    const outline = await t.query(api.messages.turnOutline, { scope: { kind: "conversation", conversationId: ids.mine } });
     expect(outline.turns.map((turn) => turn.preview)).toEqual(["chat turn"]);
   });
 

@@ -11,3 +11,5 @@ Fhara runtime agent skills for common tasks can be installed by running
 `npx runtime ai-files install`.
 
 <!-- fhara-ai-end -->
+
+@AGENTS.md

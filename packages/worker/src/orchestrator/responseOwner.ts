@@ -114,6 +114,7 @@ export function stripNonCodeGates(plan: ExecutionPlan): { plan: ExecutionPlan; d
     plan: {
       ...plan,
       visualQa: undefined,
+      responsiveQa: undefined,
       subtasks: plan.subtasks
         .filter((subtask) => !dropped.has(subtask.key))
         .map((subtask, index) => ({

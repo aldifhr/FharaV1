@@ -1,4 +1,4 @@
-// Paradev C1 drift test: the composer's slash commands and useProjectSlash's
+// Paradev C1 drift test: the composer's slash commands and useThreadSlash's
 // runSlash stay in step with the shared registry
 // (apps/api/functions/lib/slashCommands.ts).
 import test from "node:test";
@@ -20,7 +20,7 @@ import {
 const NOT_IN_RUN_SLASH = new Set();
 
 test("runSlash handles exactly the registry builtins it owns", () => {
-  const src = readFileSync(new URL("../../components/chat/useProjectSlash.ts", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../../components/chat/useThreadSlash.ts", import.meta.url), "utf8");
   const registry = FHARA_BUILTIN_COMMANDS.map((c) => c.name);
   const handled = new Set(registry.filter((name) =>
     src.includes(`command === "${name}"`) || src.includes(`command !== "${name}"`)
@@ -119,7 +119,7 @@ test("C3 dispatch: a skill line invokes the skill, builtins and plain text do no
 });
 
 test("C3 dispatch: runSlash sends /research to createTask with the raw line, /memory to memories.create, skills to messages.send", () => {
-  const src = readFileSync(new URL("../../components/chat/useProjectSlash.ts", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../../components/chat/useThreadSlash.ts", import.meta.url), "utf8");
   const research = src.slice(src.indexOf('command === "research"'), src.indexOf('command === "memory"'));
   assert.ok(research.includes("createTaskWithReceipt(") && research.includes("command: `/research ${rest}`"), "/research creates its task with the raw line");
   assert.ok(research.includes("Ask a question after /research."), "a bare /research never starts a task");

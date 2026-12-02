@@ -1,6 +1,6 @@
 import { Sparkles } from "lucide-react";
 
-/** The project chat's first-run surface: a welcome card with generic examples. */
+/** The thread's first-run surface: a welcome card with generic examples. */
 export default function ChatEmptyState() {
   const examples = [
     { command: "/task Add a short description", hint: "create a task" },

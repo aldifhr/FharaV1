@@ -142,18 +142,20 @@ describe("shell.usage", () => {
   });
 });
 
-describe("pins.listForProject", () => {
-  test("returns only pinned messages of the project via the index", async () => {
-    const { t, projectId, otherId } = await seed();
+describe("pins.listForConversation", () => {
+  test("returns only this thread's pinned messages via the index", async () => {
+    const { t, projectId } = await seed();
     const ids = await t.run(async (ctx) => {
-      const a = await ctx.db.insert("messages", { projectId, authorType: "user", content: "pin me", pinned: true });
-      await ctx.db.insert("messages", { projectId, authorType: "user", content: "not pinned" });
-      await ctx.db.insert("messages", { projectId: otherId, authorType: "user", content: "other", pinned: true });
-      return { a };
+      const mine = await ctx.db.insert("conversations", { projectId, kind: "project", status: "active", createdAt: 1 });
+      const other = await ctx.db.insert("conversations", { projectId, kind: "project", status: "active", createdAt: 2 });
+      const a = await ctx.db.insert("messages", { projectId, conversationId: mine, authorType: "user", content: "pin me", pinned: true });
+      await ctx.db.insert("messages", { projectId, conversationId: mine, authorType: "user", content: "not pinned" });
+      await ctx.db.insert("messages", { projectId, conversationId: other, authorType: "user", content: "other", pinned: true });
+      return { a, mine };
     });
-    const pins = await t.query(api.pins.listForProject, { projectId });
+    const pins = await t.query(api.pins.listForConversation, { conversationId: ids.mine });
     expect(pins.map((p) => p._id)).toEqual([ids.a]);
     await t.mutation(api.messages.togglePin, { messageId: ids.a, pinned: false });
-    expect(await t.query(api.pins.listForProject, { projectId })).toHaveLength(0);
+    expect(await t.query(api.pins.listForConversation, { conversationId: ids.mine })).toHaveLength(0);
   });
 });

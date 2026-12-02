@@ -18,13 +18,11 @@ export type { QaCheck, QaReport } from "@/types/qa";
 class QaEnvironmentError extends Error {}
 
 /**
- * Label for one QA check (plan 011). Visual mode names each viewport;
- * structural mode runs a single pass and is labelled as a structural
- * check so no output ever claims viewport/responsive coverage that did
- * not run.
+ * Label for one QA check. Responsive mode names each viewport; structural
+ * mode runs a single pass and does not claim viewport coverage.
  */
-export function checkLabelFor(viewportLabel: string, visualRegression: boolean): string {
-  return visualRegression ? `${viewportLabel} viewport` : "structural check";
+export function checkLabelFor(viewportLabel: string, responsive: boolean): string {
+  return responsive ? `${viewportLabel} viewport` : "structural check";
 }
 
 export interface QaOptions {
@@ -39,6 +37,8 @@ export interface QaOptions {
   signal?: AbortSignal;
   /** Compare screenshots only when the task explicitly requests visual QA. */
   visualRegression?: boolean;
+  /** Run checks at desktop, tablet and mobile widths; enabled by default. */
+  responsive?: boolean;
   /**
    * Environment preflight (browser binary present). Default true; tests
    * that exercise process handling without a browser turn it off.
@@ -554,10 +554,11 @@ export async function runResponsiveQa(
         );
       }
       try {
-        const qaViewports = options.visualRegression
-      ? QA_VIEWPORTS
-      : [{ label: "structural", width: 1280, height: 720 }];
-    for (const viewport of qaViewports) {
+        const responsive = options.responsive !== false || options.visualRegression === true;
+        const qaViewports = responsive
+          ? QA_VIEWPORTS
+          : [{ label: "structural", width: 1280, height: 720 }];
+        for (const viewport of qaViewports) {
           // Cancellation is checked between Playwright steps: an
           // aborted task stops before the next viewport instead of
           // running every remaining check.
@@ -573,10 +574,7 @@ export async function runResponsiveQa(
             });
             break;
           }
-          // Structural mode has no viewports to label: the check is one
-          // structural pass over the page. Naming it a "viewport" check
-          // would claim responsive coverage that never ran (plan 011).
-          const label = checkLabelFor(viewport.label, options.visualRegression ?? false);
+          const label = checkLabelFor(viewport.label, responsive);
           const consoleErrors: ConsoleErrorEntry[] = [];
           const networkErrors: string[] = [];
           const page = await browser.newPage({
@@ -657,6 +655,25 @@ export async function runResponsiveQa(
               continue;
             }
 
+            if (options.responsive !== false) {
+              const dimensions = await page.evaluate(() => ({
+                viewportWidth: window.innerWidth,
+                documentWidth: document.documentElement.scrollWidth,
+              }));
+              if (dimensions.documentWidth > dimensions.viewportWidth) {
+                await record({
+                  label,
+                  objective: `Check ${label} for horizontal overflow`,
+                  steps: [`Load page at ${baseUrl}`, "Compare document width with the viewport width"],
+                  expected: "Document width does not exceed the viewport width",
+                  actual: `Document width ${dimensions.documentWidth}px exceeds viewport width ${dimensions.viewportWidth}px`,
+                  status: "failed",
+                  details: `Horizontal overflow: document width ${dimensions.documentWidth}px exceeds viewport width ${dimensions.viewportWidth}px`,
+                });
+                continue;
+              }
+            }
+
             const overlay = page.locator(
               "[data-nextjs-dialog-overlay], .vite-error-overlay"
             );
@@ -671,7 +688,7 @@ export async function runResponsiveQa(
               const summary = overlayText.replace(/\s+/g, " ").trim().slice(0, 400);
               await record({
                 label,
-                objective: `Check ${checkLabelFor(viewport.label, options.visualRegression ?? false)}`,
+                objective: `Check ${label}`,
                 steps: [`Load page at ${baseUrl}`],
                 expected: "No framework error overlay visible; page renders correctly",
                 actual: summary ? `Framework error overlay visible: ${summary}` : "Framework error overlay visible",
@@ -695,7 +712,7 @@ export async function runResponsiveQa(
             if (consoleSplit.caused.length > 0) {
               await record({
                 label,
-                objective: `Check ${checkLabelFor(viewport.label, options.visualRegression ?? false)} for console errors caused by this change`,
+                objective: `Check ${label} for console errors caused by this change`,
                 steps: [`Load page at ${baseUrl}`],
                 expected: "No console errors caused by this change; pre-existing errors expected",
                 actual: `Console errors: ${consoleSplit.caused.join(" | ")}`,
@@ -709,7 +726,7 @@ export async function runResponsiveQa(
             if (networkErrors.length > 0) {
               await record({
                 label,
-                objective: `Check ${checkLabelFor(viewport.label, options.visualRegression ?? false)} for network failures`,
+                objective: `Check ${label} for network failures`,
                 steps: [`Load page at ${baseUrl}`],
                 expected: "No network failures; all resources load successfully",
                 actual: `Network failures: ${networkErrors.join(" | ")}`,
@@ -728,7 +745,7 @@ export async function runResponsiveQa(
               );
               await record({
                 label,
-                objective: `Check ${checkLabelFor(viewport.label, options.visualRegression ?? false)} visual regression`,
+                objective: `Check ${label} visual regression`,
                 steps: [`Capture screenshot and compare with baseline`],
                 expected: baseline.status === "passed" ? "Screenshot matches baseline" : `Screenshot differs from baseline`,
                 actual: `${baseline.details}${preExistingNote}`,
@@ -739,7 +756,7 @@ export async function runResponsiveQa(
             } else {
               await record({
                 label,
-                objective: `Check ${checkLabelFor(viewport.label, options.visualRegression ?? false)} structural check`,
+                objective: `Check ${label} structural check`,
                 steps: [`Load page at ${baseUrl}`],
                 expected: "Page renders with visible body; no console errors caused by this change",
                 actual: `Page rendered with visible body; no screenshot or visual comparison${preExistingNote}`,

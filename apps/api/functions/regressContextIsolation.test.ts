@@ -6,15 +6,17 @@ import type { Id } from "@fhara/runtime/data";
 import schema from "./schema";
 
 /**
- * Regression lane (regress-tests): context isolation per conversation type.
+ * Regression lane (regress-tests): context isolation per thread.
  *
- * What reaches a chat prompt is `chatContext.getContext` (project chat) or
- * `chatContext.getPersonalContext` (personal chat): history + the latest
- * context summary. Invariants pinned here:
+ * What reaches a chat prompt is `chatContext.getContext` (project chat and
+ * thread turns) or `chatContext.getPersonalContext` (personal chat): history +
+ * the latest context summary. Invariants pinned here:
  *
- *  - history and summaries come ONLY from the conversation being answered:
- *    never another project conversation, a personal chat, a task thread, or
- *    a conversation of another project;
+ *  - context is per thread: history and summaries come ONLY from the
+ *    conversation or the task thread being answered — never another project
+ *    conversation, a personal chat, another task thread, or another project;
+ *  - a thread turn reads its own thread (its command and the chat the task was
+ *    started from) and reports that thread's task as the active one;
  *  - history is anchored to the message being answered (nothing newer);
  *  - a busy sibling conversation cannot push this conversation's history out
  *    of the window (it is read by conversation, not by project);
@@ -48,11 +50,19 @@ type MessageFields = {
   conversationId?: Id<"conversations">;
   taskId?: Id<"tasks">;
   authorType?: "user" | "agent";
+  /** Written order, explicit: messages in one millisecond share a timestamp. */
+  at?: number;
 };
 
 function say(t: T, content: string, fields: MessageFields): Promise<Id<"messages">> {
+  const { at, ...rest } = fields;
   return t.run((ctx) =>
-    ctx.db.insert("messages", { authorType: fields.authorType ?? "user", content, ...fields } as never)
+    ctx.db.insert("messages", {
+      authorType: fields.authorType ?? "user",
+      content,
+      ...(at !== undefined ? { _creationTime: at } : {}),
+      ...rest,
+    } as never)
   ) as Promise<Id<"messages">>;
 }
 
@@ -132,6 +142,54 @@ describe("project chat: history and summary come only from the answered conversa
     const ctx = await w.t.query(internal.chatContext.getContext, { projectId: w.projectId });
     expect(texts(ctx.history)).toEqual(["legacy project line"]);
     expect(ctx.contextSummary).toBeUndefined();
+  });
+});
+
+describe("thread turn: history comes from its own thread", () => {
+  test("the thread's chat and its command are the context; other threads and the project chat stay out", async () => {
+    const w = await world();
+    // Thread 1 was started from conversation A, so the chat before the task
+    // belongs to the thread (messages.listByTask shows the same merge).
+    await w.t.run((ctx) => ctx.db.patch(w.taskId, { conversationId: w.convA }));
+    await say(w.t, "A1 chat before the task", { projectId: w.projectId, conversationId: w.convA, at: 10 });
+    await say(w.t, "B1 secret from conversation B", { projectId: w.projectId, conversationId: w.convB, at: 11 });
+    await say(w.t, "do t1", { projectId: w.projectId, taskId: w.taskId, at: 12 });
+    await say(w.t, "T2 secret from the other thread", { projectId: w.projectId, taskId: w.otherTaskId, at: 13 });
+    await say(w.t, "X1 personal secret", { conversationId: w.personalX, at: 14 });
+    const anchor = await say(w.t, "T1 answered here", { projectId: w.projectId, taskId: w.taskId, at: 15 });
+    await say(w.t, "T1 sent while the reply was queued", { projectId: w.projectId, taskId: w.taskId, at: 16 });
+
+    const ctx = await w.t.query(internal.chatContext.getContext, {
+      projectId: w.projectId,
+      taskId: w.taskId,
+      userMessageId: anchor,
+    });
+    expect(texts(ctx.history)).toEqual(["A1 chat before the task", "do t1", "T1 answered here"]);
+    // The turn reports its own thread's task, not a sibling thread's work.
+    expect(ctx.activeTask).toEqual({ title: "T1", status: "running" });
+  });
+
+  test("the whole thread transcript reaches the turn, not just the last chat", async () => {
+    const w = await world();
+    await say(w.t, "do t2", { projectId: w.projectId, taskId: w.otherTaskId, at: 10 });
+    await say(w.t, "T2 agent reply", { projectId: w.projectId, taskId: w.otherTaskId, authorType: "agent", at: 11 });
+    const anchor = await say(w.t, "T2 follow-up", { projectId: w.projectId, taskId: w.otherTaskId, at: 12 });
+
+    const ctx = await w.t.query(internal.chatContext.getContext, {
+      projectId: w.projectId,
+      taskId: w.otherTaskId,
+      userMessageId: anchor,
+    });
+    expect(texts(ctx.history)).toEqual(["do t2", "T2 agent reply", "T2 follow-up"]);
+  });
+
+  test("a chat turn still keeps a thread's bubbles out of its prompt", async () => {
+    const w = await world();
+    await say(w.t, "A1 chat", { projectId: w.projectId, conversationId: w.convA, at: 10 });
+    await say(w.t, "T1 thread reply", { projectId: w.projectId, taskId: w.taskId, at: 11 });
+
+    const ctx = await w.t.query(internal.chatContext.getContext, { projectId: w.projectId, conversationId: w.convA });
+    expect(texts(ctx.history)).toEqual(["A1 chat"]);
   });
 });
 

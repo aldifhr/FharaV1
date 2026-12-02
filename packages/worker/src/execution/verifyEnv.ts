@@ -199,6 +199,56 @@ export async function ensureWorktreeDependencies(workspacePath: string, packageD
 export interface LocalDependencyResult {
   attempted: boolean;
   ok: boolean;
+  /**
+   * Declared dependencies node_modules did not have — why the install ran.
+   * Absent when node_modules itself was missing (every dependency is).
+   */
+  missing?: string[];
+}
+
+/** A spec that never resolves to a package installed under node_modules. */
+function isLocalSpec(spec: string): boolean {
+  const trimmed = spec.trim();
+  return (
+    trimmed.startsWith("workspace:") ||
+    trimmed.startsWith("file:") ||
+    trimmed.startsWith("link:") ||
+    trimmed.startsWith("portal:")
+  );
+}
+
+/**
+ * What `dir`'s manifest declares (dependencies + devDependencies) and which of
+ * those node_modules does not have. Null when the manifest is absent or does
+ * not parse: that is a code failure, not a missing install.
+ */
+async function declaredDependencies(
+  dir: string
+): Promise<{ declared: number; missing: string[] } | null> {
+  try {
+    const manifestPath = path.join(dir, "package.json");
+    if (!(await exists(manifestPath))) return null;
+    const manifest = JSON.parse(await fs.readFile(manifestPath, "utf8")) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    const dependencies = manifest.dependencies ?? {};
+    const devDependencies = manifest.devDependencies ?? {};
+    const declared: Record<string, string> = { ...dependencies, ...devDependencies };
+    const missing: string[] = [];
+    for (const [name, spec] of Object.entries(declared)) {
+      if (typeof spec !== "string" || isLocalSpec(spec)) continue;
+      // A scoped name is one directory down (@scope/pkg).
+      const installed = await fs.lstat(path.join(dir, "node_modules", ...name.split("/"))).then(
+        () => true,
+        () => false
+      );
+      if (!installed) missing.push(name);
+    }
+    return { declared: Object.keys(declared).length, missing };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -208,6 +258,12 @@ export interface LocalDependencyResult {
  * as environment-skipped while the task still finished as done. Malformed
  * manifests and absent declarations are left alone — those are code failures,
  * not missing dependencies.
+ *
+ * node_modules existing is not enough: a change that adds a dependency to
+ * package.json and installs nothing leaves every check importing it failing
+ * with "failed to resolve import", a failure no fixer can edit away (live run:
+ * framer-motion added to a landing page, the build failed twice, and the run
+ * replanned into a subtask that had to edit the lockfile by hand).
  */
 export async function ensureLocalDependencies(
   workspacePath: string,
@@ -218,23 +274,18 @@ export async function ensureLocalDependencies(
   for (const dir of dirs) {
     if (dir !== root && !dir.startsWith(root + path.sep)) continue;
     try {
-      const manifestPath = path.join(dir, "package.json");
-      if (!(await exists(manifestPath))) continue;
-      const manifest = JSON.parse(await fs.readFile(manifestPath, "utf8")) as {
-        dependencies?: Record<string, string>;
-        devDependencies?: Record<string, string>;
-      };
-      const dependencies = manifest.dependencies ?? {};
-      const devDependencies = manifest.devDependencies ?? {};
-      const declared = { ...dependencies, ...devDependencies };
-      if (Object.keys(declared).length === 0) continue;
-      const target = path.join(dir, "node_modules");
-      const present = await fs.lstat(target).then(
+      const manifest = await declaredDependencies(dir);
+      if (!manifest || manifest.declared === 0) continue;
+      const present = await fs.lstat(path.join(dir, "node_modules")).then(
         () => true,
         () => false
       );
-      if (present) continue;
-      return { attempted: true, ok: await installDependencies(dir) };
+      if (present && manifest.missing.length === 0) continue;
+      return {
+        attempted: true,
+        ok: await installDependencies(dir),
+        ...(manifest.missing.length > 0 ? { missing: manifest.missing.slice(0, 10) } : {}),
+      };
     } catch {
       // Best effort: the build check will report the real code failure.
     }

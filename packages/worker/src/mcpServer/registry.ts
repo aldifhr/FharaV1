@@ -101,11 +101,11 @@ export const MCP_TOOLS: readonly McpTool[] = [
         projectId: id.describe("The project the task belongs to"),
         command: z.string().min(1).max(4000).describe("What the task should do, self-contained"),
         title: z.string().min(1).max(200).optional().describe("Short title (default: start of the command)"),
-        approved: z.boolean().optional().describe("Start it now; only honored under the project's full access mode"),
+        approved: z.boolean().optional().describe("Start it now; only honored under the chat thread's full access mode"),
         permissionMode: z
           .enum(["supervised", "auto_edits", "full_access"])
           .optional()
-          .describe("The task's mode: the project's or stricter, never looser"),
+          .describe("The task's mode: the chat thread's or stricter, never looser"),
         conversationId: id.optional().describe("The chat this request came from (always a draft)"),
       })
       .strict(),

@@ -1,5 +1,7 @@
 /**
- * Inventory of hardcoded decision logic in packages/worker/src.
+ * Inventory of hardcoded decision logic in packages/worker/src and
+ * apps/api/functions (the chat routing lives on the backend surface, so a scan
+ * of the worker alone could not see it).
  *
  *   pnpm --filter @fhara/worker inventory:hardcoded
  *   pnpm --filter @fhara/worker inventory:hardcoded --json
@@ -33,11 +35,14 @@ interface Finding {
   snippet: string;
 }
 
-const SRC = path.resolve(import.meta.dirname, "../src");
+const ROOTS: Array<{ label: string; dir: string }> = [
+  { label: "packages/worker/src", dir: path.resolve(import.meta.dirname, "../src") },
+  { label: "apps/api/functions", dir: path.resolve(import.meta.dirname, "../../../apps/api/functions") },
+];
 
 const CATEGORY_RULES: Array<{ category: Category; test: RegExp }> = [
-  { category: "safety", test: /(commandAllowlist|sandbox|urlGuard|planValidation|isolationPolicy|shellExportPolicy|osSandbox|budget|policy|approval|noTargetGuard|repeatGuard|accessLog)/i },
-  { category: "intent", test: /(orchestrator\/(classifier|concernSplit|architecture|planningHint|responseOwner|planRouting|decision)|agentCapabilities|qaIntent|capabilities|roles|delegation|replanIntelligence)/i },
+  { category: "safety", test: /(commandAllowlist|sandbox|urlGuard|planValidation|isolationPolicy|shellExportPolicy|osSandbox|budget|policy|approval|noTargetGuard|repeatGuard|accessLog|authz|commandRules|secretPatterns)/i },
+  { category: "intent", test: /(orchestrator\/(classifier|concernSplit|architecture|planningHint|responseOwner|planRouting|decision)|agentCapabilities|qaIntent|capabilities|roles|delegation|replanIntelligence|apps\/api\/functions\/(chat\.ts|lib\/chat\/))/i },
   { category: "config", test: /(scheduler\/|services\/runner\/(setup|execute|continuation|checkpoints)|timeouts?|limits?)/i },
 ];
 
@@ -50,7 +55,7 @@ function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     const full = path.join(dir, name);
     if (statSync(full).isDirectory()) {
-      if (name === "node_modules" || name === "__golden__") continue;
+      if (name === "node_modules" || name === "__golden__" || name === "_generated" || name === ".vitest") continue;
       walk(full, out);
     } else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) && !/\.gen\.ts$/.test(name)) {
       out.push(full);
@@ -59,8 +64,8 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-function scan(file: string): Finding[] {
-  const rel = path.relative(SRC, file).replaceAll("\\", "/");
+function scan(file: string, root: string, label: string): Finding[] {
+  const rel = `${label}/${path.relative(root, file)}`.replaceAll("\\", "/");
   const text = readFileSync(file, "utf8");
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.ES2022, true);
   const category = categorize(rel);
@@ -94,7 +99,7 @@ function scan(file: string): Finding[] {
 
 const args = process.argv.slice(2);
 const detailsArg = args.find((a) => a.startsWith("--details="))?.split("=")[1] as Category | undefined;
-const findings = walk(SRC).flatMap(scan);
+const findings = ROOTS.flatMap((root) => walk(root.dir).map((file) => scan(file, root.dir, root.label))).flat();
 
 if (args.includes("--json")) {
   console.log(JSON.stringify(findings, null, 2));
@@ -105,7 +110,7 @@ const categories: Category[] = ["safety", "intent", "config", "other"];
 const kinds: Kind[] = ["regex", "wordlist", "const"];
 const count = (category: Category, kind: Kind) => findings.filter((f) => f.category === category && f.kind === kind).length;
 
-console.log("Hardcoded inventory (packages/worker/src, tests excluded)\n");
+console.log("Hardcoded inventory (worker src + api functions, tests excluded)\n");
 console.log("| category | regex | wordlist | const | total | action |");
 console.log("|---|---:|---:|---:|---:|---|");
 const action: Record<Category, string> = {

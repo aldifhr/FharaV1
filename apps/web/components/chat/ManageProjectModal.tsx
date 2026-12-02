@@ -4,24 +4,18 @@ import { useMutation } from "@fhara/runtime/react";
 import { api } from "@fhara/runtime/api";
 import Modal from "../Modal";
 import { useToast } from "../Toasts";
-import {
-  PERMISSION_MODES,
-  PERMISSION_MODE_HINTS,
-  PERMISSION_MODE_LABELS,
-  projectDefaultPermissionMode,
-  type PermissionMode,
-} from "@/api/functions/lib/permissionModes";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : "Please try again.");
 
 type ProjectDoc = {
   name?: string;
-  defaultPermissionMode?: PermissionMode;
+  /** The address the project's app is served at: the browser, QA and the agents open it. */
+  devUrl?: string;
 };
 
 const field = "rounded-lg border border-line bg-panel px-3 py-2 text-ink outline-none focus:border-ink/30 focus:ring-2 focus:ring-ink/10";
 
-/** The few project settings that still belong in the chat header's menu. */
+/** The project's own settings, opened from the project tile's right-click menu. */
 export default function ManageProjectModal({
   projectId,
   project,
@@ -34,7 +28,7 @@ export default function ManageProjectModal({
   const toast = useToast();
   const updateProject = useMutation(api.projects.update);
   const [name, setName] = useState(project.name ?? "");
-  const [permissionMode, setPermissionMode] = useState<PermissionMode>(projectDefaultPermissionMode(project));
+  const [devUrl, setDevUrl] = useState(project.devUrl ?? "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -47,13 +41,13 @@ export default function ManageProjectModal({
     setError("");
     setSaving(true);
     try {
-      // The per-task permission mode replaced the legacy project switch.
-      // Saving retires `approvalMode: "auto"` so the default mode governs.
+      // The permission mode is each chat thread's own (plan 086), so this
+      // dialog sets none. Saving retires `approvalMode: "auto"`.
       await updateProject({
         projectId: projectId as never,
         name,
+        devUrl: devUrl.trim(),
         approvalMode: "ask",
-        defaultPermissionMode: permissionMode,
       });
       toast("success", "Project updated");
       onClose();
@@ -72,16 +66,17 @@ export default function ManageProjectModal({
           <input value={name} onChange={(e) => setName(e.target.value)} required className={field} />
         </label>
         <label className="grid gap-1">
-          Default permission mode
-          <select value={permissionMode} onChange={(e) => setPermissionMode(e.target.value as PermissionMode)} className={field}>
-            {PERMISSION_MODES.map((mode) => (
-              <option key={mode} value={mode}>
-                {PERMISSION_MODE_LABELS[mode]}
-              </option>
-            ))}
-          </select>
+          Preview URL
+          <input
+            value={devUrl}
+            onChange={(e) => setDevUrl(e.target.value)}
+            placeholder="http://localhost:5173"
+            spellCheck={false}
+            className={field}
+          />
           <span className="text-[12.5px] text-ink-3">
-            {PERMISSION_MODE_HINTS[permissionMode]}. New tasks start in this mode; change it per task in the composer.
+            The address the project&apos;s app is served at. The browser, QA and the agents open it; leave it empty to set it
+            from the browser instead.
           </span>
         </label>
         {error && <p className="text-[13px] text-danger">{error}</p>}

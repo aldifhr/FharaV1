@@ -20,3 +20,20 @@ export function sidebarScope({
   const scopedProjectId = (isProjectView ? projectId : queryProjectId ?? projectId) || undefined;
   return { scope: isProjectView ? "project" : "overview", projectId: scopedProjectId };
 }
+
+/**
+ * The project whose threads the navigation column lists. The workspace passes
+ * its own list (`threads`), wired to the thread it has open; every other page
+ * that has a project in scope lists that project's threads too, so moving to the
+ * inbox, a run or the board never hides the column. The combined Overview has
+ * no project, so it lists none.
+ */
+export function sidebarThreadsProject({
+  scopedProjectId,
+  workspaceList,
+}: {
+  scopedProjectId?: string;
+  workspaceList: boolean;
+}): string | undefined {
+  return workspaceList ? undefined : scopedProjectId;
+}

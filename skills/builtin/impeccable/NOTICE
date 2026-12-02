@@ -1,0 +1,9 @@
+impeccable (Fhara built-in skill)
+
+Based on github.com/pbakaus/impeccable (commit
+be9e2608003a9eb5248ce021c92789c014fd3360), licensed under the Apache
+License, Version 2.0 (see LICENSE.txt in this folder).
+
+Modified by Fhara (2026-12-01): condensed to fit Fhara's inline skill
+prompt budget, and extended with an existing-app-first rule (read the
+incumbent tokens, CSS and components before proposing a redesign).

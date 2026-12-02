@@ -149,7 +149,7 @@ function isPureQuestion(text: string): boolean {
 const RUN_VERB =
   /\b(?:run|re-?run|execute|exec|jalankan|jalanin|jalankanlah|jalan(?:kan)?in|eksekusi(?:kan)?|lakukan)\b/gi;
 /** Natural-language targets → the argv a run request means. */
-const RUN_TARGETS: Array<{ pattern: RegExp; line: string }> = [
+const RUN_TARGETS: Array<{ pattern: RegExp; line: string; readOnly?: true }> = [
   { pattern: /\bnpx\s+tsc(?:\s+--noemit)?\b|\btsc(?:\s+--noemit)?\b/gi, line: "npx tsc --noEmit" },
   { pattern: /\bnpm\s+(?:run\s+)?typecheck\b|\btype[- ]?check(?:s|ing|nya)?\b|\bcek\s+tipe\b|\bpengecekan\s+tipe\b/gi, line: "npm run typecheck" },
   { pattern: /\bnpm\s+run\s+build\b|\bbuild(?:nya)?\b/gi, line: "npm run build" },
@@ -158,7 +158,13 @@ const RUN_TARGETS: Array<{ pattern: RegExp; line: string }> = [
       /\bnpm\s+(?:run\s+)?test\b|\bnpm\s+t\b|\b(?:the\s+)?(?:unit\s+)?(?:tests?|testing|testnya|tes|tesnya|test\s*suite|pengujian|ujinya|uji\s+unit)\b/gi,
     line: "npm run test",
   },
+  // Read-only probes. A message may name one on its own ("git status") with no
+  // run verb in front, and the approval row still decides whether it runs.
+  { pattern: /\bgit\s+status(?:\s+--short)?\b/gi, line: "git status", readOnly: true },
+  { pattern: /\bgit\s+log(?:\s+--oneline)?(?:\s+-n\s+\d+)?\b/gi, line: "git log --oneline", readOnly: true },
+  { pattern: /\bnode\s+(?:--version|-v)\b/gi, line: "node --version", readOnly: true },
 ];
+const READ_ONLY_LINES = new Set(RUN_TARGETS.filter((target) => target.readOnly).map((target) => target.line));
 const NPM_ALIAS = /\bnpm\s+(?:run\s+)?(?:test|build|typecheck)\b|\bnpm\s+t\b|\bnpx\s+tsc\b/i;
 // Words that carry no request of their own once the run verb and target are
 // gone ("tolong jalankan semua tes sekarang ya", "please run the whole test suite").
@@ -188,7 +194,9 @@ export function detectRunCommands(command: string): string[] | null {
   const hasRunVerb = new RegExp(RUN_VERB.source, "i").test(rest);
   // A bare npm/npx command line ("npm test") is a run request without a verb.
   const hasCommandAlias = NPM_ALIAS.test(rest);
-  if (hasRunVerb || hasCommandAlias) {
+  // A read-only probe may be the whole message ("git status"), with no verb.
+  const hasReadOnlyTarget = RUN_TARGETS.some((target) => target.readOnly && new RegExp(target.pattern.source, "i").test(rest));
+  if (hasRunVerb || hasCommandAlias || hasReadOnlyTarget) {
     for (const target of RUN_TARGETS) {
       rest = rest.replace(new RegExp(target.pattern.source, "gi"), (match, ...groups) => {
         const index = groups[groups.length - 2] as number;
@@ -198,7 +206,7 @@ export function detectRunCommands(command: string): string[] | null {
     }
   }
   if (found.length === 0) return null;
-  if (!hasRunVerb && !hasCommandAlias) return null;
+  if (!hasRunVerb && !hasCommandAlias && !found.some((hit) => READ_ONLY_LINES.has(hit.line))) return null;
 
   // "jalankan tes, jangan ubah kode": the negated change verb is no request.
   const leftover = withoutNoCodePhrases(rest).replace(RUN_VERB, " ").replace(RUN_FILLER, " ");

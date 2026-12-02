@@ -9,9 +9,9 @@ import { useToast } from "./Toasts";
 
 /**
  * Rename everywhere (Paradev B3): one mutation (`threads.rename`), one input.
- * The sidebar row, the task header and the chat header all use these. The
+ * The sidebar row, the task header and the thread header all use these. The
  * new title shows at once in every open view (optimistic update on the
- * thread list, the task and the active conversation), and a failed save
+ * thread list, the task and the open thread), and a failed save
  * rolls back with a toast. Rename is not destructive, so nothing confirms.
  */
 function useRenameThread() {
@@ -32,11 +32,8 @@ function useRenameThread() {
       if (task) store.setQuery(api.tasks.get, { taskId: args.taskId }, { ...task, title });
     }
     if (args.conversationId) {
-      for (const { args: activeArgs, value } of store.getAllQueries(api.conversations.getActive)) {
-        if (value && String((value as any).conversation._id) === String(args.conversationId)) {
-          store.setQuery(api.conversations.getActive, activeArgs, { ...value, conversation: { ...(value as any).conversation, title } });
-        }
-      }
+      const row = store.getQuery(api.conversations.get, { conversationId: args.conversationId });
+      if (row) store.setQuery(api.conversations.get, { conversationId: args.conversationId }, { ...row, title });
     }
   });
   return async (ref: RenameRef, title: string): Promise<boolean> => {

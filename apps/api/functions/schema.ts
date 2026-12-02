@@ -26,11 +26,10 @@ import { scheduledTaskTables } from "./lib/scheduledTaskSchema";
 import { mcpWriteTables } from "./lib/mcpWriteSchema";
 import { decisionTurnTables } from "./lib/decisionTurnSchema";
 import { threadIndexTable, titleSetByValidator } from "./lib/threadIndexSchema";
+import { documentTables } from "./lib/documentsSchema";
 import { projectScriptsValidator } from "./lib/projectScriptsSchema";
 import { routingHintValidator, taskOfferValidator } from "./lib/routingHint";
-import { workflowEdgeValidator, workflowNodeValidator } from "./lib/workflowSchema";
 import { ROLE_KEYS } from "./lib/roles";
-export { edgeCondition, workflowEdgeValidator, workflowNodeType, workflowNodeValidator } from "./lib/workflowSchema";
 
 /** Single validator for structured CTO/Lead handoffs; roles are the live enum. */
 export const handoffValidator = v.array(
@@ -58,6 +57,17 @@ export const taskStatus = v.union(
   // "failed" so filters, incidents and success rates do not count a
   // deliberate stop as a failure.
   v.literal("cancelled")
+);
+
+/**
+ * Task board (additive): the user's ordering of waiting work. Read by the
+ * board and set through `taskBoard.setPriority`; the scheduler ignores it.
+ */
+export const taskPriority = v.union(
+  v.literal("low"),
+  v.literal("normal"),
+  v.literal("high"),
+  v.literal("urgent")
 );
 
 export const agentStatus = v.union(
@@ -247,8 +257,10 @@ export default defineSchema({
     // Plan 015 (additive): durable shared instructions loaded into the
     // planning prompt on every run, surviving recovery.
     instructions: v.optional(v.string()),
-    // Plan 020 (additive): permission mode new tasks start in. Unset =
-    // supervised. The legacy `approvalMode` switch above is kept as-is.
+    // Plan 020 (legacy, plan 086): the old project-wide default for new
+    // tasks. Each chat thread carries its own now, so nothing writes this;
+    // it is read only for a thread that never chose. Unset = full access.
+    // The legacy `approvalMode` switch above is kept as-is.
     defaultPermissionMode: v.optional(permissionModeValidator),
     // Plan Inspector (additive): pause after plan.created for the user's
     // review. Unset = off.
@@ -425,6 +437,12 @@ export default defineSchema({
     // Plan 063 (additive): when the user's request states a deadline, the
     // planner stores it here (ms epoch). Absent = none stated.
     dueAt: v.optional(v.number()),
+    // Task board (additive): the user's ordering of waiting work. Absent reads
+    // as "normal"; it never reorders the plan's DAG, which the scheduler owns.
+    priority: v.optional(taskPriority),
+    // Thread workspace (additive): an archived thread keeps running and keeps
+    // its history; only the thread list stops showing it under "Active".
+    archivedAt: v.optional(v.number()),
     // O2 (additive): the Response Owner role key (e.g. "frontend") that reports the outcome; set per plan version.
     responseOwner: v.optional(v.string()),
     // Plan 013 step 4 (additive): the question asked while the task is `waiting_input`. The answer travels
@@ -511,6 +529,9 @@ export default defineSchema({
     .index("by_worker_and_status", ["workerId", "status"])
     .index("by_idempotency", ["idempotencyKey"])
     .index("by_parent", ["parentTaskId"])
+    // Thread workspace (additive): the tasks one thread started, so a thread
+    // reads its own work instead of the whole project.
+    .index("by_conversation", ["conversationId"])
     .searchIndex("search_title", { searchField: "title", filterFields: ["projectId"] }), // D11 past-work search (additive)
 
   plans: defineTable({
@@ -583,34 +604,6 @@ export default defineSchema({
   // Kept off the subtasks row: it is rewritten every ~400ms while a model
   // streams, and subtask rows (with their outputs) feed project-wide
   // reactive queries that should not refire on every flush.
-  // legacy: direct threads removed 2026-11-12. Hot stream rows of the old
-  // direct threads; nothing writes them now, kept so old rows validate and
-  // task/project deletes still clean them up.
-  threadStreams: defineTable({
-    taskId: v.id("tasks"),
-    projectId: v.id("projects"),
-    itemId: v.string(),
-    kind: v.union(v.literal("text"), v.literal("reasoning"), v.literal("output")),
-    text: v.string(),
-    // The last persisted taskEvents sequence when this was written.
-    seq: v.number(),
-    updatedAt: v.number(),
-  })
-    .index("by_task", ["taskId"])
-    .index("by_task_and_item", ["taskId", "itemId"])
-    .index("by_project", ["projectId"]),
-
-  // legacy: direct threads removed 2026-11-12. Tool output bodies of the
-  // old direct threads; nothing writes them now (kept like threadStreams).
-  eventBodies: defineTable({
-    taskId: v.id("tasks"),
-    projectId: v.id("projects"),
-    seq: v.number(),
-    body: v.string(),
-  })
-    .index("by_task_and_seq", ["taskId", "seq"])
-    .index("by_project", ["projectId"]),
-
   subtaskLive: defineTable({
     taskId: v.id("tasks"),
     projectId: v.id("projects"),
@@ -682,7 +675,7 @@ export default defineSchema({
 
   messages: defineTable({
     // Optional since personal chat (plan 039): a message in a `personal` conversation never carries projectId, even
-    // after a project is attached (D1), so project timelines, pins, clearChat and the delete cascade never see it.
+    // after a project is attached (D1), so a project's thread reads, its pins and the delete cascade never see it.
     // Every other message still sets it.
     projectId: v.optional(v.id("projects")),
     taskId: v.optional(v.id("tasks")),
@@ -820,8 +813,8 @@ export default defineSchema({
     .index("by_streaming", ["streaming"])
     .index("by_project_and_client_id", ["projectId", "clientId"])
     .index("by_reply_status", ["replyStatus"])
-    // Header pin chip: pinned messages of one project without a scan.
-    .index("by_project_and_pinned", ["projectId", "pinned"])
+    // Header pin chip: the pinned messages of one thread without a scan.
+    .index("by_conversation_and_pinned", ["conversationId", "pinned"])
     // Personal chat (plan 039): conversation history without the by_project
     // take-200 scan, and send dedupe for messages that have no project.
     .index("by_conversation", ["conversationId"])
@@ -874,13 +867,16 @@ export default defineSchema({
     createdAt: v.number(),
     updatedAt: v.optional(v.number()),
     lastMessageAt: v.optional(v.number()),
-    // Plan 041: composer settings remembered per project conversation.
+    // Plan 041: composer settings remembered per thread.
     permissionMode: v.optional(permissionModeValidator),
     preferredModelRowId: v.optional(v.id("llmModels")),
-    // Plan 043: a durable goal included in this project chat's turn context.
+    // Plan 043: a durable goal included in this thread's turn context.
     goal: v.optional(v.string()),
     // Plan 049: composer workspace choice applied to tasks created from this chat.
     workspaceStrategy: v.optional(v.union(v.literal("local"), v.literal("worktree"))),
+    // Thread workspace (additive): a conversation archive. A closed
+    // conversation reads as archived even without it (set on close).
+    archivedAt: v.optional(v.number()),
   })
     .index("by_project", ["projectId"])
     .index("by_project_and_status", ["projectId", "status"])
@@ -1335,19 +1331,6 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index("by_scope", ["scope"]),
 
-  // LEGACY (plan 079): signed OAuth state nonces from the retired callback
-  // flow. Kept declared so deployments keep readable data; no new rows.
-  oauthStates: defineTable({
-    nonce: v.string(),
-    provider: v.literal("github"),
-    ownerId: v.optional(v.string()),
-    returnTo: v.optional(v.string()),
-    createdAt: v.number(),
-    usedAt: v.optional(v.number()),
-  })
-    .index("by_nonce", ["nonce"])
-    .index("by_createdAt", ["createdAt"]),
-
   // Per-project GitHub repo binding (owner/repo/base branch) + webhook
   // secret. `accessToken`/`refreshToken` are LEGACY (pre-global, plaintext):
   // read only as a fallback for deployments not yet moved to the
@@ -1761,21 +1744,6 @@ export default defineSchema({
     .index("by_task", ["taskId"])
     .index("by_project_and_status", ["projectId", "status"])
     .index("by_status", ["status"]),
-
-  // Workflow Studio (plan 030): user-defined agent-workflow DAGs, persisted
-  // backend-side like every other Fhara store. Additive: a fresh table, no
-  // legacy rows, no migration. The studio UI was removed by user request, so
-  // nothing reads or writes this table any more; it is kept (not dropped) so
-  // stored definitions are not destroyed. The execution mapping into
-  // ExecutionPlan subtasks was never implemented.
-  workflows: defineTable({
-    name: v.string(),
-    createdAt: v.number(),
-    updatedAt: v.number(),
-    nodes: v.array(workflowNodeValidator),
-    edges: v.array(workflowEdgeValidator),
-  })
-    .index("by_updated", ["updatedAt"]),
 
   // Self-Improvement Lab: an LLM-proposed change to a prompt, skill or role
   // config after a failed run. Applied only on the user's Apply (audited).
@@ -2259,4 +2227,5 @@ export default defineSchema({
   ...scheduledTaskTables, // GOAT G7 scheduled tasks + their runs
   ...mcpWriteTables, // GOAT G12b MCP write dedupe + task drafts
   ...decisionTurnTables, // taskSignals (durable signal outbox) + GOAT G13 decision turns
+  ...documentTables, // the user's own documents (lib/documentsSchema.ts)
 });

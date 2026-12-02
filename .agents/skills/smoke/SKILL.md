@@ -15,7 +15,7 @@ tests or typecheck; it proves the user-visible path.
 - Get the change set: `git diff --name-only $(git merge-base origin/main HEAD)`
   plus `git status --short`. On `main` with no upstream, use the working tree.
 - Check that the environment exists: root `.env` needs `FHARA_BACKEND_URL`,
-  `CONVEX_SERVICE_TOKEN`, and `PROVIDER_ENCRYPTION_KEY`. Never print their values.
+  `FHARA_SERVICE_TOKEN`, and `PROVIDER_ENCRYPTION_KEY`. Never print their values.
   Never edit `.env` to make a smoke test pass.
 - Do not touch an existing dev stack you did not start.
 

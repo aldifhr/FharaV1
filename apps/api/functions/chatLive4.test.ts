@@ -269,3 +269,55 @@ describe("a used Create task offer", () => {
     await expect(t.mutation(api.tasks.createFromCommand, { projectId: other, command: "x", offerMessageId: offer._id })).rejects.toThrow(/does not belong/);
   });
 });
+
+
+describe("an option pick starts the task, with no second click", () => {
+  const OPTIONS =
+    "Pilih arah desainnya ya:\n\n[options]\nA|Editorial premium|Nuansa tenang, tipografi tegas|plain\nB|Produk dalam konteks|Hero bergambar suasana kamar|plain\n[/options]";
+
+  test("the pick after the CTO's options reply creates the task, with that reply as its brief", async () => {
+    const { t, projectId } = await setup(true);
+    llmIntent.intent = "ask";
+    llmIntent.subtype = "recommendation";
+    reply = () => OPTIONS;
+    const asked = await ask(t, projectId, "redesign halaman landing, kasih opsi desain");
+    expect(asked.some((r) => String(r.content).includes("[options]"))).toBe(true);
+    // The options are the answer: nothing runs until the user picks.
+    expect(await t.run(async (ctx) => ctx.db.query("tasks").collect())).toHaveLength(0);
+
+    calls.length = 0;
+    reply = () => "Saya buat hero editorial: tipografi lebih tegas, ruang kosong luas, ilustrasi produk jadi fokus.";
+    const replies = await ask(t, projectId, "I choose A: Editorial premium");
+    const tasks = await t.run(async (ctx) => ctx.db.query("tasks").collect());
+    expect(tasks).toHaveLength(1);
+    // A pick names no work by itself: the brief is the chosen option plus the
+    // CTO's plan for it, composed exactly like the Create task button does.
+    expect(tasks[0].command).toContain("Chosen option: Editorial premium");
+    expect(tasks[0].command).toContain("hero editorial");
+    expect(tasks[0].title).toBe("Implement Editorial premium");
+    // The reply's offer is marked used, so the web shows "Task created" instead
+    // of a second Create task button.
+    const plan = replies.find((r) => String(r.content).includes("hero editorial"));
+    expect(plan?.taskOffer?.usedTaskId).toBe(tasks[0]._id);
+    // The CTO reports the started task and never offers the options again.
+    expect(String(plan?.content)).not.toContain("[options]");
+    const ctoCalls = callsBy("CTO");
+    expect(ctoCalls[ctoCalls.length - 1]?.system).toContain("your reply is that task's brief");
+  });
+
+  test("with the project's chat auto-create off, the pick leaves the Create task button as the manual path", async () => {
+    const { t, projectId } = await setup();
+    llmIntent.intent = "ask";
+    llmIntent.subtype = "recommendation";
+    reply = () => OPTIONS;
+    await ask(t, projectId, "redesign halaman landing, kasih opsi desain");
+    reply = () => "Saya buat hero editorial: tipografi lebih tegas, ruang kosong luas.";
+    const replies = await ask(t, projectId, "I choose A: Editorial premium");
+    expect(await t.run(async (ctx) => ctx.db.query("tasks").collect())).toHaveLength(0);
+    // Nothing is marked used, so the reply still asks for the button press.
+    const plan = replies.find((r) => String(r.content).includes("hero editorial"));
+    expect(plan?.taskOffer?.usedTaskId).toBeUndefined();
+    const ctoCalls = callsBy("CTO");
+    expect(ctoCalls[ctoCalls.length - 1]?.system).toContain("no task exists yet for it");
+  });
+});

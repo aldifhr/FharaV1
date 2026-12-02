@@ -4,8 +4,9 @@ import test from "node:test";
 import { sidebarNavLinks } from "../../components/sidebar/navLinks.ts";
 
 // Pages removed on purpose; they must not come back through a route or the sidebar
-// (`sidebarNavLinks` feeds the sidebar and the workspace nav).
-const BANNED = ["/playground", "/intelligence", "/knowledge", "/incidents", "/browser-lab"];
+// (`sidebarNavLinks` feeds the sidebar and the workspace nav). The separate task
+// board is one of them: the thread workspace replaced it.
+const BANNED = ["/playground", "/intelligence", "/knowledge", "/incidents", "/browser-lab", "/tasks"];
 
 test("banned pages have no route and no nav entry", () => {
   for (const href of BANNED) {

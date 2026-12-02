@@ -1,6 +1,6 @@
 import { query, mutation } from "@fhara/runtime/functions";
 import { v } from "@fhara/runtime/values";
-import { assertProjectAccess, canViewProject, getViewerId, getVisibleTask } from "./lib/authz";
+import { assertProjectAccess, canViewProject, getAccessibleConversation, getViewerId, getVisibleTask } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 import { onPlanApproved, onPlanRejected } from "./planReview";
 import { scheduleDecisionEvaluation } from "./lib/calibration/store";
@@ -9,6 +9,7 @@ import { isCommandApprovalKind } from "./lib/commandApprovalKinds";
 import { signalApprovalDecision } from "./taskSignals";
 import { appendTaskEvent } from "./lib/taskEvents";
 import { approvalFingerprint, checkShown } from "./lib/approvalFingerprint";
+import { threadTaskRows } from "./lib/threadTaskRows";
 
 /** O6: optional binding of a decision to what the user was shown. */
 const shownArgs = { fingerprint: v.optional(v.string()), shownAt: v.optional(v.number()) };
@@ -42,6 +43,29 @@ export const listPendingForProject = query({
       .withIndex("by_project_and_status", (q) => q.eq("projectId", args.projectId).eq("status", "pending"))
       .order("desc")
       .take(100);
+    return await Promise.all(rows.map(async (row) => ({ ...row, fingerprint: await approvalFingerprint(row) })));
+  },
+});
+
+/**
+ * Pending approvals of one thread: the approvals of the tasks this thread
+ * started. A thread's composer answers only the decisions its own work
+ * raised; the project's inbox still reads `listPendingForProject`.
+ */
+export const listPendingForConversation = query({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    await getAccessibleConversation(ctx, args.conversationId);
+    const tasks = await threadTaskRows(ctx, args.conversationId);
+    const rows: any[] = [];
+    for (const task of tasks) {
+      const pending = await ctx.db
+        .query("approvals")
+        .withIndex("by_task", (q) => q.eq("taskId", task._id))
+        .collect();
+      for (const row of pending) if (row.status === "pending") rows.push(row);
+    }
+    rows.sort((a, b) => b._creationTime - a._creationTime);
     return await Promise.all(rows.map(async (row) => ({ ...row, fingerprint: await approvalFingerprint(row) })));
   },
 });

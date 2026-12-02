@@ -36,7 +36,7 @@ export function loadPersistedQueue(storageKey?: string): { items: QueuedMessage[
   try {
     raw = window.localStorage.getItem(storageKey);
   } catch {
-    return { items: [], error: "Could not read the saved project chat queue." };
+    return { items: [], error: "Could not read the saved thread queue." };
   }
   if (!raw) return { items: [] };
 
@@ -44,10 +44,10 @@ export function loadPersistedQueue(storageKey?: string): { items: QueuedMessage[
   try {
     parsed = JSON.parse(raw);
   } catch {
-    return { items: [], error: "The saved project chat queue is unreadable." };
+    return { items: [], error: "The saved thread queue is unreadable." };
   }
   if (!Array.isArray(parsed)) {
-    return { items: [], error: "The saved project chat queue has an invalid format." };
+    return { items: [], error: "The saved thread queue has an invalid format." };
   }
 
   const rows: QueuedMessage[] = [];
@@ -72,7 +72,7 @@ export function loadPersistedQueue(storageKey?: string): { items: QueuedMessage[
   }
   return {
     items: rows,
-    ...(invalidRow ? { error: "Some saved project chat queue entries could not be restored." } : {}),
+    ...(invalidRow ? { error: "Some saved thread queue entries could not be restored." } : {}),
   };
 }
 
@@ -108,7 +108,7 @@ export function useChatQueue(
       storageWriteFailedRef.current = false;
     } catch {
       if (!storageWriteFailedRef.current) {
-        onErrorRef.current?.("The project chat queue could not be saved and may not survive a reload.");
+        onErrorRef.current?.("The thread queue could not be saved and may not survive a reload.");
       }
       storageWriteFailedRef.current = true;
     }
@@ -127,7 +127,7 @@ export function useChatQueue(
   const add = (content: string): boolean => {
     const result = appendQueuedMessage(itemsRef.current, content, crypto.randomUUID());
     if (!result.accepted) {
-      onErrorRef.current?.("The project chat queue is full. Send or remove queued messages before adding another.");
+      onErrorRef.current?.("The thread queue is full. Send or remove queued messages before adding another.");
       return false;
     }
     setItems(() => result.items);

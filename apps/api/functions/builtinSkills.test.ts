@@ -40,12 +40,14 @@ describe("built-in skill metadata", () => {
       "design-system-detection",
       "frontend-design",
       "ui-ux-rules",
+      "design-taste-frontend",
       "fhara-discipline",
       "review-checklist",
     ]);
     expect(builtinSkillKeysForRole("backend")).toEqual(["fhara-discipline", "review-checklist"]);
     expect(builtinSkillKeysForRole("qa")).toEqual([
       "design-options-review",
+      "impeccable",
       "accessibility-audit",
       "web-interface-guidelines",
       "review-checklist",
@@ -88,11 +90,13 @@ describe("built-in skill seeding", () => {
       "design-system-detection",
       "frontend-design",
       "ui-ux-rules",
+      "design-taste-frontend",
       "fhara-discipline",
       "review-checklist",
     ]);
     expect(await skillNames(t, (await agentByRole(t, "qa")).skillIds)).toEqual([
       "design-options-review",
+      "impeccable",
       "accessibility-audit",
       "web-interface-guidelines",
       "review-checklist",

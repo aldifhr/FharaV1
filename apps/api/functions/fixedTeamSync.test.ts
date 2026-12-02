@@ -82,6 +82,26 @@ describe("fixed-team sync: unedited seed prompts and fresh seeds", () => {
     expect(again).toHaveLength(synced.length);
   });
 
+  test("the sync keeps code-review on the CTO row: the CTO owns the review node", async () => {
+    const t = makeT();
+    const ctoId = await t.run((ctx) =>
+      ctx.db.insert("agents", {
+        name: "CTO",
+        role: "cto",
+        status: "idle",
+        isEnabled: true,
+        description: "d",
+        capabilities: ["architecture", "code-review", "project-coordination"],
+        supportedTools: ["read_file"],
+      })
+    );
+    await t.mutation(internal.agents.syncFixedTeamInternal, {});
+    const cto = await t.run((ctx) => ctx.db.get(ctoId));
+    expect(cto?.capabilities).toContain("code-review");
+    // Only the capabilities the role must no longer carry are removed.
+    expect(cto?.capabilities).not.toContain("project-coordination");
+  });
+
   test("worker-boot sync backfills the fixed roster into existing projects", async () => {
     const t = makeT();
     const projectId = await t.run(async (ctx) => {

@@ -19,4 +19,3 @@ function makeReference(path: string): any {
 export const api: any = makeReference("");
 export const internal: any = makeReference("");
 export const components: any = makeReference("components");
-export const anyApi: any = api;

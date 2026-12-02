@@ -181,5 +181,6 @@ project at a throwaway local git repo with no remote. The default mock script
 answers the Fhara runtime chat reply (`chat-reply`, matched on the project chat
 persona line; `chat-reply-personal` for personal chats): the CTO says it is a
 small change and to press Create task. A chat message never starts a task by
-itself (only the Create task button, an explicit command or a go-reply to an
-offer does), so the flow then presses the button the server offered.
+itself (only the Create task button, an explicit command, a go-reply to an offer
+or a pick of the offered options does), so the flow then presses the button the
+server offered.

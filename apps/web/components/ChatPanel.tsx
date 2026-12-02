@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { motion } from "framer-motion";
-import { Link } from "@/lib/spaRouter";
 import { useMutation, useQuery } from "@fhara/runtime/react";
 import { reconcileOptimistic } from "@/lib/optimisticChat";
 import { api } from "@fhara/runtime/api";
-import TaskBoard from "./TaskBoard";
 import { useToast } from "./Toasts";
 import ConfirmDialog, { type ConfirmRequest } from "./ConfirmDialog";
 import QueryBoundary from "./shell/QueryBoundary";
@@ -12,44 +9,57 @@ import { dispatchChatTyping } from "@/lib/chatTyping";
 import { isClosedStatus } from "@/lib/taskStatus";
 import { statusFromLeases, type LeaseEntry, type StatusMap } from "@/lib/teamStatus";
 import ChatComposer from "./chat/ChatComposer";
+import { useThreadContextUsage } from "./chat/useThreadContextUsage";
 import { useReplyStop } from "./chat/useReplyStop";
 import { isReplySettled } from "@/lib/stopControl";
-import { useProjectSlash } from "./chat/useProjectSlash";
+import { useThreadSlash } from "./chat/useThreadSlash";
 import ChatHeader, { type ChatTab } from "./chat/ChatHeader";
-import ManageProjectModal from "./chat/ManageProjectModal";
 import MessageList from "./chat/MessageList";
 import { quoteOf, type ChatQuote } from "./chat/QuoteBlock";
-import FilesView from "./chat/FilesView";
+import WorkspacePanel from "./chat/WorkspacePanel";
+import {
+  INITIAL_WORKSPACE_TABS,
+  closedWorkspaceTabs,
+  openedWorkspaceTabs,
+  type WorkspaceTab,
+  type WorkspaceTabs,
+} from "@/lib/workspaceTabs";
 import { useChatQueue } from "./chat/useChatQueue";
 import { useDraftMentions } from "./chat/useDraftMentions";
 import { useWorkspace } from "@/app/WorkspaceContext";
 import { clockTime, isSameDay, shortDate } from "@/lib/format";
 import { projectMembers } from "@/lib/projectMembers";
-import { projectDefaultPermissionMode, type PermissionMode } from "@/api/functions/lib/permissionModes";
+import { resolvedPermissionMode, type PermissionMode } from "@/api/functions/lib/permissionModes";
 import { composeOfferedTask } from "@/api/functions/lib/chat/intent";
 import DecisionsTray, { trayPlaceholder } from "./chat/DecisionsTray";
 import AutomationHoldLine from "./chat/AutomationHoldLine";
 import TaskDock from "./chat/TaskDock";
 import { dockTasks } from "@/lib/taskDock";
+import { taskThreadTarget } from "@/lib/taskThreadTarget";
 import { useMessageHistory } from "@/lib/useMessageHistory";
 import { useApprovalBinding } from "./chat/useApprovalBinding";
-import { useProjectSend } from "./chat/useProjectSend";
+import { useTaskPanel } from "./chat/useTaskPanel";
+import { useThreadSend } from "./chat/useThreadSend";
 import { useModelOptions } from "./chat/useModelOptions";
 import { useUnreadDivider } from "./chat/useUnreadDivider";
 import { useDecisionTrayActions } from "./chat/useDecisionTrayActions";
-import TaskErrorBanner from "./chat/TaskErrorBanner";
 
 type Props = {
   projectId: string;
   tab: ChatTab;
   setTab: (t: ChatTab) => void;
-  onSelectTask: (taskId: string) => void;
   onOpenAgent?: (agentId: string) => void;
-  selectedTaskId: string | null;
-  /** A conversation deep link: the timeline shows this conversation only. */
-  conversationId?: string | null;
-  /** The linked conversation is closed: no composer. */
-  conversationClosed?: boolean;
+  /** The thread this panel is: every read, every send and every card is its. */
+  conversationId: string;
+};
+
+/** The composer's per-thread settings (plan 041/086): one row per chat thread. */
+type ThreadSettings = {
+  _id: string;
+  /** The thread's own mode; null/absent = it never chose one. */
+  permissionMode?: PermissionMode | null;
+  preferredModelRowId?: string | null;
+  workspaceStrategy?: "local" | "worktree" | null;
 };
 
 /** Lifts the live team status out of a boundary-protected query. */
@@ -59,42 +69,54 @@ function TeamStatusFeed({ projectId, onChange }: { projectId: string; onChange: 
   return null;
 }
 
-/** Same, for the indexed pin list (falls back to messages.listPinned). */
-function PinsFeed({ projectId, onChange }: { projectId: string; onChange: (p: any[] | undefined) => void }) {
-  const pins = useQuery(api.pins.listForProject, { projectId: projectId as never });
-  useEffect(() => onChange(pins), [pins, onChange]);
-  return null;
-}
-function LegacyPinsFeed({ projectId, onChange }: { projectId: string; onChange: (p: any[] | undefined) => void }) {
-  const pins = useQuery(api.messages.listPinned, { projectId: projectId as never });
+/** The thread's pins for the header's pin chip (its own index, no project scan). */
+function PinsFeed({ conversationId, onChange }: { conversationId: string; onChange: (p: any[] | undefined) => void }) {
+  const pins = useQuery(api.pins.listForConversation, { conversationId: conversationId as never });
   useEffect(() => onChange(pins), [pins, onChange]);
   return null;
 }
 
-const TARGET_KEY = (projectId: string) => `fhara-chat-target-${projectId}`;
+const TARGET_KEY = (conversationId: string) => `fhara-thread-target-${conversationId}`;
 
-export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpenAgent, selectedTaskId, conversationId = null, conversationClosed = false }: Props) {
-  const { openSidebar, openFilesPanel, closeFilesPanel } = useWorkspace();
-  const handleTabChange = (next: ChatTab) => {
-    if (next === "files") {
-      openFilesPanel();
-      setTab("chat");
-      return;
-    }
-    closeFilesPanel();
-    setTab(next);
+export default function ChatPanel({ projectId, tab, setTab, onOpenAgent, conversationId }: Props) {
+  const { openSidebar } = useWorkspace();
+  // "files" docks the workspace panel beside this chat; a tab closes from its
+  // own × and the last one closes the panel (lib/workspaceTabs.ts). While the
+  // panel is closed there are no tabs (`null`), so a tab closed earlier is not
+  // put back by the next one the header opens.
+  const [workspace, setWorkspace] = useState<WorkspaceTabs | null>(() =>
+    tab === "files" ? INITIAL_WORKSPACE_TABS : null,
+  );
+  const openWorkspace = (next: WorkspaceTab) => {
+    setWorkspace((current) => openedWorkspaceTabs(current, next));
+    setTab("files");
   };
+  const closeWorkspace = (closing: WorkspaceTab) => {
+    const next = closedWorkspaceTabs(workspace, closing);
+    setWorkspace(next);
+    if (!next) setTab("chat");
+  };
+  const { taskId: panelTaskId, openTask } = useTaskPanel({ projectId, conversationId, openTab: openWorkspace });
   const toast = useToast();
   const project = useQuery(api.projects.get, { projectId: projectId as any });
-  const { rows: messages, history } = useMessageHistory({ kind: "project", projectId }, useQuery(api.messages.listByProject, { projectId: projectId as any }));
-  const tasks = useQuery(api.tasks.listByProject, { projectId: projectId as any });
-  // Project-scoped (index-backed); listPendingAll read every pending row.
-  const approvals = useQuery(api.approvals.listPendingForProject, { projectId: projectId as any });
-  const decisions = useQuery(api.shell.decisionsForProject, { projectId: projectId as any });
-  const projectEvents = useQuery(api.taskEvents.listByProject, { projectId: projectId as any });
+  // Every read below belongs to this one thread: its messages, its tasks, the
+  // approvals and questions its work raised, and the events and files it
+  // produced. Another thread's work never shows here.
+  const { rows: messages, history } = useMessageHistory(
+    { kind: "conversation", conversationId },
+    useQuery(api.messages.listByConversation, { conversationId: conversationId as never }),
+  );
+  const tasks = useQuery(api.tasks.listByConversation, { conversationId: conversationId as never });
+  const approvals = useQuery(api.approvals.listPendingForConversation, { conversationId: conversationId as never });
+  const decisions = useQuery(api.shell.decisionsForThread, {
+    projectId: projectId as any,
+    conversationId: conversationId as never,
+  });
+  const threadEvents = useQuery(api.taskEvents.listByConversation, { conversationId: conversationId as never });
   const allAgents = useQuery(api.agents.list, {});
-  const activeConversation = useQuery(api.conversations.getActive, { projectId: projectId as any });
-  const projectFiles = useQuery(api.fileChanges.listByProject, { projectId: projectId as any });
+  // The context gauge beside Send: how full this thread's context is.
+  const threadContextUsage = useThreadContextUsage({ projectId, conversationId });
+  const projectFiles = useQuery(api.fileChanges.listByConversation, { conversationId: conversationId as never });
   const subtasksByTask = useQuery(api.workspace.listSubtasksByProject, { projectId: projectId as any });
   const activeByAgent = useQuery(api.executionView.activeByAgent, {});
   const modelOptions = useModelOptions();
@@ -105,28 +127,26 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
   const boundTo = useApprovalBinding(approvals as any[] | undefined);
   const answerQuestion = useMutation(api.tasks.answerQuestion);
   const togglePin = useMutation(api.messages.togglePin);
-  const clearChat = useMutation(api.conversations.clearChat);
+  const clearThread = useMutation(api.conversations.clearThread);
   const createTask = useMutation(api.tasks.createFromCommand);
-  const sendMessage = useProjectSend();
+  const sendMessage = useThreadSend();
   const setChatSettings = useMutation(api.conversations.setChatSettings);
   const steerRunningReply = useMutation(api.chatReplies.steerReply);
 
-  // Plan 041: the composer's mode and model belong to the project conversation,
-  // so they survive reloads and project switches. Unset keeps plan 020/055 behaviour.
+  // Plan 086: the composer's mode, model and workspace belong to the thread,
+  // so they survive reloads and thread switches. Unset keeps plan 020/055 behaviour.
   const [permissionModeChoice, setPermissionModeChoice] = useState<PermissionMode | null>(null);
   const [modelChoice, setModelChoice] = useState<string | null>(null);
   const [workspaceChoice, setWorkspaceChoice] = useState<"local" | "worktree" | null>(null);
   const [settingsLoadedFor, setSettingsLoadedFor] = useState<string | null>(null);
-  const conversation = (
-    activeConversation as {
-      conversation?: {
-        _id: string;
-        permissionMode?: PermissionMode;
-        preferredModelRowId?: string;
-        workspaceStrategy?: "local" | "worktree";
-      };
-    } | null
-  )?.conversation;
+  // The thread's own row names the header, keeps its status and carries the
+  // composer's settings, so a task created here defaults to this thread's mode.
+  const openThread = useQuery(api.conversations.get, {
+    conversationId: conversationId as never,
+  }) as (ThreadSettings & { title?: string | null; status?: "active" | "closed" }) | undefined;
+  const threadTitle = openThread?.title ?? null;
+  const conversationClosed = openThread?.status === "closed";
+  const threadSettings: ThreadSettings | undefined = openThread as ThreadSettings | undefined;
   useEffect(() => {
     setPermissionModeChoice(null);
     setModelChoice(null);
@@ -134,19 +154,21 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
     setSettingsLoadedFor(null);
   }, [projectId]);
   useEffect(() => {
-    const id = conversation?._id;
+    const id = threadSettings?._id;
     if (!id || settingsLoadedFor === id) return;
     setSettingsLoadedFor(id);
-    setPermissionModeChoice(conversation?.permissionMode ?? null);
-    setModelChoice(conversation?.preferredModelRowId ?? null);
-    setWorkspaceChoice(conversation?.workspaceStrategy ?? null);
-  }, [conversation, settingsLoadedFor]);
+    setPermissionModeChoice(threadSettings?.permissionMode ?? null);
+    setModelChoice(threadSettings?.preferredModelRowId ?? null);
+    setWorkspaceChoice(threadSettings?.workspaceStrategy ?? null);
+  }, [threadSettings, settingsLoadedFor]);
   const persistSettings = (next: {
     permissionMode?: PermissionMode;
     preferredModelRowId?: string | null;
     workspaceStrategy?: "local" | "worktree";
   }) => {
-    const id = conversation?._id;
+    // Plan 086: the thread being used — the open one, else the project's
+    // active chat — keeps its own mode, model and workspace choice.
+    const id = conversationId;
     if (!id) return;
     void setChatSettings({
       conversationId: id as never,
@@ -167,10 +189,10 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
     setWorkspaceChoice(strategy);
     persistSettings({ workspaceStrategy: strategy });
   };
-  const permissionMode: PermissionMode = permissionModeChoice ?? projectDefaultPermissionMode(project as any);
+  const permissionMode: PermissionMode =
+    permissionModeChoice ?? resolvedPermissionMode({ conversation: threadSettings, project: project as any });
   const [liveStatus, setLiveStatus] = useState<StatusMap | undefined>(undefined);
   const [pins, setPins] = useState<any[] | undefined>(undefined);
-  const [manageOpen, setManageOpen] = useState(false);
   const [clearPending, setClearPending] = useState(false);
   const [clearConfirm, setClearConfirm] = useState<(ConfirmRequest & { onOk: () => void }) | null>(null);
   const scrollToMessageRef = useRef<((messageId: string) => boolean) | null>(null);
@@ -216,10 +238,10 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
   const lastMessage = timeline[timeline.length - 1];
 
   // ── "Decision needed" tray above the composer ─────────────────────
-  const currentConversationId = ((activeConversation as any)?.conversation?._id as string | undefined) ?? null;
+  const currentConversationId = conversationId;
 
   // ── Unread "• New" divider (see useUnreadDivider). ──────
-  const conversationKey = (activeConversation as any)?.conversation?._id ?? projectId;
+  const conversationKey = conversationId ?? projectId;
   const { firstNewIndex, markSeen, clearDivider } = useUnreadDivider({ conversationKey, projectId, timeline, lastMessage, scrollRef });
 
   // ── Scrolling ───────────────────────────────────────────────────────────
@@ -320,7 +342,7 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
     if (!agents.length) return;
     let stored: string | null = null;
     try {
-      stored = localStorage.getItem(TARGET_KEY(projectId));
+      stored = localStorage.getItem(TARGET_KEY(conversationId));
     } catch {
       /* storage denied */
     }
@@ -333,8 +355,8 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
   const setTargetId = (id: string | null) => {
     setTargetIdState(id);
     try {
-      if (id) localStorage.setItem(TARGET_KEY(projectId), id);
-      else localStorage.removeItem(TARGET_KEY(projectId));
+      if (id) localStorage.setItem(TARGET_KEY(conversationId), id);
+      else localStorage.removeItem(TARGET_KEY(conversationId));
     } catch {
       /* storage denied */
     }
@@ -350,10 +372,11 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
   const queue = useChatQueue(
     async (content, queueId) => {
       // The queue row id doubles as the client id: a retried row never sends twice.
-      await sendMessage({ projectId: projectId as any, content, preferredAgentIds: recipientsFor(content) as any, permissionMode, ...(modelChoice ? { preferredModelRowId: modelChoice as never } : {}), clientId: queueId });
+      await sendMessage({ projectId: projectId as any, content, preferredAgentIds: recipientsFor(content) as any, permissionMode, ...(modelChoice ? { preferredModelRowId: modelChoice as never } : {}), ...(conversationId ? { conversationId: conversationId as never } : {}), clientId: queueId });
     },
     (message) => setChatError(message),
-    `fhara-chat-queue-${projectId}`,
+    // A queued draft belongs to the thread it was typed in.
+    `fhara-chat-queue-${projectId}-${conversationId ?? ""}`,
   );
 
   const clearDraft = () => { setDraft(""); mentions.clearMentions(); setTargetId(null); return true; };
@@ -368,7 +391,7 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
   const handleChooseProposal = async (choice: string) => {
     setChatSending(true);
     try {
-      await sendMessage({ projectId: projectId as any, content: choice, preferredAgentIds: recipientsFor(choice) as any, permissionMode, ...(modelChoice ? { preferredModelRowId: modelChoice as never } : {}) });
+      await sendMessage({ projectId: projectId as any, content: choice, preferredAgentIds: recipientsFor(choice) as any, permissionMode, ...(modelChoice ? { preferredModelRowId: modelChoice as never } : {}), ...(conversationId ? { conversationId: conversationId as never } : {}) });
       setTargetId(null);
     } catch (err) {
       toast("error", "Failed to select option", err instanceof Error ? err.message : "Error");
@@ -382,7 +405,7 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
   const {
     tray, trayBusy, trayConfirm, setTrayConfirm, runTrayAction, sendToTray,
   } = useDecisionTrayActions({
-    decisions, agents, timeline, currentConversationId, boundTo, onSelectTask,
+    decisions, agents, timeline, currentConversationId, boundTo, onSelectTask: openTask,
     chooseProposal: handleChooseProposal,
     approve, reject, respondCommand, answerQuestion,
   });
@@ -416,27 +439,27 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
         // Marks the reply's offer used: the button becomes "Task created".
         offerMessageId: messageId as never,
         ...(assignees.length ? { assignedAgentIds: assignees as never[] } : {}),
-        ...((activeConversation as any)?.conversation?._id ? { conversationId: (activeConversation as any).conversation._id } : {}),
+        ...(conversationId ? { conversationId: conversationId as never } : {}),
       });
       toast("success", "Task created", pick ?? undefined);
-      onSelectTask(taskId as string);
+      openTask(taskId as string);
     } catch (err) {
       toast("error", "Couldn't create the task", err instanceof Error ? err.message : undefined);
       throw err;
     }
   };
 
-  const { runSlash, skillFor, slashEntries } = useProjectSlash({
+  const { runSlash, skillFor, slashEntries } = useThreadSlash({
     projectId,
     agents,
     permissionMode,
-    conversationId: (activeConversation as any)?.conversation?._id,
+    conversationId: conversationId ?? undefined,
     pendingItems,
     mentions,
     createTask,
     sendMessage,
     setChatError,
-    onSelectTask,
+    onSelectTask: openTask,
   });
 
   // Plan 043: inject the draft into the reply that is already running. The
@@ -474,6 +497,7 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
           preferredAgentIds: recipientsFor(content) as any,
           permissionMode,
           ...(modelChoice ? { preferredModelRowId: modelChoice as never } : {}),
+          ...(conversationId ? { conversationId: conversationId as never } : {}),
           ...(quote ? { quotedMessageId: quote.messageId as any } : {}), ...invoked,
         });
       }
@@ -526,15 +550,17 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
   }, [conversationTyping]);
 
   // ── Header data ────────────────────────────────────────────────────────
-  const selectedTask = (tasks ?? []).find((task) => task._id === selectedTaskId) as any;
-  // Branch pill: the selected task's branch, else the newest in-flight task's.
+  // Branch pill: the newest in-flight task of this thread that has a branch.
   const branchTask =
-    (selectedTask?.branchName ? selectedTask : null) ??
     [...(tasks ?? [])]
       .filter((t: any) => t.branchName && !isClosedStatus(t.status))
       .sort((a: any, b: any) => (b.updatedAt ?? b._creationTime) - (a.updatedAt ?? a._creationTime))[0];
   const branch = branchTask ? { name: branchTask.branchName as string, taskId: branchTask._id as string } : null;
   const docked = useMemo(() => dockTasks((tasks ?? []) as any[], currentConversationId), [tasks, currentConversationId]);
+  // Project tools → Task thread: the newest open task this chat started (else
+  // the newest one it started at all), so the header's menu can open its thread.
+  const taskThread = taskThreadTarget(tasks, conversationId);
+  const taskThreadLink = taskThread ? { taskId: taskThread._id, title: taskThread.title } : null;
 
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -548,53 +574,33 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
     return `${shortDate(createdAt)}, ${hm}`;
   };
 
-  // Dismissible agent-error banners for the selected task.
-  const taskEvents = useQuery(api.taskEvents.listByTask, selectedTask ? { taskId: selectedTask._id } : "skip");
-  const dismissedKey = `fhara-dismissed-errors-${projectId}`;
-  const [dismissedErrors, setDismissedErrors] = useState<Set<string>>(() => {
-    if (typeof window === "undefined") return new Set();
-    try {
-      return new Set(JSON.parse(sessionStorage.getItem(dismissedKey) ?? "[]") as string[]);
-    } catch {
-      return new Set();
-    }
-  });
-  const dismissError = (errorId: string) =>
-    setDismissedErrors((dismissed) => {
-      const next = new Set(dismissed).add(errorId);
-      try {
-        sessionStorage.setItem(dismissedKey, JSON.stringify([...next]));
-      } catch {
-        /* storage denied */
-      }
-      return next;
-    });
-  const taskErrors = (taskEvents ?? []).filter((event: any) => event.type === "task.error");
-
-  const confirmClearChat = async () => {
+  const confirmClearThread = async () => {
     setClearPending(true);
     try {
-      await clearChat({ projectId: projectId as never });
+      await clearThread({ projectId: projectId as never, conversationId: conversationId as never });
       setDraft("");
       setQuote(null);
       queue.clear();
       mentions.setMention(null);
-      toast("success", "Chat cleared");
+      toast("success", "Thread cleared");
       setClearConfirm(null);
     } catch (err) {
-      toast("error", "Failed to clear chat", err instanceof Error ? err.message : "Failed to clear chat");
+      toast("error", "Failed to clear this thread", err instanceof Error ? err.message : "Failed to clear this thread");
     } finally {
       setClearPending(false);
     }
   };
 
   return (
-    <main className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-canvas p-0">
+    <main className="relative flex min-h-0 min-w-0 flex-1 bg-canvas p-0">
+      {/* The chat column; the workspace panel docks beside it (and takes the
+          whole area as a sheet on a phone), so a reload or a draft survives. */}
+      <div className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${tab === "files" ? "max-[979px]:hidden" : ""}`}>
       <QueryBoundary>
         <TeamStatusFeed projectId={projectId} onChange={setLiveStatus} />
       </QueryBoundary>
-      <QueryBoundary fallback={<LegacyPinsFeed projectId={projectId} onChange={setPins} />}>
-        <PinsFeed projectId={projectId} onChange={setPins} />
+      <QueryBoundary>
+        <PinsFeed conversationId={conversationId} onChange={setPins} />
       </QueryBoundary>
 
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-panel">
@@ -602,13 +608,16 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
         project={project as any}
         agents={agents}
         status={status}
-        onTab={handleTabChange}
+        onTab={() => openWorkspace("files")}
         branch={branch}
-        onOpenTask={onSelectTask}
+        onOpenDiff={() => openWorkspace("diff")}
+        onOpenBrowser={() => openWorkspace("browser")}
+        taskThread={taskThreadLink}
+        onOpenTaskThread={() => openTask(taskThreadLink?.taskId ?? null)}
         pins={pins}
         onJumpToPin={(m) => {
           if (m.taskId) {
-            onSelectTask(m.taskId);
+            openTask(m.taskId);
             return;
           }
           setTab("chat");
@@ -616,18 +625,17 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
             if (!scrollToMessageRef.current?.(m._id)) toast("info", "That message is no longer in the loaded chat history.");
           }, 80);
         }}
-        onUnpin={(id) => void togglePin({ messageId: id as never, pinned: false })}
         onOpenAgent={onOpenAgent}
-        onManage={() => project && setManageOpen(true)}
-        onClearChat={() =>
+        onClearThread={() =>
           setClearConfirm({
-            title: "Clear this chat?",
-            message: "Every chat message in this project will be deleted, except pinned messages. Tasks themselves are kept.",
-            confirmLabel: "Clear chat",
-            onOk: () => void confirmClearChat(),
+            title: "Clear this thread?",
+            message: "Every message in this thread will be deleted. The tasks it started are kept.",
+            confirmLabel: "Clear thread",
+            onOk: () => void confirmClearThread(),
           })
         }
         onOpenDrawer={openSidebar}
+        threadTitle={threadTitle}
         formatTime={formatMessageTime}
       />
 
@@ -638,72 +646,57 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
           if (!el) return;
           const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
           nearBottomRef.current = dist <= 120;
-          setShowScrollDown(tab === "chat" && dist > 120);
+          setShowScrollDown(dist > 120);
           if (dist <= 120) markSeen();
         }}
         className="shell-scroll relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-canvas"
       >
-      <div className={tab === "chat" ? "w-full px-4 pb-8 pt-6 sm:px-6 lg:px-8" : "px-4 pb-6 pt-4 sm:px-8 lg:px-10"}>
-        {taskErrors
-          .filter((event: any) => !dismissedErrors.has(String(event._id)))
-          .map((event: any) => (
-            <TaskErrorBanner key={event._id} failureKind={event.payload?.failureKind} message={event.payload?.message} onDismiss={() => dismissError(String(event._id))} />
-          ))}
-        {tab === "chat" ? (
-          <MessageList
-            timeline={timeline}
-            scrollRef={scrollRef}
-            firstNewIndex={firstNewIndex}
-            agents={agents}
-            tasks={tasks}
-            subtasksOf={subtasksOf}
-            pendingItems={pendingItems}
-            projectEvents={projectEvents}
-            projectApprovalMode={(project as any)?.approvalMode ?? "ask"}
-            loading={messages === undefined}
-            showActivityGroups={false}
-            history={history}
-            scrollToMessageRef={scrollToMessageRef}
-            chatSending={chatSending}
-            conversationTyping={conversationTyping}
-            typingAgent={draftingAgent}
-            onSelectTask={onSelectTask}
-            approve={(approvalId) => approve({ approvalId: approvalId as any, ...boundTo(approvalId) })}
-            reject={(approvalId) => reject({ approvalId: approvalId as any, ...boundTo(approvalId) })}
-            hold={(approvalId) => hold({ approvalId: approvalId as any })}
-            respond={(approvalId, decision) => respondCommand({ approvalId: approvalId as any, decision, ...boundTo(approvalId) })}
-            togglePin={(messageId, pinned) => void togglePin({ messageId: messageId as never, pinned })}
-            onPickProposal={(choice) => void handleChooseProposal(choice)}
-            onCreateTaskFrom={createTaskFromMessage}
-            onReply={(m) => setQuote(quoteOf(m, agents))}
-            onEditDraft={(m) => {
-              setDraft(m.content ?? "");
-              mentions.clearMentions();
-              setQuote(null);
-              setTimeout(() => {
-                const input = document.querySelector<HTMLTextAreaElement>("[data-chat-composer-input]");
-                input?.focus();
-                const end = input?.value.length ?? 0;
-                input?.setSelectionRange(end, end);
-              }, 0);
-            }}
-            formatTime={formatMessageTime}
-            taskTitle={taskTitle}
-            blockKey={blockKey}
-          />
-        ) : (
-          <motion.div key={tab} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="pt-4">
-            {tab === "files" ? (
-              <FilesView project={project} />
-            ) : (
-              <TaskBoard projectId={projectId} selectedTaskId={selectedTaskId} onSelectTask={onSelectTask} />
-            )}
-          </motion.div>
-        )}
+      <div className="w-full px-4 pb-8 pt-6 sm:px-6 lg:px-8">
+        <MessageList
+          timeline={timeline}
+          scrollRef={scrollRef}
+          firstNewIndex={firstNewIndex}
+          agents={agents}
+          tasks={tasks}
+          subtasksOf={subtasksOf}
+          pendingItems={pendingItems}
+          projectEvents={threadEvents}
+          projectApprovalMode={(project as any)?.approvalMode ?? "ask"}
+          loading={messages === undefined}
+          showActivityGroups={false}
+          history={history}
+          scrollToMessageRef={scrollToMessageRef}
+          chatSending={chatSending}
+          conversationTyping={conversationTyping}
+          typingAgent={draftingAgent}
+          onSelectTask={openTask}
+          approve={(approvalId) => approve({ approvalId: approvalId as any, ...boundTo(approvalId) })}
+          reject={(approvalId) => reject({ approvalId: approvalId as any, ...boundTo(approvalId) })}
+          hold={(approvalId) => hold({ approvalId: approvalId as any })}
+          respond={(approvalId, decision) => respondCommand({ approvalId: approvalId as any, decision, ...boundTo(approvalId) })}
+          togglePin={(messageId, pinned) => void togglePin({ messageId: messageId as never, pinned })}
+          onPickProposal={(choice) => void handleChooseProposal(choice)}
+          onCreateTaskFrom={createTaskFromMessage}
+          onReply={(m) => setQuote(quoteOf(m, agents))}
+          onEditDraft={(m) => {
+            setDraft(m.content ?? "");
+            mentions.clearMentions();
+            setQuote(null);
+            setTimeout(() => {
+              const input = document.querySelector<HTMLTextAreaElement>("[data-chat-composer-input]");
+              input?.focus();
+              const end = input?.value.length ?? 0;
+              input?.setSelectionRange(end, end);
+            }, 0);
+          }}
+          formatTime={formatMessageTime}
+          taskTitle={taskTitle}
+          blockKey={blockKey}
+        />
       </div>
       </div>
 
-      {showScrollDown && tab === "chat" && (
+      {showScrollDown && (
         <button
           type="button"
           onClick={() => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })}
@@ -718,19 +711,14 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
 
       <ConfirmDialog request={clearConfirm} pending={clearPending} onCancel={() => setClearConfirm(null)} onConfirm={() => clearConfirm?.onOk()} />
       <ConfirmDialog request={trayConfirm} pending={trayBusy !== null} onCancel={() => setTrayConfirm(null)} onConfirm={() => trayConfirm?.onOk()} />
-      {manageOpen && project && (
-        <ManageProjectModal projectId={projectId} project={project as any} onClose={() => setManageOpen(false)} />
-      )}
 
-      {tab === "chat" && (
         <div className="w-full px-4 sm:px-6 lg:px-8">
         <>
           <AutomationHoldLine />
           <DecisionsTray tray={tray} busy={trayBusy} onAction={(item, action) => void runTrayAction(item, action)} />
-          {conversationId && (conversationClosed || conversationId !== currentConversationId) ? (
+          {conversationClosed ? (
             <p role="status" className="shrink-0 border-t border-line bg-panel px-4 py-3 text-[13px] text-ink-3 sm:px-9 lg:px-11">
-              This conversation is no longer active.{" "}
-              <Link href={`/project/${projectId}`} className="text-ink-2 hover:text-ink">Open the project chat</Link>
+              This thread is closed. Start a new thread to keep working.
             </p>
           ) : <ChatComposer
             placeholder={tray.active ? trayPlaceholder(tray.current) : undefined}
@@ -763,6 +751,7 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
             onInsertAgent={mentions.insertAgent}
             onDismissMention={() => mentions.setMention(null)}
             queue={queue.items}
+            contextUsage={threadContextUsage}
             editingId={editingId}
             onEdit={setEditingId}
             onEditContent={queue.update}
@@ -789,7 +778,7 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
             slashCommands={slashEntries}
             stop={replyStop}
             steer={conversationTyping ? { onSteer: (text) => void steerDraft(text), busy: steering } : null}
-            dock={<TaskDock tasks={docked} agents={agents} onOpenTask={onSelectTask} projectId={projectId} />}
+            dock={<TaskDock tasks={docked} agents={agents} onOpenTask={openTask} projectId={projectId} />}
           />}
           {decisions?.pickup && !decisions.pickup.workerOnline && decisions.pickup.queuedTasks + decisions.pickup.pendingMessages > 0 && (
             <p role="status" className="-mt-2 shrink-0 bg-panel px-4 pb-2 text-[12.5px] text-ink-3 sm:px-9 lg:px-11">
@@ -798,8 +787,19 @@ export default function ChatPanel({ projectId, tab, setTab, onSelectTask, onOpen
           )}
         </>
         </div>
-      )}
       </div>
+      </div>
+      {tab === "files" && workspace && (
+        <WorkspacePanel
+          project={project}
+          tabs={workspace.open}
+          tab={workspace.active}
+          onTab={openWorkspace}
+          onCloseTab={closeWorkspace}
+          events={threadEvents as any}
+          taskId={panelTaskId ?? taskThreadLink?.taskId ?? null}
+        />
+      )}
     </main>
   );
 }

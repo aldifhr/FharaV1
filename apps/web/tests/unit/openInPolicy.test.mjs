@@ -45,14 +45,25 @@ test("non-loopback requests are refused", () => {
 
 test("launchers are an allowlist and never a shell string", () => {
   assert.equal(isLauncherId("vscode"), true);
+  assert.equal(isLauncherId("terminal"), true);
   for (const bad of ["bash", "code; rm -rf /", "__proto__", "constructor", "", 1, null]) {
     assert.equal(isLauncherId(bad), false, String(bad));
   }
   assert.deepEqual(launcherCommand("vscode", "/p", "linux"), { file: "code", args: ["/p"] });
-  assert.deepEqual(launcherCommand("cursor", "/p", "darwin"), { file: "cursor", args: ["/p"] });
   assert.deepEqual(launcherCommand("files", "/p", "linux"), { file: "xdg-open", args: ["/p"] });
   assert.deepEqual(launcherCommand("files", "/p", "darwin"), { file: "open", args: ["/p"] });
   assert.deepEqual(launcherCommand("files", "C:\\p", "win32"), { file: "explorer.exe", args: ["C:\\p"] });
+});
+
+test("the terminal launcher only names the folder as the starting directory", () => {
+  // The folder is the terminal's cwd: the command line stays empty, so nothing
+  // but the terminal app itself starts.
+  assert.deepEqual(launcherCommand("terminal", "/p", "darwin"), { file: "open", args: ["-a", "Terminal", "/p"] });
+  assert.deepEqual(launcherCommand("terminal", "C:\\p", "win32"), { file: "wt.exe", args: ["-d", "C:\\p"] });
+  assert.deepEqual(launcherCommand("terminal", "/p", "linux"), {
+    file: "x-terminal-emulator",
+    args: ["--working-directory=/p"],
+  });
 });
 
 test("open-in refuses folders outside the project and worktree roots", async () => {

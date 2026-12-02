@@ -435,7 +435,7 @@ describe("H5 authorization on owned projects", () => {
 });
 
 describe("M10 revoked capabilities (retired roles no longer disabled by sync)", () => {
-  test("sync strips CTO code-review but no longer retires old-role agents", async () => {
+  test("sync keeps CTO code-review (the CTO reviews finished work) but still revokes the retired defaults", async () => {
     const t = makeT();
     const ids = await t.run(async (ctx) => ({
       uiux: await ctx.db.insert("agents", { name: "UX", role: "UI/UX", status: "idle", isEnabled: true }),
@@ -452,8 +452,8 @@ describe("M10 revoked capabilities (retired roles no longer disabled by sync)", 
     // Retired roles are no longer disabled by the sync (they're just not in FIXED_TEAM_SEED_ORDER).
     expect(uiux?.isEnabled).toBe(true);
     expect(lead?.isEnabled).toBe(true);
-    // CTO code-review is still revoked.
-    expect(cto?.capabilities).not.toContain("code-review");
+    // The CTO owns the review node: code-review stays, the retired defaults go.
+    expect(cto?.capabilities).toContain("code-review");
     expect(cto?.capabilities).toContain("my-custom");
     expect(cto?.capabilities).not.toContain("security-audit");
     expect(cto?.capabilities).not.toContain("project-coordination");

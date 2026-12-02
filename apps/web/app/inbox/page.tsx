@@ -6,6 +6,7 @@ import { Link, useSearchParams } from "@/lib/spaRouter";
 import {
   AlertTriangle,
   ArrowUpRight,
+  BellOff,
   Check,
   ClipboardList,
   Clock3,
@@ -17,7 +18,7 @@ import {
   Upload,
 } from "lucide-react";
 import AppShell from "@/components/shell/AppShell";
-import { PageHeader } from "@/components/ui/page-header";
+import { HEADER_ACTION, PageHeader } from "@/components/ui/page-header";
 import { StatusTag } from "@/components/ui/status-tag";
 import { roleLabel } from "@/lib/agentRoles";
 import { useToast } from "@/components/Toasts";
@@ -25,6 +26,7 @@ import McpDraftsSection from "@/components/inbox/McpDraftsSection";
 import ApprovalDiffPreview from "@/components/inbox/ApprovalDiffPreview";
 import { projectHref } from "@/lib/threadTree";
 import { requestThread } from "@/lib/pendingThread";
+import { useUiPref } from "@/lib/uiPrefs";
 
 const KIND_LABEL: Record<string, string> = {
   apply_changes: "Apply changes",
@@ -153,6 +155,10 @@ export default function InboxPage() {
   const startDraft = useMutation(api.issueIntake.start);
   const dismissDraft = useMutation(api.issueIntake.dismiss);
   const mcpDrafts = useQuery(api.taskDrafts.listVisible, {});
+  const needs = useQuery(api.shell.needsYou, projectId ? { projectId: projectId as never } : {}) as
+    | { items: { at: number }[] }
+    | undefined;
+  const [clearedAt, setClearedAt] = useUiPref("attentionClearedAt");
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -226,6 +232,10 @@ export default function InboxPage() {
   };
 
   const total = inbox?.waitingCount ?? 0;
+  // This page lists everything waiting on the user; the bell counts what
+  // arrived after this device's last Clear all, so clearing here only quietens
+  // the bell and leaves the decisions on this page.
+  const fresh = (needs?.items ?? []).filter((item) => item.at > clearedAt).length;
   const drafts = issueDrafts ?? [];
   const loaded = inbox !== undefined && issueDrafts !== undefined && mcpDrafts !== undefined;
   const anything =
@@ -276,6 +286,22 @@ export default function InboxPage() {
                   {total > 0 ? `${total} items waiting` : "All clear"}
                 </p>
               </>
+            }
+            actions={
+              fresh > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClearedAt(Date.now());
+                    toast("success", "Bell cleared");
+                  }}
+                  title="Clear the sidebar bell's count on this device; the items stay here until you decide them."
+                  className={HEADER_ACTION}
+                >
+                  <BellOff size={13} aria-hidden="true" />
+                  Clear all
+                </button>
+              ) : null
             }
           />
 

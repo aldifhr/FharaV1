@@ -1,16 +1,9 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { FharaRuntimeHttpClient } from "@fhara/runtime/browser";
 import { NextRequest, NextResponse } from "@/lib/serverCompat";
-import { api } from "@fhara/runtime/api";
 import { rejectUnsafeRequest } from "@/lib/apiGuard";
-import {
-  PathPolicyError,
-  isDeniedPath,
-  resolveContainedFile,
-  resolveWorkspaceBase,
-} from "@/lib/projectFilesPolicy";
-import { publicFharaRuntimeUrl } from "@/lib/env.client";
+import { PathPolicyError, isDeniedPath, resolveContainedFile } from "@/lib/projectFilesPolicy";
+import { NotFoundError, projectWorkspaceBase } from "@/lib/projectWorkspace";
 
 /**
  * Read-only file listing / preview for a registered project (release audit
@@ -65,28 +58,6 @@ async function collectFiles(base: string, current = base, result: string[] = [])
   return result;
 }
 
-class NotFound extends Error {}
-
-/** The project's workspace directory, from FharaRuntime, realpath'd. */
-async function projectBase(projectId: string): Promise<string> {
-  const runtimeUrl = publicFharaRuntimeUrl();
-  if (!runtimeUrl) throw new Error("FHARA_BACKEND_URL is not configured on the web server.");
-  const client = new FharaRuntimeHttpClient(runtimeUrl);
-  let project: { workspacePath?: string } | null;
-  try {
-    project = (await client.query(api.projects.get, { projectId })) as { workspacePath?: string } | null;
-  } catch {
-    throw new NotFound("Project not found");
-  }
-  if (!project?.workspacePath) throw new NotFound("Project has no workspace");
-  const base = resolveWorkspaceBase(project.workspacePath);
-  try {
-    return await fs.realpath(base);
-  } catch {
-    throw new NotFound("Workspace directory not found");
-  }
-}
-
 export async function GET(request: NextRequest) {
   const rejected = rejectUnsafeRequest(request);
   if (rejected) return rejected;
@@ -95,7 +66,7 @@ export async function GET(request: NextRequest) {
     if (!projectId) {
       return NextResponse.json({ error: "projectId is required" }, { status: 400 });
     }
-    const base = await projectBase(projectId);
+    const base = await projectWorkspaceBase(projectId);
     const filePath = request.nextUrl.searchParams.get("filePath");
 
     if (filePath) {
@@ -139,7 +110,7 @@ export async function GET(request: NextRequest) {
       truncated: false,
     });
   } catch (error) {
-    if (error instanceof NotFound) return NextResponse.json({ error: error.message }, { status: 404 });
+    if (error instanceof NotFoundError) return NextResponse.json({ error: error.message }, { status: 404 });
     if (error instanceof PathPolicyError) return NextResponse.json({ error: error.message }, { status: 403 });
     return NextResponse.json({ error: "Unable to read project files" }, { status: 400 });
   }

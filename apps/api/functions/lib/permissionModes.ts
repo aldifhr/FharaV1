@@ -1,8 +1,9 @@
 import { v } from "@fhara/runtime/values";
 
 /**
- * Permission modes. Each task carries one; the project stores the default for
- * new tasks. Pure and shared by the
+ * Permission modes. Each task carries one, and each chat thread stores the
+ * default its new tasks start in (plan 086); a project holds no default of its
+ * own. Pure and shared by the
  * backend (which re-checks every auto-approval server-side), the worker and
  * the web UI.
  *
@@ -45,19 +46,48 @@ export function normalizePermissionMode(value: unknown): PermissionMode {
     : "supervised";
 }
 
+/** The mode a thread starts in when it has not chosen one (plan 034). */
+export const DEFAULT_PERMISSION_MODE: PermissionMode = "full_access";
+
 /**
- * The project's default for new tasks. Unset: full access, matching the
- * T3Code-style default chosen in plan 034. A project on the legacy
- * `approvalMode: "auto"` switch stays on full access (it already skipped
- * every approval); an explicit `supervised` or `auto_edits` is preserved.
+ * The mode a chat thread carries: the default for a new task created in it.
+ * A thread that has not chosen yet starts in `DEFAULT_PERMISSION_MODE`.
  */
-export function projectDefaultPermissionMode(
-  project: { defaultPermissionMode?: unknown; approvalMode?: unknown } | null | undefined
+export function threadPermissionMode(
+  conversation: { permissionMode?: unknown } | null | undefined
 ): PermissionMode {
-  // Plan 034: a project with no explicit mode starts new tasks in full access.
-  // An explicit mode on the project (or on the task) always wins.
-  if (project?.defaultPermissionMode === undefined) return "full_access";
-  return normalizePermissionMode(project?.defaultPermissionMode);
+  const stored = conversation?.permissionMode ?? undefined;
+  if (stored === undefined) return DEFAULT_PERMISSION_MODE;
+  return normalizePermissionMode(stored);
+}
+
+/**
+ * A project's own mode from plan 020. Nothing writes it any more (the default
+ * belongs to the thread); it is read for a thread that never chose, so such a
+ * thread does not silently loosen, and stops mattering as soon as the thread
+ * picks its own mode.
+ */
+export function legacyProjectPermissionMode(
+  project: { defaultPermissionMode?: unknown } | null | undefined
+): PermissionMode {
+  const stored = project?.defaultPermissionMode ?? undefined;
+  if (stored === undefined) return DEFAULT_PERMISSION_MODE;
+  return normalizePermissionMode(stored);
+}
+
+/**
+ * The mode a new task starts in: what the caller asked for, else the thread's
+ * own mode, else the project's legacy value, else the default.
+ */
+export function resolvedPermissionMode(input: {
+  requested?: unknown;
+  conversation?: { permissionMode?: unknown } | null;
+  project?: { defaultPermissionMode?: unknown } | null;
+}): PermissionMode {
+  if (input.requested !== undefined) return normalizePermissionMode(input.requested);
+  const thread = input.conversation?.permissionMode ?? undefined;
+  if (thread !== undefined) return normalizePermissionMode(thread);
+  return legacyProjectPermissionMode(input.project);
 }
 
 export type ApprovalKind = "apply_changes" | "git_push" | "run_command" | "merge_pr";

@@ -144,9 +144,6 @@
   "apps/web/components/sidebar/AgentForms.tsx": {
     "tint": 2
   },
-  "apps/web/components/sidebar/ProjectList.tsx": {
-    "pulse": 2
-  },
   "apps/web/components/team/CollaborationSection.tsx": {
     "pulse": 1
   },

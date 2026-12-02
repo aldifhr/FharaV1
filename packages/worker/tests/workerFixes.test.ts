@@ -30,6 +30,8 @@ const mock = vi.hoisted(() => ({
   verifyCalls: 0,
   /** Errors returned (in order) by fix_* code_change nodes instead of a change. */
   fixFailures: [] as string[],
+  /** Fix_* code_change nodes complete ("No file changes needed") without staging a change. */
+  fixNoChange: false,
   /** Error every non-fix code_change node returns instead of a change (a no-op run). */
   implFailure: null as string | null,
 }));
@@ -49,6 +51,9 @@ vi.mock("../src/execution/agentExecutor", () => ({
     });
     if (input.subtask.kind === "code_change" && input.subtask.key.startsWith("fix_") && mock.fixFailures.length > 0) {
       return { status: "failed", error: mock.fixFailures.shift()! };
+    }
+    if (input.subtask.kind === "code_change" && input.subtask.key.startsWith("fix_") && mock.fixNoChange) {
+      return { status: "completed", output: "No file changes needed for this task.", meta: { filePaths: [] } };
     }
     if (input.subtask.kind === "code_change" && mock.implFailure && !input.subtask.key.startsWith("fix_")) {
       return { status: "failed", error: mock.implFailure };
@@ -176,6 +181,7 @@ beforeEach(async () => {
   mock.verifyResults = [];
   mock.verifyCalls = 0;
   mock.fixFailures = [];
+  mock.fixNoChange = false;
   mock.implFailure = null;
 });
 
@@ -457,6 +463,17 @@ describe("QA policy", () => {
     expect(captured.completions.at(-1)?.status).toBe("failed");
   });
 
+  it("blocked QA fails a verification-only task even when optional QA is configured", async () => {
+    mock.qaVerdicts = ["blocked"];
+    const { deps, captured, task } = createDeps({
+      plan: planOf([node("qa", "qa", "browser-testing")]),
+      agents: [QA],
+    });
+    await processTask(task, deps);
+    expect(captured.events.some((event) => event.type === "qa.blocked" && event.payload.required === true)).toBe(true);
+    expect(captured.completions.at(-1)?.status).toBe("failed");
+  });
+
   it("a QA failure is fixed by the UI owner, scoped to its allowedPaths, at most 1 round", async () => {
     mock.qaVerdicts = ["failed", "failed", "failed"];
     const { deps, captured, task } = createDeps({ plan: qaPlan(), agents: [FRONTEND, BACKEND, QA], permissionMode: "full_access" });
@@ -604,6 +621,30 @@ describe("live test 4: env-aware verify loop", () => {
     const last = captured.completions.at(-1);
     expect(last?.status).toBe("failed");
     expect(last?.errorMessage ?? "").toMatch(/no change|same|repeat/i);
+  });
+
+  it("a fixer that completes without staging anything ends verify as failed at that attempt, never a replan", async () => {
+    mock.verifyResults = ["failed", "failed", "failed"];
+    mock.fixNoChange = true;
+    const { deps, captured, task } = createDeps({
+      // The owner's scope claims the file the failed check is attributed to,
+      // so the loop can pin a fixer to it.
+      plan: planOf([node("implement", "code_change", "frontend-development", [], { allowedPaths: ["implement.txt"] })]),
+      agents: [FRONTEND],
+      policy: { maxReplans: 3, maxReviewIterations: 2 },
+    });
+    await processTask(task, deps);
+    // The one fix round changed nothing: a second round on the same content
+    // could only report the same failure (live run: framer-motion was never
+    // installed, so two rounds were spent and the run replanned into a
+    // lockfile subtask no fixer could deliver).
+    const fixes = mock.executed.filter((e) => e.key.startsWith("fix_verify_")).map((e) => e.key);
+    expect(fixes).toEqual(["fix_verify_1"]);
+    expect(captured.events.some((e) => e.type === "verification.fix_no_change")).toBe(true);
+    expect(captured.events.some((e) => e.type === "plan.replanned")).toBe(false);
+    const last = captured.completions.at(-1);
+    expect(last?.status).toBe("failed");
+    expect(last?.errorMessage ?? "").toMatch(/produced no file change/);
   });
 
   it("a no-op implementation (No effective change, nothing staged) ends done with task.no_change, never a replan or failure", async () => {

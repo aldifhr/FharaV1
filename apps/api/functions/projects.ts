@@ -37,7 +37,6 @@ export const create = mutation({
     qaUrl: v.optional(v.string()),
     devUrl: v.optional(v.string()),
     approvalMode: v.optional(v.union(v.literal("ask"), v.literal("auto"))),
-    defaultPermissionMode: v.optional(permissionModeValidator),
     /** Base branch for task worktrees; omitted/empty = auto-detect. */
     mainBranch: v.optional(v.string()),
   },
@@ -57,7 +56,6 @@ export const create = mutation({
     // the caller did not give.
     const defaults = await loadNewProjectDefaults(ctx);
     const approvalMode = args.approvalMode ?? defaults.approvalMode;
-    const defaultPermissionMode = args.defaultPermissionMode ?? defaults.defaultPermissionMode;
     const baseBranch = mainBranch ?? defaults.mainBranch;
     const projectId = await ctx.db.insert("projects", {
       name,
@@ -67,7 +65,6 @@ export const create = mutation({
       ...(args.devUrl ? { devUrl: args.devUrl.trim() } : {}),
       ...(viewerId ? { ownerId: viewerId } : {}),
       ...(approvalMode ? { approvalMode } : {}),
-      ...(defaultPermissionMode ? { defaultPermissionMode } : {}),
       ...(baseBranch ? { mainBranch: baseBranch } : {}),
       ...(defaults.planReview ? { planReview: defaults.planReview } : {}),
       ...(defaults.prFeedbackReactions ? { prFeedbackReactions: true } : {}),
@@ -267,8 +264,6 @@ export const PROJECT_CASCADE = [
   { table: "scheduledTasks", index: "by_project" },
   { table: "issueDrafts", index: "by_project" },
   { table: "subtaskLive", index: "by_project" },
-  { table: "threadStreams", index: "by_project" },
-  { table: "eventBodies", index: "by_project" },
   { table: "executionObservations", index: "by_project" },
   { table: "executions", index: "by_project" },
   { table: "evaluations", index: "by_project" },

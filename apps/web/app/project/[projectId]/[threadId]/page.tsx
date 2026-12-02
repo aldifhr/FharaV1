@@ -1,19 +1,12 @@
-import WorkspaceShell from "@/app/WorkspaceClient";
-import ChatSection from "../ChatSection";
-import { useParams } from "@/lib/spaRouter";
+import { redirect, useParams } from "@/lib/spaRouter";
+import { projectHref } from "@/lib/threadTree";
 
 /**
- * Deep link to a thread in a project (`/project/:projectId/:threadId`).
- * A task thread (a `tasks` row) opens its thread panel; a
- * conversation (project chat) shows the workspace chat. The id rides as a
- * path segment so the link is shareable and survives reload — the same
- * workspace shell renders, only the open thread differs.
+ * The URL threads had before they were given a segment of their own
+ * (`/project/:projectId/:threadId`): a link or a bookmark saved from then still
+ * opens its thread, at the address it has now.
  */
-export default function ProjectThreadPage() {
+export default function LegacyThreadPage() {
   const { projectId, threadId } = useParams<{ projectId: string; threadId: string }>();
-  return (
-    <WorkspaceShell projectId={projectId} threadId={threadId}>
-      <ChatSection />
-    </WorkspaceShell>
-  );
+  redirect(`${projectHref(projectId)}/thread/${threadId}`);
 }

@@ -57,6 +57,19 @@ export function capabilityOfRole(role: string | undefined): string | null {
 }
 
 /**
+ * Structured verification intent or an explicitly mentioned browser-QA owner.
+ * The chat `testing` subtype is NOT verification: it is the run-command offer
+ * ("tolong jalankan tes" → `npm run test`), which must stay a shell task.
+ */
+export function isBrowserVerificationHint(hint: RoutingHint | null | undefined): boolean {
+  return Boolean(
+    hint?.domain === "verification" ||
+      hint?.kind === "verification" ||
+      (hint?.hard === true && capabilityOfRole(hint.role) === CAPABILITY.BROWSER_TESTING)
+  );
+}
+
+/**
  * The task's classification with the hint applied. `base` is the text
  * classifier's result (still computed for complexity, concerns and the
  * hard rules).

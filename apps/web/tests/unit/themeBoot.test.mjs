@@ -60,6 +60,52 @@ test("Sky is kept with no legacy key even when the OS prefers dark", () => {
   assert.equal(result.classes.has("dark"), false);
 });
 
+test("a retired palette falls back to Paper instead of breaking the boot", () => {
+  for (const retired of ["bubblegum-pink", "soft-mint"]) {
+    const result = bootWith({ stored: { "fhara-theme": retired }, osDark: false });
+    assert.equal(result.attrs["data-palette"], "paper");
+    assert.equal(result.attrs["data-theme"], "light");
+    assert.equal(result.style.colorScheme, "light");
+    assert.equal(result.classes.has("dark"), false);
+  }
+});
+
+test("Ink survives a reload and stays a dark palette", () => {
+  const result = bootWith({ stored: { "fhara-theme": "ink" }, osDark: false });
+  assert.equal(result.stored["fhara-theme"], "ink");
+  assert.equal(result.attrs["data-palette"], "ink");
+  assert.equal(result.attrs["data-theme"], "dark");
+  assert.equal(result.style.colorScheme, "dark");
+  assert.equal(result.classes.has("dark"), true);
+});
+
+test("Flamingo survives a reload and stays a light palette", () => {
+  const result = bootWith({ stored: { "fhara-theme": "flamingo" }, osDark: true });
+  assert.equal(result.stored["fhara-theme"], "flamingo");
+  assert.equal(result.attrs["data-palette"], "flamingo");
+  assert.equal(result.attrs["data-theme"], "light");
+  assert.equal(result.style.colorScheme, "light");
+  assert.equal(result.classes.has("dark"), false);
+});
+
+test("Glacier survives a reload and stays a light palette", () => {
+  const result = bootWith({ stored: { "fhara-theme": "glacier" }, osDark: true });
+  assert.equal(result.stored["fhara-theme"], "glacier");
+  assert.equal(result.attrs["data-palette"], "glacier");
+  assert.equal(result.attrs["data-theme"], "light");
+  assert.equal(result.style.colorScheme, "light");
+  assert.equal(result.classes.has("dark"), false);
+});
+
+test("Lagoon survives a reload and stays a light palette", () => {
+  const result = bootWith({ stored: { "fhara-theme": "lagoon" }, osDark: true });
+  assert.equal(result.stored["fhara-theme"], "lagoon");
+  assert.equal(result.attrs["data-palette"], "lagoon");
+  assert.equal(result.attrs["data-theme"], "light");
+  assert.equal(result.style.colorScheme, "light");
+  assert.equal(result.classes.has("dark"), false);
+});
+
 test("Paper and Graphite still boot as before", () => {
   const paper = bootWith({ stored: { "fhara-theme": "light" }, osDark: true });
   assert.equal(paper.attrs["data-palette"], "paper");

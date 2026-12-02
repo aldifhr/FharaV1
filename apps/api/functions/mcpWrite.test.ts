@@ -115,18 +115,18 @@ describe("duplicate clientRequestId", () => {
 });
 
 describe("permission modes", () => {
-  test("the pure policy: start only when approved, full access and not from chat; never looser than the project", () => {
+  test("the pure policy: start only when approved, full access and not from chat; never looser than the ceiling", () => {
     const base = { approved: true, fromChat: false };
-    expect(mcpTaskStartDecision({ ...base, projectMode: "full_access" }).kind).toBe("start");
-    expect(mcpTaskStartDecision({ ...base, projectMode: "auto_edits" }).kind).toBe("draft");
-    expect(mcpTaskStartDecision({ ...base, projectMode: "supervised" }).kind).toBe("draft");
-    expect(mcpTaskStartDecision({ ...base, projectMode: "full_access", approved: false }).kind).toBe("draft");
-    expect(mcpTaskStartDecision({ ...base, projectMode: "full_access", fromChat: true }).kind).toBe("draft");
-    expect(mcpTaskStartDecision({ ...base, projectMode: "full_access", requestedMode: "supervised" })).toMatchObject({
+    expect(mcpTaskStartDecision({ ...base, ceiling: "full_access" }).kind).toBe("start");
+    expect(mcpTaskStartDecision({ ...base, ceiling: "auto_edits" }).kind).toBe("draft");
+    expect(mcpTaskStartDecision({ ...base, ceiling: "supervised" }).kind).toBe("draft");
+    expect(mcpTaskStartDecision({ ...base, ceiling: "full_access", approved: false }).kind).toBe("draft");
+    expect(mcpTaskStartDecision({ ...base, ceiling: "full_access", fromChat: true }).kind).toBe("draft");
+    expect(mcpTaskStartDecision({ ...base, ceiling: "full_access", requestedMode: "supervised" })).toMatchObject({
       kind: "start",
       mode: "supervised",
     });
-    expect(mcpTaskStartDecision({ ...base, projectMode: "auto_edits", requestedMode: "full_access" })).toMatchObject({
+    expect(mcpTaskStartDecision({ ...base, ceiling: "auto_edits", requestedMode: "full_access" })).toMatchObject({
       kind: "refused",
       reason: "permission_mode_escalation",
     });

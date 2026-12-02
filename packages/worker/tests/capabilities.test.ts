@@ -89,6 +89,24 @@ describe("capability routing", () => {
   });
 });
 
+describe("the CTO owns the review node", () => {
+  const cto = { _id: "c", name: "CTO", role: "cto", capabilities: ["architecture", "code-review"], priority: 9 };
+  const backend = { _id: "b", name: "Backend", role: "backend", capabilities: ["backend-development", "code-review"], priority: 8 };
+  const qa = { _id: "q", name: "QA", role: "qa", capabilities: ["browser-testing", "code-review"], priority: 7 };
+
+  it("routes the finished-work review to the CTO, not QA or the implementer", () => {
+    expect(routeCapability("code-review", [backend, qa, cto])?._id).toBe("c");
+  });
+
+  it("keeps the CTO read-only: code-review does not hand it implementation work", () => {
+    expect(
+      routeCapability("frontend-development", [
+        { _id: "c", name: "CTO", role: "cto", capabilities: ["frontend-development"], priority: 9 },
+      ])
+    ).toBeNull();
+  });
+});
+
 describe("capability routing enforces the role's actual tools", () => {
   const cto = { _id: "c", name: "CTO", role: "cto", capabilities: ["shell-execution"], priority: 9 };
   const qa = { _id: "q", name: "QA", role: "qa", capabilities: ["shell-execution", "test-run"], supportedTools: ["run_command"], priority: 7 };

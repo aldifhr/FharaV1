@@ -1,9 +1,9 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
-import type { Id } from "@fhara/runtime/data";
+import type { Id } from "./_generated/dataModel";
 import {
   OPTION_PREVIEW_CSP,
   autoPickDraft,
@@ -26,7 +26,7 @@ const OPTIONS = [
   { id: "REF", title: "Current page", kind: "markdown" as const, markdown: "today", reference: true },
 ];
 
-async function seed(t: ReturnType<typeof runtimeTest>, project: { optionsReviewSkipRoles?: string[] } = {}) {
+async function seed(t: ReturnType<typeof convexTest>, project: { optionsReviewSkipRoles?: string[] } = {}) {
   return await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p", ...project });
     const taskId = await ctx.db.insert("tasks", {
@@ -41,7 +41,7 @@ async function seed(t: ReturnType<typeof runtimeTest>, project: { optionsReviewS
   });
 }
 
-async function createReview(t: ReturnType<typeof runtimeTest>, ids: { projectId: any; taskId: any }, extra: Record<string, unknown> = {}) {
+async function createReview(t: ReturnType<typeof convexTest>, ids: { projectId: any; taskId: any }, extra: Record<string, unknown> = {}) {
   process.env.FHARA_SERVICE_TOKEN = SERVICE_TOKEN;
   return (await t.action(api.worker.createOptionReview, {
     workerToken: SERVICE_TOKEN,
@@ -118,9 +118,9 @@ describe("lib/optionsReview", () => {
   });
 });
 
-describe("optionReviews (FharaRuntime)", () => {
+describe("optionReviews (Convex)", () => {
   test("create stores a pending review and one options card; saveDraft never answers", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const ids = await seed(t);
     const created = await createReview(t, ids);
     expect(created.status).toBe("pending");
@@ -155,7 +155,7 @@ describe("optionReviews (FharaRuntime)", () => {
   });
 
   test("submit answers once, a repeated identical submit is idempotent, a different one is refused", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const ids = await seed(t);
     const { reviewId } = await createReview(t, ids);
     const draft = { pickedIds: ["A"], notes: [], reply: "Go with the table" };
@@ -179,7 +179,7 @@ describe("optionReviews (FharaRuntime)", () => {
   });
 
   test("submit refuses an empty answer and an unknown option", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const ids = await seed(t);
     const { reviewId } = await createReview(t, ids);
     await expect(t.mutation(api.optionReviews.submit, { reviewId, revision: 0, draft: { pickedIds: [], notes: [] } })).rejects.toThrow(/Pick an option/);
@@ -189,7 +189,7 @@ describe("optionReviews (FharaRuntime)", () => {
   });
 
   test("a project that skips the role auto-picks the recommended option at create", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const ids = await seed(t, { optionsReviewSkipRoles: ["designer"] });
     const created = await createReview(t, ids);
     expect(created.status).toBe("auto");
@@ -205,7 +205,7 @@ describe("optionReviews (FharaRuntime)", () => {
   });
 
   test("setSkipRoles normalizes and clears", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const ids = await seed(t);
     expect((await t.mutation(api.optionReviews.setSkipRoles, { projectId: ids.projectId, roles: [" Designer ", "designer", ""] })).roles).toEqual([
       "designer",
@@ -216,7 +216,7 @@ describe("optionReviews (FharaRuntime)", () => {
   });
 
   test("create refuses active html, a lost lease and a terminal task", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const ids = await seed(t);
     await expect(
       createReview(t, ids, { options: [{ id: "A", title: "x", kind: "html", html: "<p onclick=\"a()\">x</p>" }], recommended: undefined })

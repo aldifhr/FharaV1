@@ -1,9 +1,9 @@
 
 import { type FormEvent, useEffect, useState } from "react";
 import { createContext, useCallback, useContext } from "react";
-import { useMutation } from "@fhara/runtime/react";
+import { useMutation } from "convex/react";
 import { useRouter } from "@/lib/spaRouter";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../api/functions/_generated/api";
 import { AlertCircle, FolderOpen } from "lucide-react";
 import Modal from "./Modal";
 import InitialAvatar from "./InitialAvatar";

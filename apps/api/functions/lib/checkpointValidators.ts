@@ -3,7 +3,7 @@
  * task worktree, lib/checkpointRefs.ts). Kept out of schema.ts, which is at
  * its line budget.
  */
-import { v } from "@fhara/runtime/values";
+import { v } from "convex/values";
 
 /** One changed path since the previous checkpoint (`git diff --numstat -z`, vendor/goat/diffs.ts). */
 export const checkpointFileValidator = v.object({

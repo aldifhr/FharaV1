@@ -8,8 +8,8 @@
  * document but `/documents`, and nothing there approves, pushes or runs, so no
  * approval row sits behind a save.
  */
-import { defineTable } from "@fhara/runtime/server";
-import { v } from "@fhara/runtime/values";
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
 
 export const documentFields = {
   title: v.string(),

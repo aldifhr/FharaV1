@@ -1,6 +1,6 @@
 # `apps/api/functions` — backend
 
-Fhara runtime backend: schema, public queries/mutations for the UI, internal functions
+Convex backend: schema, public queries/mutations for the UI, internal functions
 for the worker, credential encryption, provider selection, and migrations.
 
 Read the root [`AGENTS.md`](../../AGENTS.md) first. Its "Non-negotiable" rules
@@ -24,14 +24,14 @@ apply here with full force — this is the surface that holds credentials.
 
 ## Layout
 
-Every `.ts` file under `runtime/` is a Fhara runtime module, and its path is the
+Every `.ts` file under `functions/` is a Convex module, and its path is the
 function path (`chat.ts` → `api.chat.*`). Public and internal functions stay
 in the top-level feature modules; pure helpers that define no functions live
 under `lib/`, so moving logic there never changes a function path.
 
 | Path | Holds |
 | --- | --- |
-| `lib/roles.ts` | Single source for the seven team roles (cto, lead, frontend, backend, devops, qa, designer — labels, registry fields, capabilities, tools, chip colours, prompt keys, retired/legacy aliases). Pure TS: imported by the web app (`@/api/functions/lib/roles`) and meant for the worker too. |
+| `lib/roles.ts` | Single source for the eight team roles (cto, lead, frontend, backend, devops, qa, designer, growth — labels, registry fields, capabilities, tools, chip colours, prompt keys, retired/legacy aliases). Pure TS: imported by the web app (`@/api/functions/lib/roles`) and meant for the worker too. |
 | `lib/prompts/` | All backend LLM prompt text: `chat.ts` (chat loop, CTO assignment, classifier, responder chooser), `agents.ts` (seed personas), `enhance.ts` (prompt enhancer). Change wording only here. |
 | `lib/chat/` | `chat.ts` internals: intent shapes/parser, team selection, LLM client, tool-call stripping, repo snapshot (`"use node"`), and `repoTools.ts` (read-only repo tool contract, bounded tool loop and shared per-turn budget for grounded chat replies). |
 | `lib/authz.ts` | Conditional ownership checks (`assertProjectAccess`, `canViewProject`, …). |
@@ -86,19 +86,19 @@ auth provider by design (recorded decision in `README.md` and `ROADMAP.md`).
 | `rotateEncryptionKeys` | internalMutation | Re-encrypts every stored key under a new `PROVIDER_ENCRYPTION_KEY`. |
 
 - Migrations must be idempotent and safe to run twice.
-- `PROVIDER_ENCRYPTION_KEY` lives in the Fhara runtime deployment env **and** the worker
-  env with the same value. A mismatch fails every provider call with an explicit
+- `PROVIDER_ENCRYPTION_KEY` lives in the Convex deployment env (`npx convex env set`)
+  **and** the worker env with the same value. A mismatch fails every provider call with an explicit
   decryption error; that is intentional, not a bug to paper over.
 - Do not delete or rewrite a migration that may have run on a deployment. Add the
   next one and update `verifyMigration`.
 
 ## Tests
 
-`local-test` runs the real functions in memory — no deployment, no codegen.
+`convex-test` runs the real functions in memory — no deployment, no codegen.
 
 ```
 npm run --workspace=@fhara/api test
-npx --workspace=@fhara/api vitest run runtime/securityInvariants.test.ts
+npx --workspace=@fhara/api vitest run functions/securityInvariants.test.ts
 ```
 
 `securityInvariants.test.ts` protects three things the worker suite cannot reach:
@@ -128,7 +128,7 @@ Every agent answering in chat — the CTO, the teammates it hands off to by
 tools (`list_files`, `grep`, `read_file`; max 6 calls per reply, max 12
 across all agents in one chat turn — `MAX_REPO_TOOL_CALLS_PER_CHAT`; agents
 left after the budget runs out answer without tools). Availability is
-checked once per turn. A Fhara runtime action cannot read the
+checked once per turn. A Convex action cannot read the
 user's repository, so each call is queued in `repoToolCalls`
 (`repoTools.ts`), claimed by an online worker through the token-gated
 `worker.claimRepoToolCall` / `completeRepoToolCall`, run in the project

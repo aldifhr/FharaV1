@@ -48,8 +48,8 @@ describe("personal chat with no project", () => {
     expect(system).toMatch(/Do not mention the repo, attaching a project, or that you have not checked anything, unless the user asks about their own code/);
   });
 
-  test("no boundary recital: the unedited seed persona (FharaRuntime, 'Boundaries: no UI work') is left out", () => {
-    expect(system).not.toContain("FharaRuntime");
+  test("no boundary recital: the unedited seed persona (Convex, 'Boundaries: no UI work') is left out", () => {
+    expect(system).not.toContain("Convex");
     expect(system).not.toContain("Boundaries:");
     expect(system).not.toContain("no UI work");
     expect(system).toContain("Never recite your scope, boundaries or what you are not, unless the user asks what you can't do.");
@@ -111,7 +111,7 @@ describe("roles", () => {
     expect(roleChatSummary("Backend")).toBe(ROLES.backend.chatSummary);
     expect(roleChatSummary("backend")).toBe(ROLES.backend.chatSummary);
     expect(roleChatSummary("Security")).toBe(ROLES.backend.chatSummary);
-    expect(ROLES.backend.hint).toContain("FharaRuntime functions, schema, validation");
+    expect(ROLES.backend.hint).toContain("Convex functions, schema, validation");
   });
 
   test("seed detection", () => {

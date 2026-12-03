@@ -1,5 +1,5 @@
-import { useQuery } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useQuery } from "convex/react";
+import { api } from "../../../api/functions/_generated/api";
 import { StatusTag } from "../ui/status-tag";
 
 /**

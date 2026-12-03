@@ -6,15 +6,15 @@
  * that calls the user's LLM endpoint.
  *
  * Why Node (same as reviewerNode.ts): from the default
- * FharaRuntime runtime a plain `http://<ip>:<port>` OpenAI-compatible gateway
+ * Convex runtime a plain `http://<ip>:<port>` OpenAI-compatible gateway
  * answered "LLM request failed: 404" while the "use node" chat reached it
  * with the same config. The call now goes through lib/chat/llm, which tries
  * the base URL with and without /v1, routes every non-anthropic kind to
  * chat completions, and names status, kind, host and model on failure.
  */
-import { action } from "@fhara/runtime/functions";
-import { internal } from "@fhara/runtime/api";
-import { v } from "@fhara/runtime/values";
+import { action } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { v } from "convex/values";
 import { assertServiceToken } from "./lib/authz";
 import { completeWithAgent, resolveConfigFromProviders } from "./lib/chat/llm";
 import { ENHANCEMENT_SYSTEM_PROMPT, enhancementUserMessage } from "./lib/prompts/enhance";

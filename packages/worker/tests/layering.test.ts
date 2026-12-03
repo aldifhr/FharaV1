@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
  * import only from its own layer or a LOWER one (type-only imports count).
  *
  *   0 foundation   types/ prompts/ utils/
- *   1 infra        llm/ effects/ governance/ context/ workerApi runtimeClient (+ @/api)
+ *   1 infra        llm/ effects/ governance/ context/ workerApi convexClient (+ @/api)
  *   2 tools        tools/ (git, fs, process, browser) mcp/
  *   3 execution    execution/
  *   4 orchestrator orchestrator/ scheduler/ router/
@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
  * i.e. tools ← execution ← orchestrator ← services. A new top-level
  * directory must be added to LAYERS before it can be imported.
  *
- * Pure shared modules from apps/api (no FharaRuntime/Node/DOM APIs) listed in
+ * Pure shared modules from apps/api (no Convex/Node/DOM APIs) listed in
  * SHARED_FOUNDATION count as foundation, so utils/ may read the shared role
  * registry.
  */
@@ -30,7 +30,7 @@ const LAYERS: Record<string, number> = {
   governance: 1,
   context: 1,
   workerApi: 1,
-  runtimeClient: 1,
+  convexClient: 1,
   "@api": 1,
   // Vendored third-party code (threadbear safe-git): infra, imports only @api.
   vendor: 1,
@@ -60,7 +60,7 @@ const SHARED_FOUNDATION = new Set([
   "functions/lib/brief",
   // Skill v2: pure skill prompt helpers (PromptSkill type, budgets).
   "functions/lib/skills",
-  // Pure shared helpers (no FharaRuntime APIs): plan validation + estimate +
+  // Pure shared helpers (no Convex APIs): plan validation + estimate +
   // plan-review policy run on both sides.
   "functions/lib/ownershipPaths",
   "functions/lib/planValidation",
@@ -117,10 +117,12 @@ function targetUnit(fromRelative: string, specifier: string): string | null {
     const apiPath = specifier.replace(/^@\/?api\//, "").replace(/\.ts$/, "");
     return SHARED_FOUNDATION.has(apiPath) ? "types" : "@api";
   }
-  if (specifier.startsWith("@fhara/runtime")) return "@api";
   if (specifier.startsWith("@/")) return unitOf(specifier.slice(2));
   if (specifier.startsWith(".")) {
     const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(fromRelative), specifier));
+    // The worker reaches the backend's generated types and the api helpers
+    // through the relative path into apps/api/functions, which is the api layer.
+    if (resolved.includes("apps/api/functions/")) return "@api";
     return unitOf(resolved.endsWith(".ts") ? resolved : `${resolved}.ts`);
   }
   return null;
@@ -167,7 +169,7 @@ describe("worker layering", () => {
     expect(targetUnit("execution/x.ts", "../orchestrator/types")).toBe("orchestrator");
     expect(targetUnit("services/runner/a.ts", "./types")).toBe("services");
     expect(targetUnit("utils/x.ts", "@/api/functions/lib/roles")).toBe("types");
-    expect(targetUnit("utils/x.ts", "@fhara/runtime/api")).toBe("@api");
+    expect(targetUnit("utils/x.ts", "../../../apps/api/functions/_generated/api")).toBe("@api");
     expect(importsOf('import type { A } from "@/types";\nexport { b } from "./b";')).toEqual(["@/types", "./b"]);
   });
 });

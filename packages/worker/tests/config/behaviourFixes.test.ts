@@ -179,7 +179,7 @@ describe("B6: the worker decrypts with PROVIDER_ENCRYPTION_KEY_OLD during a rota
 });
 
 describe("B7: one workspace-path resolver", () => {
-  it("worker, web and FharaRuntime node resolve a project the same way from the same root and anchor", async () => {
+  it("worker, web and Convex node resolve a project the same way from the same root and anchor", async () => {
     const nodePath = await import("node:path");
     const { resolveWorkspacePath } = await import("@/services/runner/setup");
     const { WORKER_DIR } = await import("@/utils/rootEnv");
@@ -236,13 +236,13 @@ describe("startup: .env is loaded before any module-load read; the log shows the
     expect(others).toEqual([]);
   });
 
-  it("the listening line reads FHARA_BACKEND_URL with its FHARA_BACKEND_URL alias", async () => {
+  it("the listening line reads CONVEX_URL with its legacy alias", async () => {
     const { wenv } = await import("@fhara/config/worker");
-    expect(wenv("FHARA_BACKEND_URL", { FHARA_BACKEND_URL: "http://legacy" })).toBe("http://legacy");
+    expect(wenv("CONVEX_URL", { FHARA_BACKEND_URL: "http://legacy" })).toBe("http://legacy");
     const fs = await import("node:fs");
     const nodePath = await import("node:path");
     const index = fs.readFileSync(nodePath.resolve(import.meta.dirname, "../../src/index.ts"), "utf8");
-    expect(index).toContain('listening: runtime=${wenv("FHARA_BACKEND_URL")}');
+    expect(index).toContain('listening: runtime=${wenv("CONVEX_URL")}');
   });
 });
 

@@ -4,8 +4,8 @@
  * subtasks and its pushes). Read-only: no status change, no event, and it never
  * gates `done` — a task may end on purpose with work still open.
  */
-import { query } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { query } from "./_generated/server";
+import { v } from "convex/values";
 import { getVisibleTask } from "./lib/authz";
 import {
   taskLeftoversForTask,

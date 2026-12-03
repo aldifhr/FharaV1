@@ -1,9 +1,9 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
-import type { Id } from "@fhara/runtime/data";
+import type { Id } from "./_generated/dataModel";
 import {
   isMissedFixedTimeRun,
   isSameSchedule,
@@ -92,7 +92,7 @@ const START = Date.UTC(2026, 10, 12, 1, 0);
  */
 async function setup(now = START) {
   vi.setSystemTime(now - 1_000);
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
     const conversationId = await ctx.db.insert("conversations", { projectId, kind: "project", status: "active", createdAt: 1 });
@@ -131,10 +131,24 @@ describe("scheduledTasks tick", () => {
     const created = await tasks(t);
     expect(created).toHaveLength(1);
     expect(created[0]).toMatchObject({ command: "update dependencies", status: "queued", idempotencyKey: `sched:${id}:${dueAt}` });
+    // Nobody is watching a clock fire, so a schedule with no pick starts supervised.
+    expect(created[0].permissionMode).toBe("supervised");
     const r = await runs(t);
     expect(r).toHaveLength(1);
     expect(r[0]).toMatchObject({ status: "dispatched", dueAt, taskId: created[0]._id });
     expect(await nextOf(t, id)).toBe(now + HOUR);
+  });
+
+  test("a scheduled run keeps the mode its target picked", async () => {
+    const { t, projectId } = await setup();
+    const id = await t.mutation(api.scheduledTasks.create, {
+      projectId,
+      name: "Nightly deps",
+      schedule: { type: "interval", everyMs: HOUR },
+      target: { kind: "task", command: "update dependencies", permissionMode: "full_access" },
+    });
+    await t.mutation(internal.scheduledTasks.tick, { now: (await nextOf(t, id))! });
+    expect((await tasks(t))[0]).toMatchObject({ command: "update dependencies", permissionMode: "full_access" });
   });
 
   test("held = no fire: the occurrence records held and is skipped; resuming fires the next", async () => {

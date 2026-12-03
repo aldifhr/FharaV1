@@ -6,8 +6,8 @@
  * The gauge lives beside Send, so it follows the thread the composer sends
  * into: a task thread when one is open, else the project conversation.
  */
-import { useQuery } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useQuery } from "convex/react";
+import { api } from "../../../api/functions/_generated/api";
 import type { ThreadContextUsage } from "@/lib/threadContextLabel";
 
 export function useThreadContextUsage(input: {

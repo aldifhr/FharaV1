@@ -74,6 +74,17 @@ function toPosix(file: string): string {
   return file.replace(/\\/g, "/").replace(/^\.\//, "");
 }
 
+/**
+ * `path.resolve` keeps a symlinked prefix (`/tmp` on macOS is `/private/tmp`),
+ * while git reports the canonical path. Comparing the two makes a workspace
+ * look like it sits outside its own repository, so every path here goes
+ * through the real path first.
+ */
+export async function realWorkspacePath(target: string): Promise<string> {
+  const resolved = path.resolve(target);
+  return fs.realpath(resolved).catch(() => resolved);
+}
+
 /** Paths in `git status --porcelain=v1 -z` output: [path, deleted]. */
 export function parsePorcelainZ(raw: string): Array<{ path: string; deleted: boolean }> {
   const entries: Array<{ path: string; deleted: boolean }> = [];
@@ -107,10 +118,10 @@ export async function createBaselineTree(params: {
   /** Workspace-relative package dirs whose node_modules the baseline needs. */
   packageDirs?: string[];
 }): Promise<BaselineTree | null> {
-  const workspacePath = path.resolve(params.workspacePath);
+  const workspacePath = await realWorkspacePath(params.workspacePath);
   const top = await git(workspacePath, ["rev-parse", "--show-toplevel"]);
   if (top.code !== 0 || !top.stdout.trim()) return null;
-  const repoRoot = path.resolve(top.stdout.trim());
+  const repoRoot = await realWorkspacePath(top.stdout.trim());
   const head = await git(repoRoot, ["rev-parse", "--verify", "HEAD"]);
   if (head.code !== 0 || !head.stdout.trim()) return null;
   const headSha = head.stdout.trim();
@@ -240,7 +251,7 @@ export async function baselineCacheKey(params: {
   command: string;
   cwd: string;
 }): Promise<string | null> {
-  const workspacePath = path.resolve(params.workspacePath);
+  const workspacePath = await realWorkspacePath(params.workspacePath);
   const head = await git(workspacePath, ["rev-parse", "--verify", "HEAD"]);
   if (head.code !== 0 || !head.stdout.trim()) return null;
   const status = await git(workspacePath, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]);

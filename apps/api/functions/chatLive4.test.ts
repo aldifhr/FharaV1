@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 import { routedAnswerSubtype } from "./lib/chat/dispatch";
 import { NO_SPEAKER_PREFIX_LINE, STRUCTURED_REPLY_SYSTEM, buildPlanningGuidance } from "./lib/prompts/chat";
@@ -34,13 +34,20 @@ vi.mock("./lib/chat/llm", () => ({
     return { content, reasoning: "", reasoningDurationMs: 0 };
   },
 }));
-const llmIntent = vi.hoisted(() => ({ intent: "ask", subtype: "research", requiresWorkspace: false }));
+const llmIntent = vi.hoisted(() => ({
+  intent: "ask",
+  subtype: "research",
+  requiresWorkspace: false,
+  owner: null as null | { role: string; kind: string; files: string[]; confidence: number },
+}));
 vi.mock("./lib/chat/classify", () => ({
-  classifyIntent: async () => ({
+  classifyIntent: async (text: string) => ({
     intent: llmIntent.intent,
     subtype: llmIntent.subtype,
+    ...(llmIntent.owner ? { owner: llmIntent.owner } : {}),
     requiresWorkspace: llmIntent.requiresWorkspace,
     requiresExecution: false,
+    goAhead: ["gas", "lanjut", "ok", "yes", "kerjakan itu"].includes(String(text).trim().toLowerCase()),
     confidence: 1,
     reasoning: "test",
   }),
@@ -49,8 +56,8 @@ vi.mock("./lib/chat/repoSnapshot", () => ({ readRepoSnapshot: async () => "" }))
 // A stand-in worker: every queued repo tool call is answered at once.
 vi.mock("./repoTools", async (importOriginal) => {
   const original = await importOriginal<typeof import("./repoTools")>();
-  const { internalQuery, internalMutation } = await import("@fhara/runtime/functions");
-  const { v } = await import("@fhara/runtime/values");
+  const { internalQuery, internalMutation } = await import("./_generated/server");
+  const { v } = await import("convex/values");
   return {
     ...original,
     enqueue: internalMutation({
@@ -81,7 +88,7 @@ const REVIEWER_PROMPT = "REVIEWER-PERSONA: audit code for bugs and risks.";
 const CTO_PROMPT = "CTO-PERSONA: plan and delegate.";
 
 async function setup(autoCreateChatTasks = false) {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const mk = (name: string, role: string, systemPrompt?: string) =>
       ctx.db.insert("agents", { name, role, status: "idle", isEnabled: true, ...(systemPrompt ? { systemPrompt } : {}) });
@@ -129,6 +136,7 @@ beforeEach(() => {
   llmIntent.intent = "ask";
   llmIntent.subtype = "research";
   llmIntent.requiresWorkspace = false;
+  llmIntent.owner = null;
   calls.length = 0;
   queued.count = 0;
   reply = () => "ok";
@@ -143,6 +151,7 @@ describe("routed Reviewer audits with its own prompt and the repo tools", () => 
     const { t, projectId, reviewerId } = await setup();
     llmIntent.intent = "task";
     llmIntent.subtype = "audit";
+    llmIntent.owner = { role: "qa", kind: "audit", files: [], confidence: 1 };
     reply = (call) => {
       if (speaker(call) === "Reviewer") return toolResults(call) === 0 ? READ : "CTO: Temuan: defineSchema tanpa index (sedang).";
       return "nothing to add";

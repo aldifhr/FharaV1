@@ -23,10 +23,10 @@
  * "Run now" fire is out of band: it records its own run row and leaves
  * `nextRunAt` (the clock) alone.
  */
-import { internalMutation, mutation, query, type MutationCtx } from "@fhara/runtime/functions";
-import { internal } from "@fhara/runtime/api";
-import { v } from "@fhara/runtime/values";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
 import { cenvRaw } from "@fhara/config/runtime";
 import { assertProjectAccess, getViewerId, visibleProjects } from "./lib/authz";
 import { loadAutomationHold } from "./lib/automationHold";
@@ -402,7 +402,7 @@ export const runNow = mutation({
 /** What the UI reads: never the token hash, only whether a token is set and the hook URL. */
 export function scheduledTaskView(task: Doc<"scheduledTasks">, projectName?: string) {
   const { webhookTokenHash, ...rest } = task;
-  const site = cenvRaw("FHARA_SITE_URL")?.replace(/\/$/, "");
+  const site = cenvRaw("CONVEX_SITE_URL")?.replace(/\/$/, "");
   return {
     ...rest,
     ...(projectName !== undefined ? { projectName } : {}),

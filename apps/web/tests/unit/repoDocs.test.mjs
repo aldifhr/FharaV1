@@ -16,9 +16,10 @@ test("every document has an id of its own and names its file", () => {
 });
 
 test("the newest study is in the list and opens first", () => {
-  assert.equal(defaultRepoDocId, "gap-capability");
+  assert.equal(defaultRepoDocId, "gap-openmausbot");
   assert.equal(repoDocById(undefined).id, defaultRepoDocId);
   assert.equal(repoDocById("nothing-here").id, defaultRepoDocId);
+  assert.equal(repoDocById("gap-openmausbot").file, "GAP-OPENMAUSBOT.MD");
   assert.equal(repoDocById("gap-threadbear").file, "GAP-THREADBEAR.MD");
   assert.equal(repoDocById("readme").file, "README.md");
 });

@@ -12,10 +12,10 @@
  *
  * Not a worker.ts entry: that file is at its line budget.
  */
-import { action, internalMutation, internalQuery, query } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import { internal } from "@fhara/runtime/api";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { action, internalMutation, internalQuery, query } from "./_generated/server";
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertServiceToken, getVisibleTask } from "./lib/authz";
 import { CHECKPOINT_FILES_LIMIT, checkpointRecordFields } from "./lib/checkpointValidators";
 import type { ChangesetFile } from "./lib/changeset";

@@ -1,13 +1,9 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
 import { describe, expect, test, it } from "vitest";
-import { explicitTaskCommand, parseIntentResult } from "./lib/chat/intent";
-import { resolveAssignees, pickConversationalAgent, pickGreetingResponders, verificationResponder } from "./lib/chat/team";
+import { explicitTaskCommand } from "./lib/chat/intent";
+import { resolveAssignees } from "./lib/chat/team";
 import { stripToolCallMarkup } from "./lib/chat/strip";
 import { buildHandoffGuidance, buildIntentClassifierPrompt } from "./lib/prompts/chat";
-import schema from "./schema";
-
-const modules = import.meta.glob("./**/*.ts");
 
 describe("a question or a suggestion never starts a task", () => {
   // The keyword classifier is gone: the LLM classifier decides chat vs task,
@@ -125,25 +121,6 @@ describe("chat dispatch safety (e2e safety probe)", () => {
     expect(isRefusalReply("Plan: @Frontend adds the dark-mode toggle, @Support updates the README.")).toBe(false);
     expect(isRefusalReply("I can't wait to ship this", 2)).toBe(false);
     expect(isRefusalReply("Sounds good — @Frontend will build the header component.", 1)).toBe(false);
-  });
-});
-
-describe("pickGreetingResponders (O3: greetings go to Support)", () => {
-  const cto = { _id: "c", name: "CTO", role: "cto" };
-  const researcher = { _id: "r", name: "Researcher", role: "researcher" };
-  const frontend = { _id: "f", name: "Frontend", role: "frontend" };
-  const support = { _id: "s", name: "Support", role: "support" };
-
-  it("Support answers a bare greeting, never the CTO", () => {
-    expect(pickGreetingResponders([], [cto, researcher, frontend, support])).toEqual([support]);
-  });
-
-  it("an @mention wins", () => {
-    expect(pickGreetingResponders([frontend], [cto, frontend, support])).toEqual([frontend]);
-  });
-
-  it("no Support: the conversational fallback, not the CTO", () => {
-    expect(pickGreetingResponders([], [cto, researcher, frontend])).toEqual([researcher]);
   });
 });
 

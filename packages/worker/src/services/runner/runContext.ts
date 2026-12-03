@@ -2,6 +2,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import type { AgentDefinition, PlanSubtask } from "@/types";
 import { routeCapability } from "@/orchestrator/capabilities";
+import { isLoopFixKey } from "@/orchestrator/decisionEngine/fixOwner";
 import { loadAwareRoutingEnabled, pickLoadAware, type LoadAwareDecision } from "@/orchestrator/loadAwareRouting";
 import { performanceRoutingEnabled, pickByPerformance, type PerformanceDecision } from "@/orchestrator/performanceRouting";
 import type { PerformanceScore } from "@/api/functions/lib/agentPerformance";
@@ -61,7 +62,9 @@ export function createRunContext(input: ExecutePlanInput, browser: WebClient): R
   const fixDepthByKey = new Map<string, number>();
   for (const subtask of plan.subtasks) {
     chainByKey.set(subtask.key, [subtask.capability]);
-    fixDepthByKey.set(subtask.key, 0);
+    // A resumed plan already holds the stage loops' own fix nodes: their
+    // key says they fix code, so they must not act as implementers of it.
+    fixDepthByKey.set(subtask.key, isLoopFixKey(subtask.key) ? 1 : 0);
   }
 
   /**

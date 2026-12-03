@@ -6,7 +6,7 @@
  * "at most 6 tool calls", "reply with ONLY one JSON object", the grounding
  * rules and the earlier conversation, with the plan written twice.
  *
- * Pure: no FharaRuntime, Node or DOM APIs. Applies to every role's reply.
+ * Pure: no Convex, Node or DOM APIs. Applies to every role's reply.
  */
 
 /** Characters of reasoning shown at most; the rest is cut at a line break. */

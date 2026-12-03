@@ -2,12 +2,12 @@
  * GOAT G12a/G12b: shapes shared by the Fhara MCP server modules.
  *
  * `McpReadSource` is the only door from the MCP server to Fhara's data: the
- * worker wires it to token-gated FharaRuntime queries (runtimeSource.ts), tests
+ * worker wires it to token-gated Convex queries (runtimeSource.ts), tests
  * wire it to an in-memory fake. Results are the typed rows of
  * apps/api/functions/mcpRead.ts.
  */
-import type { FunctionReturnType } from "@fhara/runtime/server";
-import type { api } from "@fhara/runtime/api";
+import type { FunctionReturnType } from "convex/server";
+import type { api } from "../../../../apps/api/functions/_generated/api";
 
 export type McpTaskStatusResult = FunctionReturnType<typeof api.mcpRead.taskStatus>;
 export type McpTaskListResult = FunctionReturnType<typeof api.mcpRead.taskList>;

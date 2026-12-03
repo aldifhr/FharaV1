@@ -5,8 +5,8 @@
  * creates a task or sends a message into a bound conversation, once per
  * occurrence (fire key), unless automation is held (G3).
  */
-import { defineTable } from "@fhara/runtime/server";
-import { v } from "@fhara/runtime/values";
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
 import { permissionModeValidator } from "./permissionModes";
 
 export const scheduleValidator = v.union(

@@ -15,7 +15,6 @@
     "packages/worker/src/utils/loadEnv.ts",
     "packages/worker/src/utils/ownershipPaths.ts",
     "packages/worker/src/utils/pagerank.ts",
-    "packages/worker/src/utils/qaIntent.ts",
     "packages/worker/src/utils/redact.ts",
     "packages/worker/src/utils/redactStream.ts",
     "packages/worker/src/utils/rolePolicy.ts",

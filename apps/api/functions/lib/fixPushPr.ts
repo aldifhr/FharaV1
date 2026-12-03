@@ -4,8 +4,8 @@
  * commits on the owner's branch, so its push row inherits the owner's PR
  * and the push updates that PR instead of opening another.
  */
-import type { MutationCtx } from "@fhara/runtime/functions";
-import type { Doc, Id } from "@fhara/runtime/data";
+import type { MutationCtx } from "../_generated/server";
+import type { Doc, Id } from "../_generated/dataModel";
 
 type PushRow = Doc<"taskPushes">;
 

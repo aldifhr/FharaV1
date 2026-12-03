@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { classifyQuestion } from "./lib/questionPolicy";
 import type { PermissionMode } from "./lib/permissionModes";
@@ -25,7 +25,7 @@ afterEach(() => {
 const W = { workerToken: TOKEN, workerId: "w1" };
 
 async function seed(mode: PermissionMode = "auto_edits", withCto = true) {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const cto = await ctx.db.insert("agents", { name: "CTO", role: "cto", status: "idle", isEnabled: true });
     const be = await ctx.db.insert("agents", { name: "Backend", role: "backend", status: "idle", isEnabled: true });

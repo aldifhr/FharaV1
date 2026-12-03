@@ -1,17 +1,17 @@
 /**
- * App-wide settings (Settings modal) — pure rules, shared by FharaRuntime, the
+ * App-wide settings (Settings modal) — pure rules, shared by Convex, the
  * worker and the web app.
  *
  * Fhara is a personal, single-user, localhost app. Most of its behaviour
  * is tuned by environment variables (FHARA_*, ORCHESTRATOR_*, QA_*). The
  * Settings modal can override a fixed set of them from the UI: the value
- * is stored in the `appSettings` row (FharaRuntime) and wins over the process
+ * is stored in the `appSettings` row (Convex) and wins over the process
  * env wherever the knob is read.
  *
  *  - Worker knobs: the worker fetches the row on every heartbeat and calls
  *    `setSettingOverrides`; its readers go through `settingEnv(name)` /
  *    `settingEnvSource()` instead of `process.env`.
- *  - API knobs: FharaRuntime functions run in their own isolates, so they read
+ *  - API knobs: Convex functions run in their own isolates, so they read
  *    the row from the database (`loadSettingValues` in appSettings.ts) and
  *    pass the raw value to the pure reader.
  *  - Child env: user-defined KEY=VALUE pairs that every process the worker

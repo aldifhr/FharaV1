@@ -10,6 +10,7 @@ import {
 import type { AgentResult, DelegationDecision } from "./taskContext";
 import type { BudgetTracker } from "./budget";
 import { ownerForFix, type FixCandidate } from "./ownership";
+import { isLoopFixKey } from "./decisionEngine/fixOwner";
 import { isReadOnlyTaskKind } from "./planValidator";
 
 /** DelegationDecision is defined once in taskContext.ts (plan 013 step 7
@@ -257,9 +258,11 @@ export function evaluateDelegation(input: {
     (f) => f.severity === "critical" || f.severity === "high"
   );
   if (hasCriticalFindings) {
-    // Plan 040: the agent that wrote the code the findings point at.
+    // Plan 040: the agent that wrote the code the findings point at. A stage
+    // loop's own fix node (`fix_verify_*`, `fix_qa_*`, `review_fix_*`) fixes
+    // code, it never owns it, so it is not an implementer candidate here.
     const owner = ownerForFix({
-      subtasks: input.planSubtasks ?? [],
+      subtasks: (input.planSubtasks ?? []).filter((candidate) => !isLoopFixKey(candidate.key)),
       findings: result.findings ?? [],
       agents: enabled,
       writerByKey: input.writerByKey,

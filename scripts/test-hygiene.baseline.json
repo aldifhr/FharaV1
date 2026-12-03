@@ -6,9 +6,6 @@
     "apps/api/functions/historyPaging.test.ts": {
       "timeout": 3
     },
-    "packages/worker/tests/acpProvider.test.ts": {
-      "timeout": 7
-    },
     "packages/worker/tests/childEnv.test.ts": {
       "timeout": 4
     },
@@ -50,9 +47,6 @@
     },
     "packages/worker/tests/proxyFetch.test.ts": {
       "timeout": 1
-    },
-    "packages/worker/tests/qaPolicy.test.ts": {
-      "timeout": 4
     },
     "packages/worker/tests/repoMap.test.ts": {
       "timeout": 1

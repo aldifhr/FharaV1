@@ -57,7 +57,7 @@ function walk(dir: string, out: string[] = []): string[] {
     if (statSync(full).isDirectory()) {
       if (name === "node_modules" || name === "__golden__" || name === "_generated" || name === ".vitest") continue;
       walk(full, out);
-    } else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) && !/\.gen\.ts$/.test(name)) {
+    } else if ((name.endsWith(".ts") || name.endsWith(".tsx")) && !name.endsWith(".test.ts") && !name.endsWith(".test.tsx") && !name.endsWith(".gen.ts")) {
       out.push(full);
     }
   }

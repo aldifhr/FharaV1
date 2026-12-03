@@ -10,7 +10,7 @@
  *   snapshot refs only.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
@@ -61,7 +61,7 @@ const write = (dir: string, rel: string, text: string) => {
 const gitPath = (p: string) => p.replace(/\\/g, "/");
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "fhara-restore-"));
+  root = realpathSync(mkdtempSync(join(tmpdir(), "fhara-restore-")));
   repo = join(root, "repo");
   execFileSync("git", ["init", "-q", "-b", "main", repo]);
   // Keep the fixture hermetic: a global core.autocrlf=true would make git

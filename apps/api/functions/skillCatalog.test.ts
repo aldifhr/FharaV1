@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 import { parseGithubSkillUrl } from "./lib/githubSkills";
 import {
@@ -225,7 +225,7 @@ const md = (name: string, body: string) => `---\nname: ${name}\ndescription: ${n
 
 describe("skillCatalog backend", () => {
   test("get falls back to the bundled catalog, then uses a refreshed copy", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const before = await t.query(api.skillCatalog.get, {});
     const bundled = bundledJson as BundledCatalog;
     expect(before.entries.length).toBe(bundled.sources.reduce((n, s) => n + s.entries.length, 0));
@@ -247,7 +247,7 @@ describe("skillCatalog backend", () => {
   });
 
   test("a failed refresh keeps the bundled list", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     mockGithub({ sha: "x", files: {}, failIndex: true });
     const res = await t.action(api.skillCatalog.refresh, {});
     expect(res.refreshed).toEqual([]);
@@ -257,7 +257,7 @@ describe("skillCatalog backend", () => {
   });
 
   test("checkUpdates: same commit current, new commit with same content current, changed content update, gone missing", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const files = {
       "skills/a/SKILL.md": md("a", "Alpha body."),
       "skills/b/SKILL.md": md("b", "Beta body."),
@@ -294,7 +294,7 @@ describe("skillCatalog backend", () => {
   });
 
   test("readSkillFile validates repo and path", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     mockGithub({ sha: "s1", files: { "skills/a/SKILL.md": md("a", "Alpha.") } });
     const file = await t.action(api.skillCatalog.readSkillFile, { repo: "o/r", path: "skills/a/SKILL.md", ref: "s1" });
     expect(file.text).toContain("Alpha.");

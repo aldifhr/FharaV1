@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
-import type { Id } from "@fhara/runtime/data";
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { MAX_CONTEXT_TOKENS, shouldCompactContext } from "./lib/threadContext";
 
@@ -21,10 +21,10 @@ import { MAX_CONTEXT_TOKENS, shouldCompactContext } from "./lib/threadContext";
  */
 
 const modules = import.meta.glob("./**/*.ts");
-type T = ReturnType<typeof runtimeTest>;
+type T = ReturnType<typeof convexTest>;
 
 async function world() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
     const agentId = await ctx.db.insert("agents", { name: "CTO", role: "cto", status: "idle", isEnabled: true });
@@ -37,16 +37,15 @@ async function world() {
   return { t, ...ids };
 }
 
-/** One turn of `chars` characters, written at `at` (the row's creation time). */
-function say(t: T, chars: number, fields: { projectId: Id<"projects">; taskId: Id<"tasks">; at: number }) {
+/** One turn of `chars` characters, written at `at` (its text). */
+function say(t: T, chars: number, fields: { projectId: Id<"projects">; taskId: Id<"tasks">; at: number }): Promise<Id<"messages">> {
   return t.run((ctx) =>
     ctx.db.insert("messages", {
       authorType: fields.at % 2 === 0 ? "user" : "agent",
       content: String(fields.at).padEnd(chars, "x"),
       projectId: fields.projectId,
       taskId: fields.taskId,
-      _creationTime: fields.at,
-    } as never)
+    })
   );
 }
 
@@ -78,12 +77,17 @@ describe("the context gauge of a thread", () => {
   test("a full thread compacts: the summary replaces the older turns and the gauge drops", async () => {
     const w = await world();
     // 15 turns of 250k chars each: 62,500 tokens a turn, 937,500 in all (94%).
-    for (let at = 100; at < 115; at += 1) await say(w.t, 250_000, { projectId: w.projectId, taskId: w.taskId, at });
+    const ids: Id<"messages">[] = [];
+    for (let at = 100; at < 115; at += 1) {
+      ids.push(await say(w.t, 250_000, { projectId: w.projectId, taskId: w.taskId, at }));
+    }
 
     const before = await w.t.query(internal.chatContext.getContext, { projectId: w.projectId, taskId: w.taskId });
-    expect(before.contextUsage.tokens).toBe(937_500);
-    expect(before.contextUsage.percent).toBe(94);
-    expect(shouldCompactContext(before.contextUsage)).toBe(true);
+    const beforeUsage = before.contextUsage;
+    if (!beforeUsage) throw new Error("expected the thread's context usage");
+    expect(beforeUsage.tokens).toBe(937_500);
+    expect(beforeUsage.percent).toBe(94);
+    expect(shouldCompactContext(beforeUsage)).toBe(true);
     expect(before.contextSummary).toBeUndefined();
 
     const input = await w.t.query(internal.threadContextUsage.compactionInput, {
@@ -95,7 +99,9 @@ describe("the context gauge of a thread", () => {
     // three goes in and the cutoff moves to it.
     expect(input.turns).toHaveLength(1);
     expect(input.kept).toHaveLength(12);
-    expect(input.summaryAt).toBe(102);
+    const summarised = await w.t.run((ctx) => ctx.db.get(ids[2]));
+    const summaryAt = summarised!._creationTime;
+    expect(input.summaryAt).toBe(summaryAt);
 
     const summary = "Summary of the first turns.";
     await w.t.mutation(internal.threadContextUsage.record, {
@@ -108,13 +114,15 @@ describe("the context gauge of a thread", () => {
 
     const gauge = await gaugeOf(w.t, w.projectId, { taskId: w.taskId });
     expect(gauge?.usage.percent).toBe(75);
-    expect(gauge?.compactedAt).toBe(102);
+    expect(gauge?.compactedAt).toBe(summaryAt);
 
     // The next turn carries the summary plus the 12 turns after the cutoff.
     const after = await w.t.query(internal.chatContext.getContext, { projectId: w.projectId, taskId: w.taskId });
+    const afterUsage = after.contextUsage;
+    if (!afterUsage) throw new Error("expected the thread's context usage");
     expect(after.contextSummary).toBe(summary);
-    expect(after.contextUsage.tokens).toBe(750_007);
-    expect(after.contextUsage.percent).toBe(75);
+    expect(afterUsage.tokens).toBe(750_007);
+    expect(afterUsage.percent).toBe(75);
     expect(after.history).toHaveLength(12);
     expect(String(after.history[0].content).startsWith("103")).toBe(true);
   });

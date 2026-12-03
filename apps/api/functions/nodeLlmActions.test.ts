@@ -6,13 +6,15 @@
  * http://<ip>:<port> gateway without /v1 that 404s on the bare path is
  * retried with /v1, and a failure names kind + host, never the key.
  */
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { enhancementUserMessage } from "./lib/prompts/enhance";
+import { encryptApiKey } from "./lib/llmCrypto";
 
 const modules = import.meta.glob("./**/*.ts");
+const TEST_KEY = Buffer.alloc(32, 7).toString("base64");
 
 const ok = (content: string) =>
   new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
@@ -26,22 +28,23 @@ const TOKEN = "svc-token-node-llm";
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   process.env.FHARA_SERVICE_TOKEN = TOKEN;
-  process.env.GATEWAY_KEY = "gw-secret-key";
+  process.env.PROVIDER_ENCRYPTION_KEY = TEST_KEY;
 });
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   delete process.env.FHARA_SERVICE_TOKEN;
-  delete process.env.GATEWAY_KEY;
+  delete process.env.PROVIDER_ENCRYPTION_KEY;
 });
 
 async function withGateway() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
+  const apiKeyCiphertext = await encryptApiKey("gw-secret-key");
   await t.run(async (ctx) => {
     const now = Date.now();
     const providerId = await ctx.db.insert("llmProviders", {
       name: "Gateway", provider: "openai-compatible", model: "qwen", baseUrl: "http://10.0.0.5:8080",
-      apiKeyEnv: "GATEWAY_KEY", priority: 0, weight: 1, isEnabled: true, createdAt: now,
+      apiKeyCiphertext, priority: 0, weight: 1, isEnabled: true, createdAt: now,
     });
     await ctx.db.insert("llmModels", { providerId, modelId: "qwen", isAvailable: true, createdAt: now, updatedAt: now });
   });

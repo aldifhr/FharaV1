@@ -1,7 +1,7 @@
 /**
  * Context Snapshot: what one LLM call actually saw.
  *
- * Pure helpers shared by the worker (task LLM calls), the FharaRuntime chat reply
+ * Pure helpers shared by the worker (task LLM calls), the Convex chat reply
  * loop and the Context Inspector (web). Nothing here touches the database or
  * the network.
  *
@@ -107,7 +107,7 @@ export function contextSnapshotsEnabled(env: Record<string, string | undefined> 
 }
 
 function readEnv(): Record<string, string | undefined> {
-  // The worker applies Settings overrides (lib/appSettings.ts); a FharaRuntime
+  // The worker applies Settings overrides (lib/appSettings.ts); a Convex
   // isolate has none and reads its own env (the record mutation checks the
   // stored setting itself).
   return settingEnvSource();

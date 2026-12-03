@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { FIXED_TEAM_SEED_ORDER } from "./lib/roles";
 
@@ -9,7 +9,7 @@ const modules = import.meta.glob("./**/*.ts");
 
 describe("agents: disable / enable", () => {
   test("a disabled fixed agent stays disabled through the fixed-team sync and is not duplicated", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(internal.agents.syncFixedTeamInternal, {});
     const agents = await t.run((ctx) => ctx.db.query("agents").collect());
     const qa = agents.find((a) => a.role === "qa")!;

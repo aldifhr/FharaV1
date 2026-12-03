@@ -99,8 +99,8 @@ describe("findSlashCommandByNameOrAlias", () => {
 });
 
 describe("Fhara builtins", () => {
-  it("lists the six builtins in menu order, each with a description", () => {
-    expect(FHARA_BUILTIN_COMMANDS.map((c) => c.name)).toEqual(["task", "research", "memory", "qa", "review", "push"]);
+  it("lists the seven builtins in menu order, each with a description", () => {
+    expect(FHARA_BUILTIN_COMMANDS.map((c) => c.name)).toEqual(["task", "research", "memory", "qa", "review", "push", "goal"]);
     for (const c of FHARA_BUILTIN_COMMANDS) {
       expect(c.kind).toBe("builtin");
       expect(c.description.length).toBeGreaterThan(0);
@@ -109,7 +109,7 @@ describe("Fhara builtins", () => {
   });
 
   it("filters by scope; personal /task needs an attached project", () => {
-    expect(builtinCommandsForScope("project").map((c) => c.name)).toEqual(["task", "research", "memory", "qa", "review", "push"]);
+    expect(builtinCommandsForScope("project").map((c) => c.name)).toEqual(["task", "research", "memory", "qa", "review", "push", "goal"]);
     expect(builtinCommandsForScope("personal").map((c) => c.name)).toEqual([]);
     expect(builtinCommandsForScope("personal", { attached: true }).map((c) => c.name)).toEqual(["task"]);
   });

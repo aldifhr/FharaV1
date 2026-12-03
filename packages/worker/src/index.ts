@@ -4,7 +4,7 @@ import { wenv } from "@fhara/config/worker";
 import { sweepSpill } from "@/context/toolOutputSpill";
 import { sandboxCapability, sandboxStatus } from "@/tools/osSandbox";
 import os from "node:os";
-import { createFharaRuntimeClient, createFharaRuntimeSubscriber } from "./runtimeClient";
+import { createConvexClient, createConvexSubscriber } from "./convexClient";
 import { WorkerApi, type WorkerTask } from "./workerApi";
 import { loadPolicy } from "./orchestrator/policy";
 import { setWorkerLlmConcurrencyLimit } from "./effects/llmCall";
@@ -71,7 +71,7 @@ function log(...args: unknown[]) {
 }
 
 async function main() {
-  const client = createFharaRuntimeClient();
+  const client = createConvexClient();
   // D6: probe the command sandbox once. A non-off mode without bwrap is
   // reported loudly (SANDBOX_UNAVAILABLE); commands then ask before running
   // unconfined instead of running unconfined silently.
@@ -169,10 +169,10 @@ async function main() {
   setInterval(sweepSpills, 3_600_000).unref();
 
   log(
-    `listening: runtime=${wenv("FHARA_BACKEND_URL")} root=${workspaceRoot} concurrency=${CONCURRENCY}`
+    `listening: runtime=${wenv("CONVEX_URL")} root=${workspaceRoot} concurrency=${CONCURRENCY}`
   );
 
-  // Retry recover until FharaRuntime is reachable (cloud or local dev)
+  // Retry recover until Convex is reachable (cloud or local dev)
   let recovery: { recoveredTasks: number; recoveredExecutions: number } | null = null;
   let lastErr: unknown = null;
   for (let attempt = 1; attempt <= 30; attempt++) {
@@ -182,12 +182,12 @@ async function main() {
     } catch (err) {
       lastErr = err;
       if (attempt === 1 || attempt === 5 || attempt === 10 || attempt === 15 || attempt === 20 || attempt === 25 || attempt === 30) {
-        log(`FharaRuntime not ready yet, retrying (${attempt}/30)...`, err instanceof Error ? err.message : err);
+        log(`Convex not ready yet, retrying (${attempt}/30)...`, err instanceof Error ? err.message : err);
       }
       await sleep(1000);
     }
   }
-  if (!recovery) throw new Error(`FharaRuntime did not become ready in time: ${lastErr instanceof Error ? lastErr.message : String(lastErr)}`);
+  if (!recovery) throw new Error(`Convex did not become ready in time: ${lastErr instanceof Error ? lastErr.message : String(lastErr)}`);
   if (recovery.recoveredTasks > 0 || recovery.recoveredExecutions > 0) {
     log(
       `recovered ${recovery.recoveredTasks} stale task(s) and ${recovery.recoveredExecutions} execution(s)`
@@ -251,7 +251,7 @@ async function main() {
   let subscribed = false;
   const subscriber = (() => {
     try {
-      return createFharaRuntimeSubscriber();
+      return createConvexSubscriber();
     } catch (error) {
       log("subscription unavailable, polling only:", error instanceof Error ? error.message : String(error));
       return null;
@@ -285,7 +285,7 @@ async function main() {
     // MCP are still alive; 4) only then stop heartbeat, dispose MCP and
     // mark offline. Interrupted tasks are not failed: their leases lapse
     // and recovery hands them to another worker.
-    // Hard cap: Ctrl+C must always end the worker, even when FharaRuntime is
+    // Hard cap: Ctrl+C must always end the worker, even when Convex is
     // already down (npm run dev stops api first) and markOffline or an MCP
     // dispose never settles. Leases lapse on their own anyway.
     setTimeout(() => {

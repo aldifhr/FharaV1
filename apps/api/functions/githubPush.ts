@@ -5,12 +5,12 @@ import {
   internalQuery,
   mutation,
   query,
-} from "@fhara/runtime/functions";
-import type { MutationCtx, QueryCtx } from "@fhara/runtime/functions";
+} from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { taskCardConversationId } from "./lib/conversationScope";
-import { v } from "@fhara/runtime/values";
-import { internal } from "@fhara/runtime/api";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertProjectAccess } from "./lib/authz";
 import { githubConnectionState, projectGithubBinding, resolveGithubToken } from "./lib/githubAuth";
 import { holdsTaskLease } from "./orchestration";

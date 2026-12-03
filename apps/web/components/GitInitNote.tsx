@@ -1,8 +1,8 @@
 
 import { useEffect, useState } from "react";
-import { useAction } from "@fhara/runtime/react";
+import { useAction } from "convex/react";
 import { GitBranch } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../api/functions/_generated/api";
 import { useToast } from "./Toasts";
 
 type Target = { projectId?: string; taskId?: string; workspacePath?: string };

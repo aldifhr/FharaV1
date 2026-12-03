@@ -6,17 +6,17 @@
  *   npm run fixtures:seed   -> devFixtures:seed, once per scenario
  *   npm run fixtures:wipe   -> devFixtures:wipe until nothing is left
  *
- * Internal only (the FharaRuntime CLI calls them with the deployment's admin
+ * Internal only (the Convex CLI calls them with the deployment's admin
  * key); never reachable from the web client or the worker. Both refuse a
- * FharaRuntime cloud deployment unless FHARA_FIXTURES=1 is set on it
+ * Convex cloud deployment unless FHARA_FIXTURES=1 is set on it
  * (lib/devFixtures.ts fixturesAllowed). Every inserted row is recorded in
  * `devFixtureRows`, so a wipe deletes exactly what a seed wrote, plus rows
  * later written under a fixture project or conversation.
  */
-import { v } from "@fhara/runtime/values";
+import { v } from "convex/values";
 import { cenv } from "@fhara/config/runtime";
-import { internalMutation, type MutationCtx } from "@fhara/runtime/functions";
-import type { Id } from "@fhara/runtime/data";
+import { internalMutation, type MutationCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
 import {
   checkScenario,
   FIXTURE_PROJECT_TABLES,
@@ -51,9 +51,9 @@ const loose = (ctx: MutationCtx): LooseDb => ctx.db as unknown as LooseDb;
 function assertAllowed(): void {
   const verdict = fixturesAllowed({
     cloudUrl:
-      process.env.FHARA_BACKEND_URL ??
+      process.env.CONVEX_URL ??
       process.env.LOCAL_BACKEND_URL ??
-      "http://127.0.0.1:8787",
+      "http://127.0.0.1:3210",
     flag: cenv("FHARA_FIXTURES"),
   });
   if (!verdict.ok) throw new Error(`devFixtures refused: ${verdict.reason}`);

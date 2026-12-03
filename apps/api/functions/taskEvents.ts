@@ -1,8 +1,8 @@
-import { mutation, query } from "@fhara/runtime/functions";
-import type { QueryCtx } from "@fhara/runtime/functions";
-import type { Doc, Id } from "@fhara/runtime/data";
-import { v } from "@fhara/runtime/values";
-import { paginationOptsValidator } from "@fhara/runtime/server";
+import { mutation, query } from "./_generated/server";
+import type { QueryCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { v } from "convex/values";
+import { paginationOptsValidator } from "convex/server";
 import { decideResume, replayEncodedBytes, RESUME_MAX_REPLAY_EVENTS } from "./lib/eventResume";
 import { assertProjectAccess, getAccessibleConversation, getVisibleTask, visibleProjectIds } from "./lib/authz";
 import { pageSize } from "./lib/historyPaging";
@@ -80,7 +80,7 @@ export const listByTask = query({
 
 /**
  * Older history, newest page first (cursor paging over the same index), for
- * "load earlier" on long tasks. Each page is returned newest-first as FharaRuntime
+ * "load earlier" on long tasks. Each page is returned newest-first as Convex
  * paginates; callers reverse after merging.
  */
 export const pageByTask = query({

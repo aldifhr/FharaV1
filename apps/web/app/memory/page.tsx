@@ -1,9 +1,9 @@
 
 import { Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "@/lib/spaRouter";
-import { useMutation, useQuery } from "@fhara/runtime/react";
+import { useMutation, useQuery } from "convex/react";
 import { Brain, Pin, Plus, Search, User, Users } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import AppShell from "@/components/shell/AppShell";
 import ConfirmDialog, { type ConfirmRequest } from "@/components/ConfirmDialog";
 import MemorySuggestions from "@/components/memory/MemorySuggestions";
@@ -71,7 +71,7 @@ export default function MemoryPage() {
  * Memory: notes agents carry between runs. Pinned memories are added to an
  * agent's prompt after its skills — shared, then the project's, then the
  * agent's own. Unpinned memories are recalled when they match a task or
- * message (FharaRuntime full-text search, plan L4).
+ * message (Convex full-text search, plan L4).
  */
 function MemoryInner() {
   const params = useSearchParams();

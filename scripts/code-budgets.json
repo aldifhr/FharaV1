@@ -1,171 +1,56 @@
 {
   "apps/api/functions/chat.ts": {
-    "lines": 1527
+    "lines": 1362
   },
   "apps/api/functions/githubPush.ts": {
-    "lines": 846
+    "lines": 810
   },
   "apps/api/functions/integrations.ts": {
-    "lines": 1066
+    "lines": 851
   },
   "apps/api/functions/orchestration.ts": {
-    "lines": 3084
+    "lines": 3083
   },
   "apps/api/functions/schema.ts": {
-    "lines": 2236
+    "lines": 2233
   },
   "apps/api/functions/skills.ts": {
     "lines": 1257
   },
   "apps/api/functions/worker.ts": {
-    "lines": 1538
+    "lines": 1536
   },
   "apps/web/app/WorkspaceContext.tsx": {
     "pulse": 1
   },
-  "apps/web/app/improve/page.tsx": {
-    "pulse": 1
-  },
-  "apps/web/app/library/BrowseTab.tsx": {
-    "tint": 2
-  },
-  "apps/web/app/library/ImportFromGithub.tsx": {
-    "tint": 2
-  },
-  "apps/web/app/library/TemplatesTab.tsx": {
-    "pulse": 1,
-    "tint": 4
-  },
-  "apps/web/app/library/page.tsx": {
-    "tint": 4
-  },
-  "apps/web/app/memory/page.tsx": {
-    "tint": 6
-  },
-  "apps/web/app/page.tsx": {
-    "pulse": 1,
-    "tint": 2
-  },
-  "apps/web/app/runs/[taskId]/page.tsx": {
-    "tint": 6
-  },
-  "apps/web/app/runs/page.tsx": {
-    "pulse": 1
-  },
-  "apps/web/app/search/page.tsx": {
-    "hex": 2
-  },
-  "apps/web/components/AgentAvatar.tsx": {
-    "tint": 7
-  },
-  "apps/web/components/ChatPanel.tsx": {
-    "tint": 8
-  },
-  "apps/web/components/ConfirmDialog.tsx": {
-    "tint": 6
-  },
-  "apps/web/components/GithubAccount.tsx": {
-    "tint": 5
-  },
-  "apps/web/components/InitialAvatar.tsx": {
-    "tint": 62
-  },
   "apps/web/components/LlmSettings.tsx": {
-    "lines": 1084,
-    "tint": 4
-  },
-  "apps/web/components/Modal.tsx": {
-    "hex": 1
-  },
-  "apps/web/components/NewProject.tsx": {
-    "tint": 2
-  },
-  "apps/web/components/QaPanel.tsx": {
-    "pill": 1,
-    "tint": 9,
-    "hex": 4
-  },
-  "apps/web/components/SubtaskActivity.tsx": {
-    "tint": 2
-  },
-  "apps/web/components/Toasts.tsx": {
-    "tint": 6
-  },
-  "apps/web/components/WorkloadSection.tsx": {
-    "pulse": 1
-  },
-  "apps/web/components/chat/FilesView.tsx": {
-    "tint": 1
-  },
-  "apps/web/components/chat/ManageProjectModal.tsx": {
-    "tint": 1
-  },
-  "apps/web/components/chat/cards/ChangesCard.tsx": {
-    "tint": 2,
-    "hex": 2
+    "lines": 1050
   },
   "apps/web/components/chat/cards/PlanCard.tsx": {
-    "pulse": 1,
-    "tint": 2
-  },
-  "apps/web/components/chat/cards/PushCard.tsx": {
-    "tint": 3,
-    "hex": 3
-  },
-  "apps/web/components/chat/cards/QaCard.tsx": {
-    "tint": 5,
-    "hex": 5
-  },
-  "apps/web/components/chat/cards/ReviewSnippet.tsx": {
-    "tint": 4,
-    "hex": 8
-  },
-  "apps/web/components/context/ContextInspector.tsx": {
-    "tint": 4
-  },
-  "apps/web/components/runs/Contracts.tsx": {
-    "tint": 11
+    "pulse": 1
   },
   "apps/web/components/runs/Observations.tsx": {
     "pulse": 1
-  },
-  "apps/web/components/runs/ReplaySession.tsx": {
-    "tint": 9
   },
   "apps/web/components/runs/Requirements.tsx": {
     "pulse": 1
   },
   "apps/web/components/settings/tabs.tsx": {
-    "lines": 1257
-  },
-  "apps/web/components/shell/ProjectAvatar.tsx": {
-    "tint": 27
-  },
-  "apps/web/components/sidebar/AgentForms.tsx": {
-    "tint": 2
-  },
-  "apps/web/components/team/CollaborationSection.tsx": {
-    "pulse": 1
-  },
-  "apps/web/lib/taskStatus.ts": {
-    "tint": 10
+    "lines": 1212
   },
   "packages/worker/src/execution/agentExecutor.ts": {
-    "lines": 2615
+    "lines": 2548
   },
   "packages/worker/src/execution/nativeProvider.ts": {
-    "lines": 1101
+    "lines": 1091
   },
   "packages/worker/src/execution/qa.ts": {
-    "lines": 937
-  },
-  "packages/worker/src/orchestrator/planner.ts": {
-    "lines": 818
+    "lines": 921
   },
   "packages/worker/tests/dagScheduler.test.ts": {
     "lines": 820
   },
   "packages/worker/tests/phase4Hardening.test.ts": {
-    "lines": 1060
+    "lines": 993
   }
 }

@@ -17,6 +17,8 @@ export const MAX_ROLE_LINES = 3;
 const MAX_FILES = 3;
 const MAX_UNFINISHED = 3;
 const MAX_QA_LABELS = 4;
+/** The only QA checks a structural pass records (qa.ts: reachability + one pass). */
+const STRUCTURAL_QA_LABELS = new Set(["structural check", "application reachable"]);
 
 type SummaryRow = {
   key: string;
@@ -156,7 +158,11 @@ export function buildQaLine(state: ReportSummaryInput["state"]): { line: string;
   }
   const tested = qaLabels(state, keys);
   const what = tested.length > 0 ? ` Tested ${plural(tested.length, "check")}: ${listed(tested)}.` : "";
-  return { line: `QA: structural browser checks passed.${what}`, blocked: false };
+  // "structural" only when nothing else ran: a report that said "structural
+  // browser checks passed" and then listed desktop/tablet/mobile viewport checks
+  // contradicted itself in one sentence.
+  const structural = tested.every((label) => STRUCTURAL_QA_LABELS.has(label));
+  return { line: `QA: ${structural ? "structural browser checks passed" : "browser checks passed"}.${what}`, blocked: false };
 }
 
 /**

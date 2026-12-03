@@ -1,14 +1,14 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
 
 describe("agent LLM selection policy", () => {
   test("accepts the round robin policy and stores it", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const agentId = await t.run((ctx) =>
       ctx.db.insert("agents", { name: "FE", role: "frontend", status: "idle", isEnabled: true })
     );
@@ -24,7 +24,7 @@ describe("agent LLM selection policy", () => {
   });
 
   test("accepts the fallback (priority) policy and clears it with null", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const agentId = await t.run((ctx) =>
       ctx.db.insert("agents", { name: "QA", role: "qa", status: "idle", isEnabled: true })
     );
@@ -39,7 +39,7 @@ describe("agent LLM selection policy", () => {
   });
 
   test("rejects an unknown policy", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const agentId = await t.run((ctx) =>
       ctx.db.insert("agents", { name: "FE", role: "frontend", status: "idle", isEnabled: true })
     );

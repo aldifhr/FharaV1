@@ -1,9 +1,9 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
-import type { Id } from "@fhara/runtime/data";
+import type { Id } from "./_generated/dataModel";
 
 const modules = import.meta.glob("./**/*.ts");
 
@@ -22,7 +22,7 @@ const PLAN = {
 };
 
 async function setup(options: { estimate?: unknown } = {}) {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const agentIds: Id<"agents">[] = [];
     for (const role of ["cto", "frontend", "backend", "reviewer"]) {
@@ -57,7 +57,7 @@ async function setup(options: { estimate?: unknown } = {}) {
   return { t, ...ids };
 }
 
-async function openReview(t: ReturnType<typeof runtimeTest>, taskId: Id<"tasks">, projectId: Id<"projects">) {
+async function openReview(t: ReturnType<typeof convexTest>, taskId: Id<"tasks">, projectId: Id<"projects">) {
   const result = await t.mutation(internal.planReview.requestReview, { taskId, projectId, planVersion: 1, workerId: "w1" });
   expect(result.applied).toBe(true);
   return (result as { approvalId: Id<"approvals"> }).approvalId;

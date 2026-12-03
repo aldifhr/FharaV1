@@ -1,6 +1,6 @@
-import { action, query } from "@fhara/runtime/functions";
-import { internal } from "@fhara/runtime/api";
-import { v } from "@fhara/runtime/values";
+import { action, query } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { v } from "convex/values";
 import { usageLedgerFields } from "./lib/usageLedger";
 import { commandRequestArgs, type CommandRequestResult } from "./lib/commandApprovalKinds";
 import { nativeWriteApprovalArgs } from "./commandApprovals";
@@ -16,6 +16,7 @@ import { briefPatchArgs } from "./briefs";
 import { suggestionInput } from "./memorySuggestions";
 import { learningInput } from "./roleMemories";
 import type { TaskBrief } from "./lib/brief";
+import type { Id } from "./_generated/dataModel";
 import { createArgs as optionReviewCreateArgs } from "./optionReviews";
 import {
   taskStatus,
@@ -27,6 +28,11 @@ import {
 import { mcpEditableArgs, workerSubtaskValidator } from "./lib/workerArgs";
 
 const tokenArg = { workerToken: v.string() };
+
+type PendingWorkResult = { queuedTaskId: Id<"tasks"> | null; resumeSignalId: Id<"taskSignals"> | null };
+type AppSettingsResult = { values: Record<string, string>; childEnv: Record<string, string>; updatedAt: number; userTimeZone: string };
+type OpencodeModelState = { hasCatalog: boolean; available: boolean; updatedAt: number; refreshRequestedAt: number; testRequestedAt: number; testModel: string };
+type CodexModelState = { hasCatalog: boolean; updatedAt: number; refreshRequestedAt: number };
 
 /** Authenticate a worker action and return its args without the service token. */
 function withoutToken<A extends object>(args: A): Omit<A, "workerToken"> {
@@ -59,7 +65,7 @@ export const claimTask = action({
 });
 
 /**
- * Wake-up subscription for the worker (FharaRuntimeClient.onUpdate; idea from
+ * Wake-up subscription for the worker (ConvexClient.onUpdate; idea from
  * runtime-orchestrator's subscribePendingWorkflows, re-implemented). Returns
  * the oldest claimable queued task and the oldest unconsumed approval
  * signal: any change (new work, a decision) re-runs the query and wakes the
@@ -68,7 +74,7 @@ export const claimTask = action({
  */
 export const pendingWork = query({
   args: { ...tokenArg },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<PendingWorkResult> => {
     withoutToken(args);
     const queued = await ctx.db
       .query("tasks")
@@ -122,10 +128,7 @@ export const heartbeat = action({
  */
 export const getAppSettings = action({
   args: { ...tokenArg },
-  handler: async (
-    ctx,
-    args
-  ): Promise<{ values: Record<string, string>; childEnv: Record<string, string>; updatedAt: number; userTimeZone: string }> => {
+  handler: async (ctx, args): Promise<AppSettingsResult> => {
     withoutToken(args);
     return await ctx.runQuery(internal.appSettings.forWorker, {});
   },
@@ -197,17 +200,7 @@ export const reportOpencodeTest = action({
  */
 export const getOpencodeModelState = action({
   args: { ...tokenArg, workerId: v.string() },
-  handler: async (
-    ctx,
-    args
-  ): Promise<{
-    hasCatalog: boolean;
-    available: boolean;
-    updatedAt: number;
-    refreshRequestedAt: number;
-    testRequestedAt: number;
-    testModel: string;
-  }> => {
+  handler: async (ctx, args): Promise<OpencodeModelState> => {
     const { workerId } = withoutToken(args);
     return await ctx.runQuery(internal.opencodeModels.state, { workerId });
   },
@@ -230,7 +223,7 @@ export const reportCodexModels = action({
 /** Plan 075: worker polling state for the Codex model catalog. */
 export const getCodexModelState = action({
   args: { ...tokenArg, workerId: v.string() },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<CodexModelState> => {
     const { workerId } = withoutToken(args);
     return await ctx.runQuery(internal.codexModels.state, { workerId });
   },
@@ -481,7 +474,7 @@ export const cancelCommandApproval = action({
 
 // ─── Options review (show_options, optionReviews.ts) ──────────────────────
 
-/** A one-time FharaRuntime file-storage upload URL for an option image / render. */
+/** A one-time Convex file-storage upload URL for an option image / render. */
 export const optionReviewUploadUrl = action({
   args: { ...tokenArg },
   handler: async (ctx, args): Promise<string> => {

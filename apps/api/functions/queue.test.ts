@@ -1,14 +1,14 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
 
 describe("queue claim (M1/M2)", () => {
   test("claimNextMessage orders by projectId and marks claimed; second claim gets the next", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { p1, p2 } = await t.run(async (ctx) => {
       const p1 = await ctx.db.insert("projects", { name: "P1", workspacePath: "/tmp/p1" });
       const p2 = await ctx.db.insert("projects", { name: "P2", workspacePath: "/tmp/p2" });
@@ -44,7 +44,7 @@ describe("queue claim (M1/M2)", () => {
   });
 
   test("retry / cancel / complete transitions", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, messageId } = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
       const messageId = await ctx.db.insert("messages", {
@@ -102,7 +102,7 @@ describe("queue claim (M1/M2)", () => {
   });
 
   test("recoverStaleMessages requeues expired leases and fails after bound", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.run(async (ctx) =>
       ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" })
     );

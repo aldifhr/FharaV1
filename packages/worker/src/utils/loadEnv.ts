@@ -7,6 +7,8 @@
  * evaluated, so those reads saw only the shell env.
  */
 import dotenv from "dotenv";
-import { ROOT_ENV_FILE } from "./rootEnv";
+import { ROOT_ENV_FILE, ROOT_ENV_LOCAL_FILE } from "./rootEnv";
 
 dotenv.config({ path: ROOT_ENV_FILE });
+// .env.local wins: it is where `npx convex dev` writes the local deployment URL.
+dotenv.config({ path: ROOT_ENV_LOCAL_FILE, override: true });

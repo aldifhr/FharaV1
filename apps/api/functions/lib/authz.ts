@@ -1,6 +1,6 @@
 import { cenv } from "@fhara/config/runtime";
-import type { MutationCtx, QueryCtx } from "@fhara/runtime/functions";
-import type { Doc, Id } from "@fhara/runtime/data";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import type { Doc, Id } from "../_generated/dataModel";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -24,7 +24,7 @@ export function isServiceTokenValid(token: string | undefined): boolean {
   // Timing-safe comparison: hash both sides, then compare the digests with
   // an XOR-accumulating loop whose runtime does not depend on where (or
   // whether) the inputs differ. Hashing first also hides the token length.
-  // The FharaRuntime runtime does not guarantee Node's crypto.timingSafeEqual,
+  // The Convex runtime does not guarantee Node's crypto.timingSafeEqual,
   // so SHA-256 is implemented locally below.
   const expected = sha256Digest(configured);
   const presented = sha256Digest(token);

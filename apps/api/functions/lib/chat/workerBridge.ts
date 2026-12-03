@@ -6,9 +6,9 @@
  * `ok:false`, so a chat turn degrades to "not checked" instead of dying.
  */
 
-import { internal } from "@fhara/runtime/api";
-import type { ActionCtx } from "@fhara/runtime/functions";
-import type { Id } from "@fhara/runtime/data";
+import { internal } from "../../_generated/api";
+import type { ActionCtx } from "../../_generated/server";
+import type { Id } from "../../_generated/dataModel";
 import { completeWithAgent, type ChatLlmConfig } from "./llm";
 import type { RepoToolCall, RepoToolResult } from "./repoTools";
 import type { RepoToolsOffReason } from "../../repoTools";

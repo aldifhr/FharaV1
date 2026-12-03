@@ -1,5 +1,5 @@
 /**
- * Agent templates: pure helpers + the built-in catalogue. No FharaRuntime
+ * Agent templates: pure helpers + the built-in catalogue. No Convex
  * functions live here, so the web app (New agent modal, /library) and the
  * backend (agentTemplates.ts) read the same definitions.
  *

@@ -1,8 +1,8 @@
 
 import { useState } from "react";
-import { useMutation } from "@fhara/runtime/react";
+import { useMutation } from "convex/react";
 import { Pause, Play } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../api/functions/_generated/api";
 import { useToast } from "./Toasts";
 
 /** Statuses Pause applies to (plan 022); waiting states already wait on the user. */

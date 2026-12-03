@@ -10,8 +10,8 @@
  * → the internal functions below). The payload carries no credential
  * material: only model ids the CLI printed.
  */
-import { internalMutation, internalQuery, mutation, query } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { v } from "convex/values";
 
 /** Hard cap on the ids one report may carry. */
 const MAX_MODELS = 500;

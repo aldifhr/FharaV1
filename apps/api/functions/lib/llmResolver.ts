@@ -1,5 +1,5 @@
-import type { QueryCtx } from "@fhara/runtime/functions";
-import type { Id } from "@fhara/runtime/data";
+import type { QueryCtx } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
 import { decryptApiKey } from "./llmCrypto";
 import { normalizeSelectionMode, type LlmSelectionMode } from "./llmSelection";
 import { isNativeCliConnection, isOpencodeConnection } from "./opencodeProvider";
@@ -18,7 +18,7 @@ import { cenvParse, cenvRaw } from "@fhara/config/runtime";
  *
  * The worker has its own resolver implementation
  * (packages/worker/src/llm/resolver.ts) over this same payload contract:
- * the FharaRuntime runtime cannot import worker code, so two thin
+ * the Convex runtime cannot import worker code, so two thin
  * implementations over one data contract are a deliberate platform
  * consequence (PLAN Phase 2).
  */
@@ -72,7 +72,7 @@ export interface PoolConnectionPayload {
   roleTiers?: ModelTiers;
 }
 
-/** L4: FHARA_LLM_ROLE_OVERRIDE — the Settings value, else the FharaRuntime env (default off). */
+/** L4: FHARA_LLM_ROLE_OVERRIDE — the Settings value, else the Convex env (default off). */
 export async function roleOverrideOn(ctx: QueryCtx): Promise<boolean> {
   const row = await ctx.db.query("appSettings").first();
   const stored = row?.values?.find((entry) => entry.key === "FHARA_LLM_ROLE_OVERRIDE")?.value;

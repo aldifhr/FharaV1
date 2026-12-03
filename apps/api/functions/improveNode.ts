@@ -7,14 +7,14 @@
  *
  * Why Node (same as reviewerNode.ts): a user's
  * OpenAI-compatible gateway is often a plain `http://<ip>:<port>` endpoint.
- * From the default FharaRuntime runtime that fetch failed with "LLM request
+ * From the default Convex runtime that fetch failed with "LLM request
  * failed: 404" while the "use node" chat reached the same gateway with the
  * same config. The call goes through lib/chat/llm (endpoint candidates with
  * and without /v1, provider-kind routing, errors that name host and model).
  */
-import { internalAction } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import { internal } from "@fhara/runtime/api";
+import { internalAction } from "./_generated/server";
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { completeWithFallback, resolveConfigChain } from "./lib/chat/llm";
 import { estimateTokens } from "./lib/reviewer/opinion";
 import { buildSuggestionPrompt, resolveSuggestion } from "./lib/improve/suggest";

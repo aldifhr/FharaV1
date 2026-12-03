@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { internal } from "@fhara/runtime/api";
+import { internal } from "./_generated/api";
 import schema from "./schema";
 
 /**
@@ -16,7 +16,7 @@ const modules = import.meta.glob("./**/*.ts");
 
 describe("contextSummaries cursor retrieval (C3)", () => {
   test("paginates latest-first with cursor; ordering stable", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, conversationId } = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", {
         name: "P",
@@ -74,7 +74,7 @@ describe("contextSummaries cursor retrieval (C3)", () => {
   });
 
   test("getLatestContextSummary returns the newest row or null", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, conversationId } = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", {
         name: "P",
@@ -113,7 +113,7 @@ describe("contextSummaries cursor retrieval (C3)", () => {
   });
 
   test("insert + getConversationHistoryForCompaction returns only conversation messages", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, conversationId } = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", {
         name: "P",

@@ -1,16 +1,16 @@
 /// <reference types="vite/client" />
 // GAP-THREADBEAR.MD item 1: what a task leaves open, read from Fhara's own
 // rows through lib/taskLeftovers.ts.
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 
 async function setup() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p", mainBranch: "main" });
     const taskId = await ctx.db.insert("tasks", {
@@ -80,7 +80,9 @@ async function push(
       additions: 2,
       deletions: 1,
       status: "ready",
+      attempts: 0,
       createdAt: Date.now(),
+      updatedAt: Date.now(),
       ...fields,
     }),
   );

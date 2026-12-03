@@ -1,8 +1,8 @@
 
 import { useEffect, useState } from "react";
-import { useQuery } from "@fhara/runtime/react";
+import { useQuery } from "convex/react";
 import { ChevronDown, ChevronUp, GripVertical, LoaderCircle } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import { holdNoticeText } from "@/api/functions/lib/providerHold";
 import { roleLabel } from "@/lib/agentRoles";
 import { dueDateLabel, formatTokens, isOverdue } from "@/lib/runFormat";

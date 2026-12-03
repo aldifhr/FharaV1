@@ -1,6 +1,6 @@
 /**
  * Agent performance profile: workload.byRole narrowed to ONE agent, plus
- * outcome measures. Pure (no FharaRuntime APIs); `orgIntel.agentProfile` loads
+ * outcome measures. Pure (no Convex APIs); `orgIntel.agentProfile` loads
  * the rows with bounded index reads. Every number is a count or sum of
  * stored fields:
  *

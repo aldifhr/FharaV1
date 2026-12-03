@@ -1,11 +1,11 @@
 /**
  * Role prompt templates: the editable sources are the markdown files in
- * ./roles/ (one per role). FharaRuntime and the worker cannot read files at run
+ * ./roles/ (one per role). Convex and the worker cannot read files at run
  * time, so `npm run prompts:roles` (scripts/build-role-prompts.ts) bundles
  * them into rolePrompts.data.ts with `renderRolePromptData`. A worker test
  * (tests/rolePromptsSource.test.ts) fails when the two drift apart.
  *
- * Pure: no FharaRuntime, Node or DOM APIs.
+ * Pure: no Convex, Node or DOM APIs.
  */
 import { ROLE_KEYS, type RoleKey } from "../roles";
 

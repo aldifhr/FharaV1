@@ -4,8 +4,8 @@
  * so the runner tests can inject a fake.
  */
 import { wenv } from "@fhara/config/worker";
-import { api } from "@fhara/runtime/api";
-import type { FunctionArgs, FunctionReturnType } from "@fhara/runtime/server";
+import { api } from "../../../../apps/api/functions/_generated/api";
+import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { WorkerApi } from "@/workerApi";
 
 type Args<F extends Parameters<WorkerApi["client"]["mutation"]>[0]> = Omit<FunctionArgs<F>, "workerToken">;

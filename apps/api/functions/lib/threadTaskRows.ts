@@ -4,8 +4,8 @@
  * their file changes and their events — is read through the thread instead of
  * a project-wide scan that mixes every thread together.
  */
-import type { Doc, Id } from "@fhara/runtime/data";
-import type { QueryCtx } from "@fhara/runtime/functions";
+import type { Doc, Id } from "../_generated/dataModel";
+import type { QueryCtx } from "../_generated/server";
 
 /** Tasks one thread read considers. A single thread rarely starts more. */
 export const THREAD_TASK_LIMIT = 50;

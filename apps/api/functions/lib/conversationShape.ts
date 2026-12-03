@@ -1,5 +1,5 @@
 /**
- * Conversation kinds (plan 039, personal chat). Pure helpers, no FharaRuntime
+ * Conversation kinds (plan 039, personal chat). Pure helpers, no Convex
  * context, so the rules are unit-tested on their own.
  *
  *   personal  one agent, own history; projectId absent until attachProject
@@ -9,7 +9,7 @@
  *   team      reserved for team chat without a project (deferred, D6);
  *             requires a project in v1.
  */
-import type { Id } from "@fhara/runtime/data";
+import type { Id } from "../_generated/dataModel";
 import { looksIndonesian } from "./chat/toolCallText";
 
 export type ConversationKind = "personal" | "project" | "team";

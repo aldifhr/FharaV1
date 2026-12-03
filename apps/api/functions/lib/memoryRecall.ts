@@ -1,6 +1,6 @@
 /**
  * Memory recall (plan L4): pinned memories stay always-on (lib/memory.ts);
- * UNPINNED memories are recalled per task / prompt with FharaRuntime full-text
+ * UNPINNED memories are recalled per task / prompt with Convex full-text
  * search (memories.search_content) and a small top-k, then rendered as a
  * second "## Recalled memory" section AFTER the pinned one, so the pinned
  * prefix stays byte-identical and prefix caching holds. No embeddings, no
@@ -10,7 +10,7 @@
  * adapted from agent-os `backend/execution/local_rag.py` (`_tokens`,
  * `_STOPWORDS`, `_score`, `_snippet`; https://github.com/earthwalker17/agent-os,
  * commit 59833d3), Copyright agent-os contributors, Apache License 2.0.
- * Changes: ported from Python to TypeScript; capped at FharaRuntime's 16 search
+ * Changes: ported from Python to TypeScript; capped at Convex's 16 search
  * terms; snippet length and budgets tuned for prompts. See
  * THIRD_PARTY_NOTICES.md.
  */
@@ -21,7 +21,7 @@ export const RECALL_TOP_K = 5;
 export const RECALL_MAX = 10;
 /** Characters the "## Recalled memory" section may add to one prompt. */
 export const RECALL_PROMPT_BUDGET = 3000;
-/** FharaRuntime full-text search accepts at most 16 terms per query. */
+/** Convex full-text search accepts at most 16 terms per query. */
 export const RECALL_MAX_TERMS = 16;
 export const RECALL_SNIPPET_CHARS = 600;
 
@@ -44,7 +44,7 @@ export function recallTokens(query: string): string[] {
   return out;
 }
 
-/** The search string handed to FharaRuntime (empty = do not search). */
+/** The search string handed to Convex (empty = do not search). */
 export function recallSearchText(query: string): string {
   return recallTokens(query).join(" ");
 }
@@ -88,14 +88,14 @@ export type RecallCandidate = {
   content: string;
   scope: "shared" | "project" | "agent";
   pinned: boolean;
-  /** Position in its FharaRuntime search result (0 = most relevant). */
+  /** Position in its Convex search result (0 = most relevant). */
   rank: number;
 };
 
 /**
  * Merge per-scope search results into one top-k: pinned rows are never
  * recalled (they are already in the pinned section), rows that do not
- * actually contain a query token are dropped, then best score first, FharaRuntime
+ * actually contain a query token are dropped, then best score first, Convex
  * rank as the tiebreak, deduplicated by id.
  */
 export function pickRecalled(

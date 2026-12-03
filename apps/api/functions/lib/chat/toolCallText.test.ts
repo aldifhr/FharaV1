@@ -94,6 +94,18 @@ describe("streaming", () => {
     expect(streamVisibleText("Saya cek <longcat_tool_call>{")).toBe("Saya cek");
     expect(streamVisibleText("Sudah saya cek")).toBe("Sudah saya cek");
   });
+
+  test("a call the model starts mid-sentence is held back, not shown as plain text", () => {
+    expect(streamVisibleText('I created a task and handed it to Frontend. {"tool":"read_file","argu')).toBe(
+      "I created a task and handed it to Frontend."
+    );
+    expect(streamVisibleText('I created a task. {"tool":"read_file","arguments":{"path":"src/App.jsx"}}')).toBe(
+      "I created a task."
+    );
+    expect(streamVisibleText('I created a task. {"na')).toBe("I created a task.");
+    // An object that opens a key which is not a tool call stays while it streams.
+    expect(streamVisibleText('Config: {"version": 1')).toBe('Config: {"version": 1');
+  });
 });
 
 describe("no-tools retry outcome", () => {
@@ -161,7 +173,7 @@ describe("post-answer reference check", () => {
     },
     {
       label: "read_file apps/api/functions/schema.ts",
-      text: "apps/api/functions/schema.ts: 41230 bytes, 900 lines total\ntruncated: lines 1-3 of 900; read again with start=4\n1: import { defineSchema } from \"runtime/server\";\n2: \n3: export default defineSchema({",
+      text: "apps/api/functions/schema.ts: 41230 bytes, 900 lines total\ntruncated: lines 1-3 of 900; read again with start=4\n1: import { defineSchema } from \"convex/server\";\n2: \n3: export default defineSchema({",
       files: ["apps/api/functions/schema.ts"],
     },
     { label: 'grep "commitAndPush" in apps', text: '0 matches for "commitAndPush" in apps. Not found there.' },

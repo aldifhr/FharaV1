@@ -11,7 +11,7 @@
  * worker) goes first and the global list follows as the fallback. With the
  * toggle off (the default) tiers are ignored everywhere.
  *
- * Pure module (no FharaRuntime import): backend chat (lib/chat/llm.ts), the
+ * Pure module (no Convex import): backend chat (lib/chat/llm.ts), the
  * Reviewer action and the worker resolver (packages/worker/src/llm/resolver.ts)
  * all order through `orderChain`, so the same pool gives the same chain.
  */

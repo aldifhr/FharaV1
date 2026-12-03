@@ -6,15 +6,15 @@
  * module only holds the action that calls the user's LLM endpoint.
  *
  * Why Node: a user's OpenAI-compatible gateway is often a plain
- * `http://<ip>:<port>` endpoint. From the default FharaRuntime runtime that fetch
+ * `http://<ip>:<port>` endpoint. From the default Convex runtime that fetch
  * failed (Second Opinion showed "LLM request failed: 404" after 29 ms and 0
  * tokens) while chat.ts — already "use node" — reached the same gateway
  * with the same config. A "use node" module may only export actions, so
  * the queries and mutations it calls live in reviewer.ts.
  */
-import { internalAction } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import { internal } from "@fhara/runtime/api";
+import { internalAction } from "./_generated/server";
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { completeWithFallback, resolveConfigChain, type ChatLlmConfig } from "./lib/chat/llm";
 import { buildRepoToolProtocol } from "./lib/prompts/chat";
 import {

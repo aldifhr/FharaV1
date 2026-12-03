@@ -7,7 +7,7 @@
  * `cachedInputTokens` is a subset of `inputTokens`; both absent when the
  * provider did not report them. `ttftMs` is set only on streamed calls.
  */
-import { v } from "@fhara/runtime/values";
+import { v } from "convex/values";
 
 /** One section's size in a snapshot (shared by the table and the record args). */
 export const sectionStatValidator = v.object({

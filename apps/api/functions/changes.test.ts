@@ -1,9 +1,9 @@
 /// <reference types="vite/client" />
 // Paradev A1: changes.forTask before and after recordTaskCommit, and the PR
 // facts copied from the newest taskPushes row.
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -11,7 +11,7 @@ const SHA = "0123456789abcdef0123456789abcdef01234567";
 const SHA2 = "fedcba9876543210fedcba9876543210fedcba98";
 
 async function setup() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p", mainBranch: "main" });
     const taskId = await ctx.db.insert("tasks", {

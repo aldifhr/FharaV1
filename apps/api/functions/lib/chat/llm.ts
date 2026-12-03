@@ -86,7 +86,7 @@ export function reasoningDelta(delta: { reasoning_content?: unknown; reasoning?:
 }
 
 /**
- * Backend-side cooldown per connection (best effort: per FharaRuntime isolate,
+ * Backend-side cooldown per connection (best effort: per Convex isolate,
  * like the worker's in-memory circuit). A 429 / rate-limit answer backs
  * the connection off exponentially, an auth failure for 2 min, a 5xx or
  * network failure for 30 s; a request-scoped 4xx never cools down.
@@ -304,7 +304,7 @@ async function completeOnce(
     const decoder = new TextDecoder();
     let buffer = "";
     // Idle timeout (no chunk for limits.idleMs) plus a generous total cap
-    // under the FharaRuntime action limit. The old fixed 120 s total cut slow
+    // under the Convex action limit. The old fixed 120 s total cut slow
     // models that were still streaming (live test 2026-11-11). A cut keeps
     // the text so far on the error (ChatStreamError.partial).
     const deadline = startedAt + limits.totalMs;

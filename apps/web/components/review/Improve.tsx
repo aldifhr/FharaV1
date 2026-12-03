@@ -4,10 +4,10 @@
  * change shown as a diff with Apply / Dismiss. Nothing applies by itself.
  */
 import { useState } from "react";
-import { useMutation } from "@fhara/runtime/react";
-import type { FunctionReturnType } from "@fhara/runtime/server";
+import { useMutation } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { ChevronRight } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import { useToast } from "@/components/Toasts";
 import { StatusTag, type StatusTone } from "@/components/ui/status-tag";
 import { relativeTime } from "@/lib/runFormat";

@@ -1,7 +1,7 @@
 
 import { useMemo } from "react";
-import { useQuery } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useQuery } from "convex/react";
+import { api } from "../../../api/functions/_generated/api";
 
 export type ModelOption = { id: string; label: string; provider: string };
 

@@ -1,7 +1,7 @@
-import { internalMutation, mutation, query, type MutationCtx } from "@fhara/runtime/functions";
-import type { Id } from "@fhara/runtime/data";
-import { internal } from "@fhara/runtime/api";
-import { v } from "@fhara/runtime/values";
+import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
+import { v } from "convex/values";
 import { assertProjectAccess, canViewProject, getViewerId } from "./lib/authz";
 import { changedFields, recordAudit } from "./lib/recordAudit";
 import { permissionModeValidator, type PermissionMode } from "./lib/permissionModes";
@@ -321,7 +321,7 @@ export const PROJECT_CASCADE_EXEMPT: Record<string, string> = {
   llmProviders: "legacy string projectId, never written; providers are global",
 };
 
-/** Rows touched per cascade mutation; keeps each run well under FharaRuntime limits. */
+/** Rows touched per cascade mutation; keeps each run well under Convex limits. */
 export const PROJECT_CASCADE_BATCH = 200;
 
 export const remove = mutation({

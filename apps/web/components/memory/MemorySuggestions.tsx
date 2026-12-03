@@ -1,9 +1,9 @@
 
 import { useState } from "react";
 import { Link } from "@/lib/spaRouter";
-import { useMutation, useQuery } from "@fhara/runtime/react";
+import { useMutation, useQuery } from "convex/react";
 import { Sparkles } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import ConfirmDialog, { type ConfirmRequest } from "@/components/ConfirmDialog";
 import { StatusTag, type StatusTone } from "@/components/ui/status-tag";
 import { relativeTime } from "@/lib/runFormat";

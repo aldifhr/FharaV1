@@ -1,5 +1,5 @@
-import type { MutationCtx } from "@fhara/runtime/functions";
-import type { Doc } from "@fhara/runtime/data";
+import type { MutationCtx } from "../_generated/server";
+import type { Doc } from "../_generated/dataModel";
 import { auditRowHash } from "./auditHash";
 
 /** An `audit` row as callers write it (the chain fields are added here). */
@@ -7,7 +7,7 @@ export type AuditInsert = Omit<Doc<"audit">, "_id" | "_creationTime" | "seq" | "
 
 /**
  * O5: the one way to insert an `audit` row. Reads the newest chained row
- * (by_seq) and links the new one to it. FharaRuntime mutations are serializable,
+ * (by_seq) and links the new one to it. Convex mutations are serializable,
  * so two concurrent inserts conflict on that read and one retries: the
  * chain never forks.
  */

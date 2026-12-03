@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -14,17 +14,16 @@ const BODY = JSON.stringify({
 
 describe("documents", () => {
   test("creates an untitled document that opens with an empty body", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const documentId = await t.mutation(api.documents.create, {});
     const row = await t.query(api.documents.get, { documentId });
     expect(row?.title).toBe("Untitled");
     expect(row?.body).toBe(EMPTY_BODY);
     expect(row?.text).toBe("");
-    t.cleanup();
   });
 
   test("saves the title, the body and its plain text", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const documentId = await t.mutation(api.documents.create, { title: "  Kickoff  " });
     const saved = await t.mutation(api.documents.save, {
       documentId,
@@ -40,11 +39,10 @@ describe("documents", () => {
     // The title it was created with is trimmed, and a pasted line break never
     // makes it into the row.
     expect(saved.title).toBe("Kickoff notes");
-    t.cleanup();
   });
 
   test("lists the newest document first, one line per preview", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const older = await t.mutation(api.documents.create, { title: "Older" });
     const newer = await t.mutation(api.documents.create, { title: "Newer" });
     await t.mutation(api.documents.save, {
@@ -58,11 +56,10 @@ describe("documents", () => {
     expect(rows.map((row: { _id: string }) => row._id)).toEqual([older, newer]);
     expect(rows[0].preview).toBe("Ship the docs page");
     expect(rows[1].preview).toBe("");
-    t.cleanup();
   });
 
   test("refuses a save to a document that is gone", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const documentId = await t.mutation(api.documents.create, { title: "Temporary" });
     await t.mutation(api.documents.remove, { documentId });
     expect(await t.query(api.documents.get, { documentId })).toBeNull();
@@ -70,6 +67,5 @@ describe("documents", () => {
       t.mutation(api.documents.save, { documentId, title: "Late", body: BODY, text: "Late" })
     ).rejects.toThrow("Document not found");
     await expect(t.mutation(api.documents.remove, { documentId })).rejects.toThrow("Document not found");
-    t.cleanup();
   });
 });

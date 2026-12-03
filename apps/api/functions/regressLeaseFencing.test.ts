@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { internal } from "@fhara/runtime/api";
-import type { Id } from "@fhara/runtime/data";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 
 /**
@@ -19,7 +19,7 @@ import schema from "./schema";
  */
 
 const modules = import.meta.glob("./**/*.ts");
-type T = ReturnType<typeof runtimeTest>;
+type T = ReturnType<typeof convexTest>;
 
 async function project(t: T): Promise<Id<"projects">> {
   return await t.run((ctx) => ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" }));
@@ -35,7 +35,7 @@ const status = async (t: T, taskId: Id<"tasks">) => (await t.run((ctx) => ctx.db
 
 describe("claimNextTask: two workers race for the same task", () => {
   test("exactly one wins; the other gets null", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await queued(t, await project(t));
     const [a, b] = await Promise.all([
       t.mutation(internal.orchestration.claimNextTask, { workerId: "w-a", leaseMs: 60_000 }),
@@ -51,7 +51,7 @@ describe("claimNextTask: two workers race for the same task", () => {
 
 /** A running task owned by w-old whose lease lapsed, requeued and re-claimed by w-new. */
 async function displaced() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const projectId = await project(t);
   const taskId = await queued(t, projectId);
   await t.mutation(internal.orchestration.claimNextTask, { workerId: "w-old", leaseMs: 60_000 });
@@ -125,7 +125,7 @@ describe("setTaskStatus is fenced to the lease owner (B4, plan 049)", () => {
 
 describe("claimNextTask head-of-line blocking (bug 10)", () => {
   test("30 legacy direct rows ahead of a valid task do not starve it", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await project(t);
     for (let i = 0; i < 30; i++) await queued(t, projectId, { mode: "direct", title: `legacy ${i}` });
     const valid = await queued(t, projectId, { title: "valid" });
@@ -134,7 +134,7 @@ describe("claimNextTask head-of-line blocking (bug 10)", () => {
   });
 
   test("the migration closes queued legacy direct rows, idempotently, and leaves others alone", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await project(t);
     const legacy: Id<"tasks">[] = [];
     for (let i = 0; i < 3; i++) legacy.push(await queued(t, projectId, { mode: "direct" }));

@@ -88,10 +88,12 @@ panggilan LLM, worktree isolation, checkpoint, dan 50+ golden test keputusan
   dari 8 role bawaan punya `web: true`**. Artinya `web_reach` hanya hidup untuk
   agent custom yang namanya tidak ada di registry. Ini gap fungsional sekaligus
   jebakan UX.
-- **Default mode adalah yang paling longgar**:
-  `DEFAULT_PERMISSION_MODE = "full_access"`
-  (`apps/api/functions/lib/permissionModes.ts:48-50`). Thread yang belum memilih
-  langsung meng-approve segalanya kecuali push/PR.
+- **Default mode dulu yang paling longgar — sudah dibalik.** `DEFAULT_PERMISSION_MODE`
+  sempat `full_access` (`apps/api/functions/lib/permissionModes.ts:48-50`), jadi
+  thread yang belum memilih langsung meng-approve segalanya kecuali push/PR, dan
+  scheduled run / issue intake mewarisinya tanpa ada yang menonton. Sejak
+  2026-12-02 default-nya `supervised`; pilihan eksplisit thread, proyek, dan
+  `target.permissionMode` pada scheduled task tetap menang.
 - **Tidak ada grant berbatas waktu.** "Always allow" berlaku per argv persis
   untuk proyek, tanpa TTL, tanpa "sesi ini saja", tanpa allowlist wildcard.
 - **Tidak ada kebijakan egress per proyek.** Yang ada `urlGuard` menolak host
@@ -211,7 +213,7 @@ Tercatat dan belum dicentang di `TASKS.md`:
 | # | Prioritas | Alasan | Ukuran selesai |
 | --- | --- | --- | --- |
 | 1 | Nyalakan `web_reach` untuk role yang memang berhak (atau hapus dari `AGENT_TOOL_OPTIONS`) | Satu baris kebijakan menutup tool yang sudah dibangun dan sudah punya guard URL | test: role `growth`/agent custom boleh `web_reach`, `cto` tidak; tidak ada dua sumber kebenaran |
-| 2 | Balik default permission ke `supervised` (atau minta konfirmasi saat thread memilih `full_access`) | `full_access` hari ini adalah default, bukan pilihan sadar | test: thread baru tanpa pilihan berjalan `supervised` |
+| 2 | Balik default permission ke `supervised` (atau minta konfirmasi saat thread memilih `full_access`) — selesai 2026-12-02 | `full_access` hari ini adalah default, bukan pilihan sadar | test: thread baru tanpa pilihan berjalan `supervised` |
 | 3 | Sandbox tulis di macOS (seatbelt/`sandbox-exec`) atau setidaknya fail-closed ketika `bwrap` tidak ada di platform yang didukung | Di mesin ini tidak ada sandbox OS sama sekali | test: `SANDBOX_MODE=workspace-write` di macOS tanpa sandbox → error, bukan `off` diam-diam |
 | 4 | Beri agent kemampuan melihat hasil kerjanya: screenshot QA bisa dibaca (image part atau tool `view_image`) | Loop perbaikan visual sekarang buta; QA hanya mengirim teks | test: run dengan screenshot menghasilkan pesan agent yang menyebut path gambar |
 | 5 | Sambungkan kontrak yang sudah ada tapi menganggur, urut dari termurah: snooze → follow-up brief → check gate scheduled task → secret request | Nol biaya desain, sudah ada kontrak dan test harness | per butir: test yang gagal pada kode lama |

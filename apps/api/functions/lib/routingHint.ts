@@ -8,9 +8,9 @@
  * plan.hint_overridden). Only an explicit user @mention is binding
  * (`hard: true`), which keeps the pool constraint it always had.
  *
- * Pure apart from the FharaRuntime validators: no Node or database APIs.
+ * Pure apart from the Convex validators: no Node or database APIs.
  */
-import { v, type Infer } from "@fhara/runtime/values";
+import { v, type Infer } from "convex/values";
 import { isRoleKey, LEGACY_ROLE_SUCCESSORS, normalizeRoleKey, type RoleKey } from "./roles";
 
 export const routingHintValidator = v.object({

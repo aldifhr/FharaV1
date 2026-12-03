@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 import { configuredProjectScript, isProjectScriptAllowed, parseProjectScriptLine } from "./lib/projectScriptsSchema";
 
@@ -22,7 +22,7 @@ describe("project scripts", () => {
   });
 
   test("projectScripts.set stores, keeps the other script, clears with \"\" and refuses off-list commands", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.mutation(api.projects.create, { name: "P", workspacePath: "/tmp/p" });
     const read = async () => (await t.run(async (ctx) => ctx.db.get(projectId)))?.scripts;
 

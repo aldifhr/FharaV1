@@ -1,5 +1,5 @@
 /**
- * Collaboration graph: who works with whom, by role. Pure (no FharaRuntime APIs).
+ * Collaboration graph: who works with whom, by role. Pure (no Convex APIs).
  * Every edge is a count of stored rows, never a guess by a model:
  *
  *  - delegation: `delegations` rows (fromAgentId → toAgentId).

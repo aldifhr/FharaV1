@@ -51,7 +51,7 @@ function samePath(a: string, b: string): boolean {
   return process.platform === "win32" && left.toLowerCase() === right.toLowerCase();
 }
 
-async function realpathOrCurrent(target: string): Promise<string> {
+export async function realpathOrCurrent(target: string): Promise<string> {
   try {
     return await fs.realpath(target);
   } catch {

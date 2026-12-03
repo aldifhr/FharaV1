@@ -47,17 +47,18 @@ describe("autoApprovalDecision", () => {
   it("a thread carries its own default; an unstamped task stays supervised (plan 034/086)", () => {
     expect(normalizePermissionMode(undefined)).toBe("supervised");
     expect(normalizePermissionMode("bogus")).toBe("supervised");
-    // A thread that never chose starts in full access.
-    expect(threadPermissionMode(undefined)).toBe("full_access");
-    expect(threadPermissionMode({})).toBe("full_access");
-    expect(threadPermissionMode({ permissionMode: "supervised" })).toBe("supervised");
+    // A thread that never chose starts supervised: no approval goes unpicked.
+    expect(threadPermissionMode(undefined)).toBe("supervised");
+    expect(threadPermissionMode({})).toBe("supervised");
+    expect(threadPermissionMode({ permissionMode: "full_access" })).toBe("full_access");
     // The thread's own mode wins over a project's legacy value.
     expect(
       resolvedPermissionMode({ conversation: { permissionMode: "auto_edits" }, project: { defaultPermissionMode: "supervised" } })
     ).toBe("auto_edits");
-    // No thread (a scheduled run, issue intake): the legacy project value, else the default.
-    expect(resolvedPermissionMode({ project: { defaultPermissionMode: "supervised" } })).toBe("supervised");
-    expect(resolvedPermissionMode({ project: {} })).toBe("full_access");
+    // No thread (a scheduled run, issue intake): the legacy project value, else supervised.
+    expect(resolvedPermissionMode({ project: { defaultPermissionMode: "auto_edits" } })).toBe("auto_edits");
+    expect(resolvedPermissionMode({ project: {} })).toBe("supervised");
+    expect(resolvedPermissionMode({})).toBe("supervised");
     // An explicit pick always wins.
     expect(resolvedPermissionMode({ requested: "supervised", conversation: { permissionMode: "full_access" } })).toBe("supervised");
   });

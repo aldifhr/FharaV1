@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { appendTaskEvent } from "./lib/taskEvents";
 import { CLIENT_ID_MAX, normalizeClientId } from "./messages";
@@ -37,7 +37,7 @@ vi.mock("./lib/chat/repoSnapshot", () => ({ readRepoSnapshot: async () => "" }))
 const modules = import.meta.glob("./**/*.ts");
 
 async function setup() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const ctoId = await ctx.db.insert("agents", { name: "CTO", role: "cto", status: "idle", isEnabled: true });
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p", agentIds: [ctoId] });

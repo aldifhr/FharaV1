@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { resolveWorkspaceTarget } from "./permissionBroker";
 
@@ -11,7 +11,7 @@ import { resolveWorkspaceTarget } from "./permissionBroker";
  */
 
 const modules = import.meta.glob("./**/*.ts");
-const makeT = () => runtimeTest(schema, modules);
+const makeT = () => convexTest(schema, modules);
 
 async function seed(
   opts: { ownerId?: string; workspacePath?: string; status?: "running" | "needs_approval" | "queued"; workerId?: string; planVersion?: number } = {}
@@ -51,7 +51,7 @@ describe("approval reuse (no repeated apply card)", () => {
     };
     const first = await t.mutation(internal.orchestration.requestApproval, args);
     expect(first.reused).toBe(false);
-    await t.mutation(internal.approvals.approve, { approvalId: first.approvalId });
+    await t.mutation(api.approvals.approve, { approvalId: first.approvalId });
 
     const before = await t.run(async (ctx) => (await ctx.db.query("approvals").collect()).length);
     await t.run(async (ctx) => {
@@ -76,7 +76,7 @@ describe("approval reuse (no repeated apply card)", () => {
       payload: { filePaths: ["src/App.tsx"] },
     };
     const first = await t.mutation(internal.orchestration.requestApproval, base);
-    await t.mutation(internal.approvals.approve, { approvalId: first.approvalId });
+    await t.mutation(api.approvals.approve, { approvalId: first.approvalId });
     await t.run(async (ctx) => {
       await ctx.db.patch(taskId, { status: "running", workerId: "w1", leaseExpiresAt: Date.now() + 60_000 });
     });

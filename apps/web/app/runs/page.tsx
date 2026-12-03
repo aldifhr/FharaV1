@@ -1,8 +1,8 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "@/lib/spaRouter";
-import { useFharaRuntime, useMutation, useQuery } from "@fhara/runtime/react";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import { Activity, AlertTriangle, Cpu, Download, FileJson, FileText, GitBranch, Layers, Trash2 } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import AppShell from "@/components/shell/AppShell";
 import ConfirmDialog, { type ConfirmRequest } from "@/components/ConfirmDialog";
 import { useToast } from "@/components/Toasts";
@@ -48,7 +48,7 @@ function RunsPage() {
   const projectId = useSearchParams().get("project") ?? undefined;
   const data = useQuery(api.runs.list, projectId ? { projectId: projectId as never, limit: 50 } : { limit: 50 });
   const removeTask = useMutation(api.tasks.remove);
-  const runtime = useFharaRuntime();
+  const runtime = useConvex();
   const toast = useToast();
   const [filter, setFilter] = useState<RunFilter>("all");
   const [confirm, setConfirm] = useState<(ConfirmRequest & { run: () => Promise<void> }) | null>(null);

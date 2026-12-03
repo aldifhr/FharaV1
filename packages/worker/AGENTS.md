@@ -1,6 +1,6 @@
 # `packages/worker` — task worker
 
-Claims tasks from Fhara runtime, plans them, runs the DAG, executes agents, evaluates
+Claims tasks from the Convex backend, plans them, runs the DAG, executes agents, evaluates
 results, gates risky actions behind human approval, and reports every state
 change back to the backend.
 
@@ -35,7 +35,7 @@ services ← index. Prompt wording lives only in `src/prompts/`; shared types
 only in `src/types/`. Test fixtures: `tests/helpers/`.
 
 Anything that changes task state goes through `WorkerApi` (`src/workerApi.ts`)
-into a `worker.ts` action. Do not call the Fhara runtime HTTP API directly and do not
+into a `worker.ts` action. Do not call the Convex HTTP API directly and do not
 import backend internals.
 
 ## Orchestrator contract
@@ -81,10 +81,11 @@ import backend internals.
   tightened triggers: browser QA runs only when changes were APPLIED, the
   project is browser-runnable (QA/dev URL, `dev`/`start` script, or a root
   `index.html`), AND the change touches UI (frontend/design work or UI paths)
-  or the user explicitly asks for QA / e2e / browser testing ("unit tests"
-  alone does not count). `"never"` removes QA everywhere (LLM plans,
-  heuristic plans, browser-testing delegation); `"always"` adds it to every
-  code change.
+  or the plan already holds a QA node — the planner read the request asking
+  for QA / e2e / browser testing in whatever language it is written, and
+  `qaWarrant` reads that plan, never the request's words ("unit tests" alone
+  does not count). `"never"` removes QA everywhere (LLM plans, heuristic
+  plans, browser-testing delegation); `"always"` adds it to every code change.
 - Stage order after apply: verification loop → QA loop → worktree
   commit/merge → final decision boundary → acceptance stage →
   requirement coverage check. None of these is gated on QA.
@@ -329,7 +330,7 @@ Chromium (e.g. Debian's `chromium` package) and point QA at it with
 
 ## Tests
 
-Vitest, pure unit/integration — no Fhara runtime deployment, no live provider.
+Vitest, pure unit/integration — no Convex deployment, no live provider.
 
 ```
 npm test                                              # whole worker suite

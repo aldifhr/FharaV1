@@ -6,7 +6,7 @@
  * good / suboptimal / bad / unknown with the factors that decided it.
  *
  * Pure: `buildTaskEvidence` takes plain rows, `labelDecision` takes the
- * evidence. No FharaRuntime APIs, no LLM, nothing here may throw.
+ * evidence. No Convex APIs, no LLM, nothing here may throw.
  *
  * Labelling rules (first match wins inside each type; any "bad" factor
  * makes the label bad, else any "suboptimal" factor makes it suboptimal):

@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { decryptApiKey } from "./lib/llmCrypto";
 
@@ -32,7 +32,7 @@ afterEach(() => {
   }
 });
 
-async function seedLegacy(t: ReturnType<typeof runtimeTest>) {
+async function seedLegacy(t: ReturnType<typeof convexTest>) {
   return await t.run(async (ctx) => {
     const projectA = await ctx.db.insert("projects", { name: "A", workspacePath: "/tmp/a", mainBranch: "main" });
     const projectB = await ctx.db.insert("projects", { name: "B", workspacePath: "/tmp/b", mainBranch: "main" });
@@ -63,7 +63,7 @@ async function seedLegacy(t: ReturnType<typeof runtimeTest>) {
   });
 }
 
-async function seedPush(t: ReturnType<typeof runtimeTest>, projectId: any) {
+async function seedPush(t: ReturnType<typeof convexTest>, projectId: any) {
   return await t.run(async (ctx) => {
     const conversationId = await ctx.db.insert("conversations", { projectId, status: "active", createdAt: Date.now() });
     const taskId = await ctx.db.insert("tasks", {
@@ -79,7 +79,7 @@ async function seedPush(t: ReturnType<typeof runtimeTest>, projectId: any) {
   });
 }
 
-async function claimToken(t: ReturnType<typeof runtimeTest>, projectId: any): Promise<{ token: string; owner?: string; repo?: string }> {
+async function claimToken(t: ReturnType<typeof convexTest>, projectId: any): Promise<{ token: string; owner?: string; repo?: string }> {
   const { taskId } = await seedPush(t, projectId);
   const { pushId } = (await t.mutation(internal.githubPush.recordTaskCommit, {
     taskId,
@@ -98,7 +98,7 @@ async function claimToken(t: ReturnType<typeof runtimeTest>, projectId: any): Pr
 
 describe("token resolution for pushes", () => {
   test("a project push uses the imported account token with the project's own repo binding", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.run((ctx) => ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p", mainBranch: "main" }));
     await t.mutation(internal.integrations.upsertGithubIntegration, { accessToken: "gho_local_git", login: "octo" });
     await t.mutation(api.integrations.bindRepo, { projectId, githubOwner: "acme", githubRepo: "app" });
@@ -115,7 +115,7 @@ describe("token resolution for pushes", () => {
   });
 
   test("unpinning a repository leaves the target to the workspace origin", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.run((ctx) => ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p", mainBranch: "main" }));
     await t.mutation(internal.integrations.upsertGithubIntegration, { accessToken: "gho_local_git", login: "octo" });
     await t.mutation(api.integrations.bindRepo, { projectId, githubOwner: "acme", githubRepo: "app" });
@@ -131,14 +131,14 @@ describe("token resolution for pushes", () => {
   });
 
   test("legacy per-project token stays readable until migrated away", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectB } = await seedLegacy(t);
     expect((await t.query(api.integrations.githubAccount, {})).source).toBe("legacy");
     expect(await claimToken(t, projectB)).toEqual({ token: "gho_newer", owner: "acme", repo: "b" });
   });
 
   test("a disconnect stops pushes and never falls back to legacy tokens", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectA } = await seedLegacy(t);
     await t.mutation(api.integrations.disconnectGithub, {});
     expect((await t.query(api.integrations.githubAccount, {})).connected).toBe(false);
@@ -159,7 +159,7 @@ describe("token resolution for pushes", () => {
   });
 
   test("import writes a sealed global connection and creates the project binding", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.run((ctx) => ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" }));
     const id = await t.mutation(internal.integrations.upsertGithubIntegration, { projectId, accessToken: "gho_manual" });
     const stored = await t.run((ctx) => ctx.db.get(id));
@@ -173,7 +173,7 @@ describe("token resolution for pushes", () => {
   });
 
   test("importLocalGithub is refused for an anonymous caller once projects are owned", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.run((ctx) => ctx.db.insert("projects", { name: "Owned", workspacePath: "/tmp/o", ownerId: "user-1" }));
     await expect(t.action(api.integrations.importLocalGithub, {})).rejects.toThrow(/Unauthorized/);
   });

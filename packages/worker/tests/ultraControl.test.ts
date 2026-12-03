@@ -24,7 +24,7 @@ import {
 import { codeChangeFileRequestPrompt } from "@/prompts/codeChange";
 import { loadPolicy, policyForComplexity } from "@/orchestrator/policy";
 import { classifyCommand, extractConcerns } from "@/orchestrator/classifier";
-import { createPlan } from "@/orchestrator/planner";
+import { applyPlanningHints, heuristicPlan } from "@/orchestrator/planner";
 import { splitMultiConcernNodes, splitTimedOutNodes, timedOutKeys } from "@/orchestrator/concernSplit";
 import { runScheduler } from "@/scheduler/dagScheduler";
 import type { AgentDefinition, ExecutionPlan, PlanSubtask } from "@/orchestrator/types";
@@ -348,7 +348,21 @@ describe("(d) multi-concern changes become one node per concern", () => {
 
   it("the planner (fallback path) emits sequential per-concern nodes and wires review after all", async () => {
     const policy = { ...loadPolicy(), qaMode: "never" as const, reviewMode: "auto" as const };
-    const result = await createPlan({ command: ULTRA, classification: classifyCommand(ULTRA), agents: [frontend, reviewer, support], policy });
+    const classification = classifyCommand(ULTRA);
+    // O1: createPlan has no heuristic fallback any more; the deterministic
+    // path is the split + hint helpers the fallback used.
+    const base: ExecutionPlan = {
+      version: 1,
+      goal: ULTRA,
+      strategy: "direct",
+      requiresApproval: true,
+      maxConcurrency: 1,
+      subtasks: [
+        { key: "implement", title: "Implement the change", description: ULTRA, kind: "code_change", capability: "frontend-development", dependencies: [], order: 0 },
+      ],
+    };
+    const { plan: split } = splitMultiConcernNodes(base, classification, { maxSubtasks: policy.maxSubtasks - 2, agents: [frontend, reviewer, support] });
+    const result = { plan: applyPlanningHints(split, [frontend, reviewer, support], { command: ULTRA, classification, policy }) };
     const code = result.plan.subtasks.filter((s) => s.kind === "code_change");
     expect(code.length).toBe(4);
     expect(code.map((s) => s.title.split(" — ").pop())).toEqual(["theme", "refactor", "tests", "docs"]);
@@ -424,7 +438,7 @@ describe("(f) Indonesian change requests: complexity and review", () => {
     const classification = classifyCommand(command);
     expect(classification.complexity).toBe("high");
     const policy = { ...loadPolicy(), qaMode: "never" as const, reviewMode: "auto" as const };
-    const result = await createPlan({ command, classification, agents: [frontend, reviewer], policy });
+    const result = { plan: heuristicPlan({ command, classification, agents: [frontend, reviewer], policy }) };
     expect(result.plan.subtasks.some((s) => s.kind === "review")).toBe(true);
   });
 
@@ -433,7 +447,7 @@ describe("(f) Indonesian change requests: complexity and review", () => {
     const classification = classifyCommand(command);
     expect(classification.complexity).toBe("low");
     const policy = { ...loadPolicy(), qaMode: "never" as const, reviewMode: "auto" as const };
-    const result = await createPlan({ command, classification, agents: [frontend, reviewer], policy });
+    const result = { plan: heuristicPlan({ command, classification, agents: [frontend, reviewer], policy }) };
     expect(result.plan.subtasks.some((s) => s.kind === "review")).toBe(false);
   });
 });

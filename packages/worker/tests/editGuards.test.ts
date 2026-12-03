@@ -66,24 +66,26 @@ describe("test-weakening guard", () => {
   });
 
   it("adding .skip / .only or dropping assertions flags the batch", () => {
-    const skip = scopeViolations("make add faster", [{ filePath: "src/add.test.ts", changeType: "modified", oldContent: TEST, newContent: TEST.replace("it('adds'", "it.skip('adds'") }]);
+    const skip = scopeViolations([{ filePath: "src/add.test.ts", changeType: "modified", oldContent: TEST, newContent: TEST.replace("it('adds'", "it.skip('adds'") }]);
     expect(skip.map((v) => v.code)).toEqual(["weakened_test"]);
     expect(skip[0].message).toMatch(/skipped test/);
-    const only = scopeViolations("make add faster", [{ filePath: "src/add.test.ts", changeType: "modified", oldContent: TEST, newContent: TEST.replace("it('adds'", "it.only('adds'") }]);
+    const only = scopeViolations([{ filePath: "src/add.test.ts", changeType: "modified", oldContent: TEST, newContent: TEST.replace("it('adds'", "it.only('adds'") }]);
     expect(only[0].message).toMatch(/focused test/);
-    const fewer = scopeViolations("make add faster", [{ filePath: "src/add.test.ts", changeType: "modified", oldContent: TEST, newContent: TEST.replace("    expect(add(0, 0)).toBe(0);\n", "") }]);
+    const fewer = scopeViolations([{ filePath: "src/add.test.ts", changeType: "modified", oldContent: TEST, newContent: TEST.replace("    expect(add(0, 0)).toBe(0);\n", "") }]);
     expect(fewer[0]).toMatchObject({ code: "weakened_test" });
     expect(fewer[0].message).toMatch(/removes 1 assertion/);
     // Deleting the test file is still the existing deleted_test finding.
-    expect(scopeViolations("make add faster", [{ filePath: "src/add.test.ts", changeType: "deleted", oldContent: TEST }])[0].code).toBe("deleted_test");
+    expect(scopeViolations([{ filePath: "src/add.test.ts", changeType: "deleted", oldContent: TEST }])[0].code).toBe("deleted_test");
     // ...and the approval warning carries it.
     expect(newFilesOnlyFixWarning("make add faster", [{ filePath: "src/add.test.ts", changeType: "modified", oldContent: TEST, newContent: TEST.replace("it('adds'", "it.skip('adds'") }])).toMatch(/weakens the existing tests/);
   });
 
-  it("a request to skip the test, or a change to a non-test file, is not flagged", () => {
-    expect(scopeViolations("skip the flaky add test", [{ filePath: "src/add.test.ts", changeType: "modified", oldContent: TEST, newContent: TEST.replace("it('adds'", "it.skip('adds'") }])).toEqual([]);
-    expect(scopeViolations("make add faster", [{ filePath: "src/add.ts", changeType: "modified", oldContent: "export const add = (a, b) => a + b; // expect(1)\n", newContent: "export const add = (a, b) => b + a;\n" }])).toEqual([]);
-    expect(scopeViolations("make add faster", [{ filePath: "src/add.test.ts", changeType: "modified", oldContent: TEST, newContent: TEST.replace("expect(add(1, 2)).toBe(3);", "expect(add(1, 2)).toBe(3);\n    expect(add(2, 2)).toBe(4);") }])).toEqual([]);
+  it("reads the change, not the request: a skipped test is flagged whoever asked", () => {
+    // No word list decides this any more: "skip the flaky test" is the
+    // planner's read, and the guard still warns — a warning, never a block.
+    expect(scopeViolations([{ filePath: "src/add.test.ts", changeType: "modified", oldContent: TEST, newContent: TEST.replace("it('adds'", "it.skip('adds'") }]).map((v) => v.code)).toEqual(["weakened_test"]);
+    expect(scopeViolations([{ filePath: "src/add.ts", changeType: "modified", oldContent: "export const add = (a, b) => a + b; // expect(1)\n", newContent: "export const add = (a, b) => b + a;\n" }])).toEqual([]);
+    expect(scopeViolations([{ filePath: "src/add.test.ts", changeType: "modified", oldContent: TEST, newContent: TEST.replace("expect(add(1, 2)).toBe(3);", "expect(add(1, 2)).toBe(3);\n    expect(add(2, 2)).toBe(4);") }])).toEqual([]);
   });
 });
 

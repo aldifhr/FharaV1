@@ -1,6 +1,6 @@
-import { query, internalMutation, type MutationCtx, type QueryCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { query, internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertProjectAccess, visibleProjectIds } from "./lib/authz";
 import { decryptApiKey, encryptApiKey } from "./lib/llmCrypto";
 import { resolveGithubToken } from "./lib/githubAuth";
@@ -537,7 +537,7 @@ export const remove = internalMutation({
 // ---------------------------------------------------------------------------
 
 /**
- * Ask a worker to spawn the server and list its tools. FharaRuntime cannot spawn
+ * Ask a worker to spawn the server and list its tools. Convex cannot spawn
  * processes, so the request waits for a running worker (index.ts polls
  * `claimTest`). A remote row is never claimed: the worker has no remote
  * transport, so it is recorded `untested` with that reason.

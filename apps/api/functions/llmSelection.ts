@@ -7,10 +7,10 @@
  * the other app-wide settings (`appSettings`), which is a no-op in local mode.
  * It crosses to the worker inside getRunContext.
  */
-import { mutation, query } from "@fhara/runtime/functions";
-import type { GenericMutationCtx, GenericQueryCtx } from "@fhara/runtime/server";
-import type { DataModel } from "@fhara/runtime/data";
-import { v } from "@fhara/runtime/values";
+import { mutation, query } from "./_generated/server";
+import type { GenericMutationCtx, GenericQueryCtx } from "convex/server";
+import type { DataModel } from "./_generated/dataModel";
+import { v } from "convex/values";
 import { llmSelectionModeValidator } from "./lib/contractValidators";
 import { assertRegistryWriteAccess } from "./lib/authz";
 import {

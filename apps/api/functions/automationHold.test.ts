@@ -1,9 +1,9 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
-import type { Id } from "@fhara/runtime/data";
+import type { Id } from "./_generated/dataModel";
 import { parseIssueSignal } from "./lib/issueIntake";
 import { AUTOMATION_HELD_CODE, cronHeld, isAutomaticTask } from "./lib/automationHold";
 
@@ -28,7 +28,7 @@ const scheduledNames = (t: T) =>
 const auditActions = (t: T) => t.run(async (ctx) => (await ctx.db.query("audit").collect()).map((a) => a.action));
 
 async function setupPr() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p", mainBranch: "main", autoMerge: true });
     await ctx.db.insert("integrations", {
@@ -108,7 +108,7 @@ describe("pure rules", () => {
 
 describe("the switch", () => {
   test("hold and resume are saved, audited and idempotent", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     expect(await t.query(api.appSettings.automationHold, {})).toBeNull();
     await hold(t);
     expect(await t.query(api.appSettings.automationHold, {})).toMatchObject({ reason: "travelling" });
@@ -182,7 +182,7 @@ describe("issue intake", () => {
     })!;
 
   test("held: no draft, no GitHub call, an 'issue.intake_held' audit row; resumed: drafts again", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.run(async (ctx) => {
       const id = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p", issueIntake: { enabled: true } });
       await ctx.db.insert("githubConnections", { scope: "global", login: "aldifhr", status: "active", accessTokenCiphertext: "x", createdAt: 1, updatedAt: 1 });
@@ -205,7 +205,7 @@ describe("cron wrappers", () => {
     t.run(async (ctx) => await ctx.db.query("cronRuns").withIndex("by_name", (q) => q.eq("name", name)).first());
 
   test("held jobs record 'held' and do nothing; safety jobs and Run now still run", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await hold(t);
     await t.mutation(internal.cronJobs.pruneContextSnapshots, {});
     expect(await runRow(t, "prune context snapshots")).toMatchObject({ lastStatus: "held", trigger: "cron", runCount: 0 });

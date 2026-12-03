@@ -4,9 +4,9 @@
  * else a chars/4 estimate flagged `estimated` (as the worker does).
  * Recording never fails the reply: errors are swallowed.
  */
-import type { ActionCtx } from "@fhara/runtime/functions";
-import { internal } from "@fhara/runtime/api";
-import type { Id } from "@fhara/runtime/data";
+import type { ActionCtx } from "../../_generated/server";
+import { internal } from "../../_generated/api";
+import type { Id } from "../../_generated/dataModel";
 import { estimateTokens } from "../contextSnapshot";
 import { estimateCostFromPricing } from "../usageLedger";
 import type { CompleteResult } from "./llm";

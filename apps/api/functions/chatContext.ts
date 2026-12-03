@@ -1,8 +1,8 @@
-import { internalMutation, internalQuery, type MutationCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { v } from "convex/values";
 import { permissionModeValidator, type PermissionMode } from "./lib/permissionModes";
 import { MAX_TOOL_STEPS } from "./lib/chat/activity";
-import type { Doc, Id } from "@fhara/runtime/data";
+import type { Doc, Id } from "./_generated/dataModel";
 import { loadProviderPool } from "./lib/llmResolver";
 import { activeParticipantRows, selectDefaultChatAgents } from "./conversations";
 import { mergeLoadableSkills, normalizeSkillLoading, skillsSectionWithInvoked } from "./lib/skillRuntime";
@@ -10,7 +10,7 @@ import { invokedSkillsField } from "./lib/invokedSkillsSchema";
 import { resolveInvokedSkills } from "./lib/chat/invokedSkills";
 import { loadLibrarySkills, loadPromptSkills } from "./skillLibrary";
 import { loadMemorySection, loadRecalledSection } from "./memories";
-import { stripLeakedToolCallTags } from "./lib/chat/strip";
+import { storedAgentReply } from "./lib/chat/strip";
 import { isContinueRequest } from "./lib/chat/continueReply";
 import { ChatStoppedError } from "./lib/chat/replyStop";
 import { chatScopeOf, type ChatScope } from "./lib/conversationShape";
@@ -127,7 +127,7 @@ export const insertAgentMessage = internalMutation({
     ),
   },
   handler: async (ctx, args) => {
-    const content = stripLeakedToolCallTags(args.content.trim());
+    const content = storedAgentReply(args.content.trim());
     if (!content && !args.card) return null;
     if (await replyStopped(ctx, args.replyToMessageId)) return null;
     // A reply that finishes after its conversation was deleted has nowhere to go.
@@ -306,7 +306,7 @@ export const updateStreamingAgentMessage = internalMutation({
       if (value !== undefined) cleaned[key] = value;
     }
     if (clearCutOff && !patch.cutOff) cleaned.cutOff = undefined;
-    if (typeof patch.content === "string") cleaned.content = stripLeakedToolCallTags(patch.content);
+    if (typeof patch.content === "string") cleaned.content = storedAgentReply(patch.content);
     await ctx.db.patch(messageId, cleaned);
     return null;
   },
@@ -325,6 +325,7 @@ export const appendToolStep = internalMutation({
       lines: v.optional(v.string()),
       ok: v.boolean(),
       at: v.number(),
+      output: v.optional(v.string()),
     }),
   },
   handler: async (ctx, args) => {

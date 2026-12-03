@@ -1,6 +1,6 @@
-import { query } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Id } from "@fhara/runtime/data";
+import { query } from "./_generated/server";
+import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { projectAgentDoc } from "./agents";
 import { visibleProjects } from "./lib/authz";
 import { collectNeedsYou, taskAwaitsUserApproval } from "./shell";

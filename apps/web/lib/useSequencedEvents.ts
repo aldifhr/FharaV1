@@ -10,7 +10,7 @@ type ResumeResult<T> = { mode: "replay" | "snapshot"; events: T[] };
 /**
  * Snapshot + cursor on top of a reactive newest-window query (t3code idea #3).
  *
- * FharaRuntime re-sends the newest window after a reconnect, but if more events
+ * Convex re-sends the newest window after a reconnect, but if more events
  * than the window landed while the tab slept, the ones in between would be
  * skipped. When the new window no longer overlaps the last sequence seen,
  * ask the server what to do (`resume`): replay the missing events, or reset

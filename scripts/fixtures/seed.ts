@@ -1,5 +1,5 @@
 /**
- * Load the synthetic fixtures into a dev FharaRuntime deployment, or wipe them.
+ * Load the synthetic fixtures into a dev Convex deployment, or wipe them.
  *
  *   npm run fixtures:seed                      every scenario
  *   npm run fixtures:seed -- --only planned-push,held-resume
@@ -8,14 +8,14 @@
  *   npm run fixtures:seed -- --list            print the scenarios and exit
  *
  * It calls the internal mutations devFixtures:seed / devFixtures:wipe with
- * the FharaRuntime CLI (`npx runtime run`, from apps/api), so it targets whatever
- * deployment the CLI would: FHARA_BACKEND_URL (+ ADMIN_KEY) or
- * FHARA_DEPLOYMENT, from the environment or apps/api/.env.local.
+ * the Convex CLI (`npx convex run`, from apps/api), so it targets whatever
+ * deployment the CLI would: CONVEX_URL or CONVEX_DEPLOYMENT, from the
+ * environment or apps/api/.env.local.
  *
  * Guard, twice: this script refuses unless the target is local or
  * self-hosted (or FHARA_FIXTURES=1 is set here), and the mutations refuse
- * a FharaRuntime cloud deployment unless FHARA_FIXTURES=1 is set ON the
- * deployment (`npx runtime env set FHARA_FIXTURES 1`, dev deployments only).
+ * a Convex cloud deployment unless FHARA_FIXTURES=1 is set ON the
+ * deployment (`npx convex env set FHARA_FIXTURES 1`, dev deployments only).
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -66,7 +66,7 @@ function listScenarios(): string[] {
 }
 
 function runtimeRun(fn: string, args: unknown): unknown {
-  const res = spawnSync("npx", ["runtime", "run", fn, JSON.stringify(args)], {
+  const res = spawnSync("npx", ["convex", "run", fn, JSON.stringify(args)], {
     cwd: API,
     encoding: "utf8",
     // The CLI needs the platform env (PATH, HOME) and its own deployment vars.
@@ -74,7 +74,7 @@ function runtimeRun(fn: string, args: unknown): unknown {
     maxBuffer: 16 * 1024 * 1024,
     shell: process.platform === "win32",
   });
-  if (res.status !== 0) throw new Error(`npx runtime run ${fn} failed:\n${(res.stderr || res.stdout || "").trim()}`);
+  if (res.status !== 0) throw new Error(`npx convex run ${fn} failed:\n${(res.stderr || res.stdout || "").trim()}`);
   const out = res.stdout.trim();
   try {
     return JSON.parse(out.slice(out.search(/[[{]/)));
@@ -95,8 +95,8 @@ function main(): void {
   if (unknown.length) throw new Error(`Unknown scenario(s): ${unknown.join(", ")} (have: ${all.join(", ")})`);
 
   const verdict = targetAllowed({
-    selfHostedUrl: env<string | undefined>("FHARA_BACKEND_URL"),
-    deployment: env<string | undefined>("FHARA_DEPLOYMENT"),
+    selfHostedUrl: env<string | undefined>("CONVEX_URL"),
+    deployment: env<string | undefined>("CONVEX_DEPLOYMENT"),
     flag: env<boolean>("FHARA_FIXTURES"),
   });
   if (!verdict.ok) {

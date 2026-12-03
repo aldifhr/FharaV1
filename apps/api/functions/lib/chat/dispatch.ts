@@ -5,7 +5,6 @@
  * no domain/role regex table is used to guess what a message means.
  */
 import { isSystemLine } from "../systemLine";
-import { backendWordPattern } from "../backendDomain";
 import type { RoutingKind } from "./routingClassification";
 
 export type DispatchDomain = RoutingKind | null;
@@ -44,9 +43,6 @@ export function codeTargetOf(text: string): string | undefined {
 export function mentionsCode(text: string): boolean {
   return Boolean(codeTargetOf(text)) || CODE_WORD.test(text);
 }
-
-/** Kept for callers that still import the domain word source. */
-export { backendWordPattern };
 
 /**
  * The agent who answered most recently before the latest user message, if it

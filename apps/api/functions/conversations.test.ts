@@ -1,9 +1,10 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { syncConversationThread } from "./lib/threadIndex";
+import type { Id } from "./_generated/dataModel";
 
 /**
  * Plan 007 (addendum §1-2): the persisted participation model and the
@@ -22,7 +23,7 @@ import { syncConversationThread } from "./lib/threadIndex";
 const modules = import.meta.glob("./**/*.ts");
 
 function makeT() {
-  return runtimeTest(schema, modules);
+  return convexTest(schema, modules);
 }
 type T = ReturnType<typeof makeT>;
 
@@ -274,7 +275,7 @@ describe("participation gate: membership + enabled", () => {
 
 describe("getContext fallback preserves the historical selection", () => {
   test("no conversationId: preferred first, else the conversational agent", async () => {
-    const { t, projectId, leadId, feId } = await setup();
+    const { t, projectId, leadId } = await setup();
 
     // Default is the conversational agent; explicit mentions override it.
     const byDefault = await t.query(internal.chatContext.getContext, { projectId });
@@ -525,7 +526,7 @@ describe("registry read models (addendum §1)", () => {
 
 describe("a project with no agentIds runs with the fixed team", () => {
   test("ensureForChat seeds nobody and chat context still has agents (no 'No enabled agents')", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const ids = await t.run(async (ctx) => {
       const cto = await ctx.db.insert("agents", { name: "CTO", role: "cto", status: "idle", isEnabled: true });
       const fe = await ctx.db.insert("agents", { name: "Frontend", role: "frontend", status: "idle", isEnabled: true });
@@ -598,16 +599,16 @@ describe("plan 075: the permission mode is the chat thread's own", () => {
       content: "add a footer",
       permissionMode: "auto_edits",
     });
-    const read = (id: string) => t.run((ctx) => ctx.db.get(id as never));
-    expect((await read(sent.conversationId))?.permissionMode).toBe("auto_edits");
+    const read = (id: Id<"conversations">) => t.run((ctx) => ctx.db.get(id));
+    expect((await read(sent.conversationId as Id<"conversations">))?.permissionMode).toBe("auto_edits");
 
     // A second send with the same mode leaves the row as it is.
     await t.mutation(api.messages.send, { projectId, content: "and a header", permissionMode: "auto_edits" });
-    expect((await read(sent.conversationId))?.permissionMode).toBe("auto_edits");
+    expect((await read(sent.conversationId as Id<"conversations">))?.permissionMode).toBe("auto_edits");
 
     // A different pick on the project's thread replaces it.
     await t.mutation(api.messages.send, { projectId, content: "and a nav", permissionMode: "supervised" });
-    expect((await read(sent.conversationId))?.permissionMode).toBe("supervised");
+    expect((await read(sent.conversationId as Id<"conversations">))?.permissionMode).toBe("supervised");
 
     // The composer reads the thread's own choice with its header data.
     expect(

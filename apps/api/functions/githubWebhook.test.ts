@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 import { encryptApiKey } from "./lib/llmCrypto";
 import { signGithubPayload, verifyGithubSignature } from "./lib/githubWebhook";
@@ -31,7 +31,7 @@ afterEach(() => {
   }
 });
 
-async function seed(t: ReturnType<typeof runtimeTest>, opts: { secret?: string } = {}) {
+async function seed(t: ReturnType<typeof convexTest>, opts: { secret?: string } = {}) {
   const ciphertext = opts.secret ? await encryptApiKey(opts.secret) : undefined;
   return await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
@@ -52,7 +52,7 @@ async function seed(t: ReturnType<typeof runtimeTest>, opts: { secret?: string }
 const PAYLOAD = JSON.stringify({ action: "opened", repository: { full_name: "acme/app" }, issue: { number: 7 } });
 
 async function deliver(
-  t: ReturnType<typeof runtimeTest>,
+  t: ReturnType<typeof convexTest>,
   path: string,
   opts: { body?: string; signature?: string | null; secret?: string; delivery?: string; event?: string } = {}
 ) {
@@ -68,7 +68,7 @@ async function deliver(
   return await t.fetch(path, { method: "POST", headers, body });
 }
 
-async function eventCount(t: ReturnType<typeof runtimeTest>) {
+async function eventCount(t: ReturnType<typeof convexTest>) {
   return await t.run(async (ctx) => (await ctx.db.query("integrationEvents").collect()).length);
 }
 
@@ -92,7 +92,7 @@ describe("verifyGithubSignature", () => {
 
 describe("POST /integrations/github/webhook/<integrationId>", () => {
   test("a valid signature passes and the delivery is recorded", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { integrationId } = await seed(t, { secret: SECRET });
     const res = await deliver(t, `/integrations/github/webhook/${integrationId}`);
     expect(res.status).toBe(200);
@@ -101,7 +101,7 @@ describe("POST /integrations/github/webhook/<integrationId>", () => {
   });
 
   test("a tampered body fails with 401", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { integrationId } = await seed(t, { secret: SECRET });
     const tampered = PAYLOAD.replace('"opened"', '"closed"');
     const res = await deliver(t, `/integrations/github/webhook/${integrationId}`, { body: tampered });
@@ -110,7 +110,7 @@ describe("POST /integrations/github/webhook/<integrationId>", () => {
   });
 
   test("a missing signature header fails with 401", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { integrationId } = await seed(t, { secret: SECRET });
     const res = await deliver(t, `/integrations/github/webhook/${integrationId}`, { signature: null });
     expect(res.status).toBe(401);
@@ -118,7 +118,7 @@ describe("POST /integrations/github/webhook/<integrationId>", () => {
   });
 
   test("no secret configured fails closed with 401", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { integrationId } = await seed(t);
     const res = await deliver(t, `/integrations/github/webhook/${integrationId}`);
     expect(res.status).toBe(401);
@@ -126,7 +126,7 @@ describe("POST /integrations/github/webhook/<integrationId>", () => {
   });
 
   test("a duplicate delivery id is acknowledged and ignored", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { integrationId } = await seed(t, { secret: SECRET });
     const first = await deliver(t, `/integrations/github/webhook/${integrationId}`, { delivery: "dup-1" });
     expect(await first.json()).toEqual({ ok: true });
@@ -138,12 +138,12 @@ describe("POST /integrations/github/webhook/<integrationId>", () => {
 
   test("falls back to GITHUB_WEBHOOK_SECRET when the integration has none", async () => {
     process.env.GITHUB_WEBHOOK_SECRET = ENV_SECRET;
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { integrationId } = await seed(t);
     const ok = await deliver(t, `/integrations/github/webhook/${integrationId}`, { secret: ENV_SECRET });
     expect(ok.status).toBe(200);
     // The per-integration secret wins when both exist: the env secret no longer verifies.
-    const t2 = runtimeTest(schema, modules);
+    const t2 = convexTest(schema, modules);
     const seeded = await seed(t2, { secret: SECRET });
     const wrong = await deliver(t2, `/integrations/github/webhook/${seeded.integrationId}`, { secret: ENV_SECRET });
     expect(wrong.status).toBe(401);
@@ -151,13 +151,13 @@ describe("POST /integrations/github/webhook/<integrationId>", () => {
 
   test("an unknown integration id answers 401 like a bad signature", async () => {
     process.env.GITHUB_WEBHOOK_SECRET = ENV_SECRET;
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const res = await deliver(t, `/integrations/github/webhook/not-an-id`, { secret: ENV_SECRET });
     expect(res.status).toBe(401);
   });
 
   test("a verified delivery without x-github-event is a 400", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { integrationId } = await seed(t, { secret: SECRET });
     const body = PAYLOAD;
     const res = await t.fetch(`/integrations/github/webhook/${integrationId}`, {
@@ -172,7 +172,7 @@ describe("POST /integrations/github/webhook/<integrationId>", () => {
 describe("POST /integrations/github/webhook (env secret)", () => {
   test("verifies with the env secret and resolves the integration from the repository", async () => {
     process.env.GITHUB_WEBHOOK_SECRET = ENV_SECRET;
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await seed(t);
     const res = await deliver(t, "/integrations/github/webhook", { secret: ENV_SECRET });
     expect(res.status).toBe(200);
@@ -180,7 +180,7 @@ describe("POST /integrations/github/webhook (env secret)", () => {
   });
 
   test("without any secret the bare route is 401", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await seed(t);
     const res = await deliver(t, "/integrations/github/webhook");
     expect(res.status).toBe(401);
@@ -189,7 +189,7 @@ describe("POST /integrations/github/webhook (env secret)", () => {
 
 describe("webhook setup query", () => {
   test("never returns the secret, only whether it is set", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { integrationId } = await seed(t, { secret: SECRET });
     const setup = await t.query(api.integrations.getWebhookSetup, { integrationId });
     expect(setup?.hasSecret).toBe(true);
@@ -199,7 +199,7 @@ describe("webhook setup query", () => {
   });
 
   test("generateWebhookSecret returns the plaintext once and stores only ciphertext", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { integrationId } = await seed(t);
     const { secret } = await t.action(api.integrations.generateWebhookSecret, { integrationId });
     expect(secret).toMatch(/^[0-9a-f]{64}$/);

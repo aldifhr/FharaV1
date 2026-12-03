@@ -7,12 +7,12 @@
  *   npm run stats:roles -- --project Shop     project name or id
  *   npm run stats:roles -- --json             raw query result
  *
- * Calls the same FharaRuntime query the Team page uses (workload.byRole) with the
+ * Calls the same Convex query the Team page uses (workload.byRole) with the
  * deployment URL from the root .env (FHARA_BACKEND_URL, else FHARA_BACKEND_URL).
  * Reads only; nothing is written.
  */
-import { FharaRuntimeHttpClient } from "@fhara/runtime/browser";
-import { api } from "@fhara/runtime/api";
+import { ConvexHttpClient } from "convex/browser";
+import { api } from "../apps/api/functions/_generated/api";
 import { loadRootEnv } from "./env.mjs";
 import { formatWorkloadTable, type WorkloadResult } from "../apps/api/functions/lib/workload";
 
@@ -28,7 +28,7 @@ async function main() {
   const { merged } = loadRootEnv();
   const url = merged.FHARA_BACKEND_URL;
   if (!url) {
-    console.error("No FharaRuntime URL: set FHARA_BACKEND_URL in the root .env (see .env.example).");
+    console.error("No Convex URL: set FHARA_BACKEND_URL in the root .env (see .env.example).");
     process.exit(1);
   }
   const days = Number(arg("days") ?? 30);
@@ -36,7 +36,7 @@ async function main() {
     console.error("--days must be 7, 30 or 90");
     process.exit(1);
   }
-  const client = new FharaRuntimeHttpClient(url);
+  const client = new ConvexHttpClient(url);
 
   let projectId: string | undefined;
   let projectName = "All projects";

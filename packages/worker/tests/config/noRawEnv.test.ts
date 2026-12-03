@@ -15,7 +15,7 @@ const ALLOWED: Record<string, string> = {
   "execution/opencodeHome.ts:export function realOpencodePaths(env: Record<string, string | undefined> = process.env): {":
     "HOME / XDG_* locate the user's real OpenCode files (platform vars)",
   "execution/opencodeHome.ts:const source = input.sourceEnv ?? process.env;": "HOME / XDG_* source for the OpenCode child env (platform vars)",
-  "execution/qa.ts:wenv(\"QA_CHROMIUM_PATH\", settingEnv) || process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim() || undefined;":
+  "execution/qaBrowserLaunch.ts:wenv(\"QA_CHROMIUM_PATH\", settingEnv) || process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim() || undefined;":
     "Playwright's own platform var as the QA_CHROMIUM_PATH fallback",
   "services/appSettings.ts:export function knobEnvSnapshot(env: Record<string, string | undefined> = process.env): Array<{ key: string; value: string }> {":
     "reports the worker's raw env for every worker knob to Settings (scan over SETTING_KNOBS)",

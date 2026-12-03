@@ -5,9 +5,9 @@
  * (reorder, append), the per-model Test action, and chat failover through
  * the ordered list (lib/chat/llm completeWithAgent + fallbacks).
  */
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { listProviderModels } from "./lib/llmModelList";
 import { findPreset, guessPreset, LLM_PROVIDER_PRESETS, modelListHeaders, parseModelList } from "./lib/llmPresets";
@@ -121,7 +121,7 @@ describe("model discovery auth", () => {
       seen.push({ url: String(url), headers: init?.headers as Record<string, string> });
       return json({ data: [{ id: "claude-haiku-4-5" }] });
     });
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const cipher = await encryptApiKey("sk-ant-stored");
     const providerId = await t.run((ctx) =>
       ctx.db.insert("llmProviders", {
@@ -137,7 +137,7 @@ describe("model discovery auth", () => {
   });
 
   test("encryptionStatus reports only whether the key is set", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const before = process.env.PROVIDER_ENCRYPTION_KEY;
     delete process.env.PROVIDER_ENCRYPTION_KEY;
     expect(await t.query(api.llmProviders.encryptionStatus, {})).toEqual({ configured: false });
@@ -149,7 +149,7 @@ describe("model discovery auth", () => {
 });
 
 async function twoProviders(secret = "k") {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   process.env.PROVIDER_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
   const cipher = await encryptApiKey(secret);
   const ids = await t.run(async (ctx) => {

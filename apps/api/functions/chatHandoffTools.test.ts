@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 import {
   MAX_REPO_TOOL_CALLS,
@@ -51,13 +51,19 @@ vi.mock("./lib/chat/llm", () => ({
     return { content, reasoning: "", reasoningDurationMs: 0 };
   },
 }));
-const llmIntent = vi.hoisted(() => ({ intent: "ask", subtype: "research" }));
+const llmIntent = vi.hoisted(() => ({
+  intent: "ask",
+  subtype: "research",
+  owner: null as null | { role: string; kind: string; files: string[]; confidence: number },
+}));
 vi.mock("./lib/chat/classify", () => ({
-  classifyIntent: async () => ({
+  classifyIntent: async (text: string) => ({
     intent: llmIntent.intent,
     subtype: llmIntent.subtype,
+    ...(llmIntent.owner ? { owner: llmIntent.owner } : {}),
     requiresWorkspace: false,
     requiresExecution: false,
+    goAhead: ["gas", "lanjut", "ok", "yes", "kerjakan itu"].includes(String(text).trim().toLowerCase()),
     confidence: 1,
     reasoning: "test",
   }),
@@ -66,8 +72,8 @@ vi.mock("./lib/chat/repoSnapshot", () => ({ readRepoSnapshot: async () => "" }))
 // A stand-in worker: every queued repo tool call is answered at once.
 vi.mock("./repoTools", async (importOriginal) => {
   const original = await importOriginal<typeof import("./repoTools")>();
-  const { internalQuery, internalMutation } = await import("@fhara/runtime/functions");
-  const { v } = await import("@fhara/runtime/values");
+  const { internalQuery, internalMutation } = await import("./_generated/server");
+  const { v } = await import("convex/values");
   return {
     ...original,
     enqueue: internalMutation({
@@ -97,11 +103,10 @@ const modules = import.meta.glob("./**/*.ts");
 const LONG_REPLY = (topic: string) =>
   Array.from({ length: 10 }, (_, i) => `Point ${i + 1} about ${topic}: ` + Array.from({ length: 14 }, (_, j) => `detail${i}_${j}`).join(" ") + ".").join("\n");
 
-const READ = '{"tool":"read_file","arguments":{"path":"apps/api/functions/schema.ts"}}';
 const GREP = '{"tool":"grep","arguments":{"pattern":"defineTable"}}';
 
 async function setup(opts: { worker: "none" | "new" }) {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const mk = (name: string, role: string) => ctx.db.insert("agents", { name, role, status: "idle", isEnabled: true });
     const ctoId = await mk("CTO", "cto");
@@ -144,10 +149,12 @@ async function ask(t: Awaited<ReturnType<typeof setup>>["t"], projectId: any, co
 const speaker = (call: Call) => /^You are (\w+),/.exec(call.system)?.[1] ?? "?";
 const toolResults = (call: Call) => call.msgs.filter((m) => m.content.startsWith("[tool result:")).length;
 const callsBy = (name: string) => calls.filter((c) => speaker(c) === name);
+const answers = <T extends { voice?: string }>(rows: T[]) => rows.filter((row) => row.voice !== "system");
 
 beforeEach(() => {
   llmIntent.intent = "ask";
   llmIntent.subtype = "research";
+  llmIntent.owner = null;
   calls.length = 0;
   queued.count = 0;
   reply = () => "ok";
@@ -169,12 +176,12 @@ describe("handoff teammates get repo tools", () => {
       return `${who} sudah meninjau bagiannya.`;
     };
     const replies = await ask(t, projectId, "@CTO tabel apa saja di schema dan apakah index users sudah benar?", [ctoId]);
-    expect(replies.map((r) => r.agentId)).toEqual([ctoId, backendId, qaId]);
+    expect(answers(replies).map((r) => r.agentId)).toEqual([ctoId, backendId, qaId]);
     expect(callsBy("Backend")[0].system).toContain("brought you into this chat with a handoff");
     expect(callsBy("QA")[0].system).toContain("What the CTO asked you");
     expect(replies[0].toolSteps?.some((s: any) => s.tool === "handoff")).toBe(true);
     expect(callsBy("CTO")[0].system).toContain(SELF_VERIFY_LINE);
-    expect(callsBy("CTO")[0].system).toContain("recorded separately as a handoff");
+    expect(callsBy("CTO")[0].system).toContain("the separate handoff list below");
     expect(queued.count).toBe(1);
   });
 
@@ -239,7 +246,7 @@ describe("tools off: structured handoff still reaches the teammate", () => {
     const { t, projectId, ctoId, backendId } = await setup({ worker: "none" });
     reply = (call) => (speaker(call) === "CTO" ? "Belum saya cek. @Backend beri pendapat soal desain tabel log." : "Pendapat Backend: pakai tabel append-only.");
     const replies = await ask(t, projectId, "@CTO desain tabel log bagusnya gimana?", [ctoId]);
-    expect(replies.map((r) => r.agentId)).toEqual([ctoId, backendId]);
+    expect(answers(replies).map((r) => r.agentId)).toEqual([ctoId, backendId]);
     expect(callsBy("CTO")).toHaveLength(1);
     expect(callsBy("Backend")).toHaveLength(1);
     expect(callsBy("CTO")[0].system).toContain("do not @mention teammates to check, verify, or grep code");
@@ -263,6 +270,7 @@ describe("O3 routing (no @mention): System routes, the owner answers, no CTO wra
   const SYS = undefined;
   test("a QA question goes to QA: a System line, QA answers with tools, the CTO is never called", async () => {
     const { t, projectId, qaId } = await setup({ worker: "new" });
+    llmIntent.owner = { role: "qa", kind: "verification", files: [], confidence: 1 };
     reply = (call) => {
       const who = speaker(call);
       if (who === "QA") return toolResults(call) === 0 ? GREP : "Cakupan tes schema masih tipis: belum ada tes untuk defineTable.";
@@ -280,6 +288,7 @@ describe("O3 routing (no @mention): System routes, the owner answers, no CTO wra
 
   test("no CTO summary after a long specialist reply", async () => {
     const { t, projectId, qaId } = await setup({ worker: "new" });
+    llmIntent.owner = { role: "qa", kind: "verification", files: [], confidence: 1 };
     const long = LONG_REPLY("coverage");
     reply = (call) => (speaker(call) === "QA" ? (toolResults(call) === 0 ? GREP : long) : "Keputusan: tambah tes dulu.");
     const replies = await ask(t, projectId, "gimana cakupan tes untuk schema kita sekarang?");
@@ -289,6 +298,7 @@ describe("O3 routing (no @mention): System routes, the owner answers, no CTO wra
 
   test("the owner never sees the System line as a transcript line, and a copied one is stripped", async () => {
     const { t, projectId, frontendId } = await setup({ worker: "new" });
+    llmIntent.owner = { role: "frontend", kind: "conversation", files: [], confidence: 1 };
     reply = (call) => (speaker(call) === "Frontend" ? "System: Sent to Frontend\n\nHTML is the markup language of the web." : "nothing to add");
     const replies = await ask(t, projectId, "can you ask frontend, what is html");
     expect(replies.map((r) => r.agentId)).toEqual([SYS, frontendId]);
@@ -317,6 +327,7 @@ describe("O3 routing (no @mention): System routes, the owner answers, no CTO wra
 
   test("a code question with repo tools off still goes to its owner, never the CTO", async () => {
     const { t, projectId, qaId } = await setup({ worker: "none" });
+    llmIntent.owner = { role: "qa", kind: "verification", files: [], confidence: 1 };
     reply = () => "Belum saya cek.";
     const replies = await ask(t, projectId, "apakah fungsi parseConfig sudah dites?");
     expect(replies.map((r) => r.agentId)).toEqual([SYS, qaId]);
@@ -357,6 +368,7 @@ describe("O3 routing (no @mention): System routes, the owner answers, no CTO wra
 describe("pre-route ignores the LLM's audit/review label", () => {
   test("a read-only request the LLM calls task/audit still goes to the specialist; follow-ups go back to it", async () => {
     const { t, projectId, qaId } = await setup({ worker: "new" });
+    llmIntent.owner = { role: "qa", kind: "audit", files: [], confidence: 1 };
     llmIntent.intent = "task";
     llmIntent.subtype = "audit";
     reply = (call) => (speaker(call) === "QA" ? "Tes untuk main.js belum ada." : "CTO answered");
@@ -374,14 +386,16 @@ describe("pre-route ignores the LLM's audit/review label", () => {
   });
 
   test("a change request goes to the CTO first with the Create task offer, never auto-started", async () => {
-    const { t, projectId, ctoId, qaId } = await setup({ worker: "new" });
+    const { t, projectId, ctoId } = await setup({ worker: "new" });
     llmIntent.intent = "task";
     llmIntent.subtype = "implementation";
     reply = (call) => (speaker(call) === "CTO" ? "Rencana singkat: @QA menambahkan tes untuk main.js. Klik Create task." : "QA siap.");
     const replies = await ask(t, projectId, "tambahkan tes untuk main.js");
-    expect(replies.map((r) => r.agentId)).toEqual([undefined, ctoId, qaId]);
-    expect(replies[0].content).toBe("Sent to CTO");
-    expect(replies[1].taskOffer?.kind).toBe("implementation");
+    expect(answers(replies).map((r) => r.agentId)).toEqual([ctoId]);
+    const system = replies.filter((r) => r.voice === "system").map((r) => r.content);
+    expect(system).toContain("Sent to CTO");
+    expect(system.some((line) => line.startsWith("CTO decision:") && line.includes("QA"))).toBe(true);
+    expect(answers(replies)[0].taskOffer?.kind).toBe("implementation");
     const tasks = await t.run(async (ctx) => ctx.db.query("tasks").collect());
     expect(tasks).toHaveLength(0);
   });
@@ -395,7 +409,7 @@ describe("pre-route ignores the LLM's audit/review label", () => {
     reply = (call) =>
       speaker(call) === "CTO" ? "Saya cek sendiri. @QA tolong nilai cakupan tesnya." : "Cakupan tes main.js belum ada.";
     const replies = await ask(t, projectId, "@CTO cek kode tes src", [ctoId]);
-    expect(replies.map((r) => r.agentId)).toEqual([ctoId, qaId]);
+    expect(answers(replies).map((r) => r.agentId)).toEqual([ctoId, qaId]);
     expect(replies[0].content).toBe("Saya cek sendiri. @QA tolong nilai cakupan tesnya.");
     // One read-before-claim nudge (an audit answered with no read), then the same answer is kept.
     expect(callsBy("CTO")).toHaveLength(2);
@@ -417,7 +431,7 @@ describe("pre-route ignores the LLM's audit/review label", () => {
     reply = (call) =>
       speaker(call) === "CTO" ? "Kode tes di src sudah saya baca. @QA tolong nilai cakupannya." : "Belum ada tes untuk main.js.";
     const replies = await ask(t, projectId, "@CTO cek kode tes src", [ctoId]);
-    expect(replies.map((r) => r.agentId)).toEqual([ctoId, qaId]);
+    expect(answers(replies).map((r) => r.agentId)).toEqual([ctoId, qaId]);
   });
 });
 

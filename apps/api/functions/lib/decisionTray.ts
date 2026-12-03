@@ -3,7 +3,7 @@
  * pending approvals, open task questions and the CTO's latest unanswered
  * option prompt into one ordered list the composer dock pages through.
  *
- * Pure (no React, no FharaRuntime) so the aggregation is unit-tested in the
+ * Pure (no React, no Convex) so the aggregation is unit-tested in the
  * backend suite; the web app imports it from `@/api/functions/lib/decisionTray`.
  *
  * Order: a command the agent is blocked on right now first (it holds a

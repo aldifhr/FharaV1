@@ -7,4 +7,4 @@ import type { VarNameFor } from "../schema";
 
 export type WebClientVarName = VarNameFor<"webClient">;
 
-export const WEB_CLIENT_VARS: readonly WebClientVarName[] = ["FHARA_BACKEND_URL"];
+export const WEB_CLIENT_VARS: readonly WebClientVarName[] = ["CONVEX_URL"];

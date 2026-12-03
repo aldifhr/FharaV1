@@ -1,5 +1,5 @@
-import { query } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { query } from "./_generated/server";
+import { v } from "convex/values";
 import { getViewerId, getVisibleTask, canViewProject } from "./lib/authz";
 
 export const getForTask = query({

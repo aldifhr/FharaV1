@@ -4,7 +4,7 @@
  *
  *   npm run prompts:roles
  *
- * FharaRuntime and the worker cannot read files at run time, so the role prompt
+ * Convex and the worker cannot read files at run time, so the role prompt
  * templates are bundled as a generated module. The worker test
  * tests/rolePromptsSource.test.ts fails when it drifts from the markdown.
  */

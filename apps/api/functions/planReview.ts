@@ -1,8 +1,8 @@
-import { internalMutation, internalQuery, mutation, query } from "@fhara/runtime/functions";
-import type { MutationCtx, QueryCtx } from "@fhara/runtime/functions";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { taskCardConversationId } from "./lib/conversationScope";
-import type { Doc, Id } from "@fhara/runtime/data";
-import { v } from "@fhara/runtime/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import { v } from "convex/values";
 import { assertProjectAccess, getVisibleTask } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 import { holdsTaskLease } from "./orchestration";

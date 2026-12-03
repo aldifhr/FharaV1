@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from "react";
-import { useMutation, useQuery } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useMutation, useQuery } from "convex/react";
+import { api } from "../../../api/functions/_generated/api";
+import type { Id } from "../../../api/functions/_generated/dataModel";
 import { FilePlus2, Notebook, Trash2 } from "lucide-react";
 import { Link, useRouter, useSearchParams } from "@/lib/spaRouter";
 import AppShell from "@/components/shell/AppShell";
@@ -10,10 +11,8 @@ import { HEADER_ACTION, PageHeader } from "@/components/ui/page-header";
 import { relativeTime } from "@/lib/runFormat";
 import "./documentBody.css";
 
-type DocumentRow = { _id: string; title: string; preview: string; createdAt: number; updatedAt: number };
-type StoredDocument = DocumentRow & { body: string; text: string };
 /** What the page holds for the open document until Save writes it. */
-type Draft = { id: string; title: string; body: string; text: string };
+type Draft = { id: Id<"documents">; title: string; body: string; text: string };
 
 const PRIMARY_ACTION =
   "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-field bg-brand px-2.5 text-[12.5px] font-medium text-brand-ink outline-none transition hover:bg-brand-hover focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-40";
@@ -55,8 +54,8 @@ function DocumentsInner() {
   const params = useSearchParams();
   const openId = params.get("doc");
 
-  const documents = useQuery(api.documents.list, {}) as DocumentRow[] | undefined;
-  const open = useQuery(api.documents.get, openId ? { documentId: openId } : "skip") as StoredDocument | null | undefined;
+  const documents = useQuery(api.documents.list, {});
+  const open = useQuery(api.documents.get, openId ? { documentId: openId as Id<"documents"> } : "skip");
   const createDocument = useMutation(api.documents.create);
   const saveDocument = useMutation(api.documents.save);
   const removeDocument = useMutation(api.documents.remove);

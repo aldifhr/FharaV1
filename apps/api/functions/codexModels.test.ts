@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { normalizeCodexModels } from "./codexModels";
 
@@ -9,7 +9,7 @@ const modules = import.meta.glob("./**/*.ts");
 
 describe("Codex model catalog", () => {
   test("stores only deduplicated model ids and exposes the freshest report", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(internal.codexModels.report, {
       workerId: "w1", hostname: "alpha", models: ["gpt-6-luna", "gpt-5.6-terra"], available: true,
     });
@@ -21,7 +21,7 @@ describe("Codex model catalog", () => {
   });
 
   test("refresh is visible to worker and cleared by its next report", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(internal.codexModels.report, { workerId: "w1", models: ["gpt-6-luna"], available: true });
     expect((await t.mutation(api.codexModels.requestRefresh, {})).requested).toBe(1);
     expect((await t.query(internal.codexModels.state, { workerId: "w1" })).refreshRequestedAt).toBeGreaterThan(0);
@@ -31,7 +31,7 @@ describe("Codex model catalog", () => {
 
   test("worker reporting requires the service token", async () => {
     process.env.FHARA_SERVICE_TOKEN = "codex-catalog-test-token";
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const report = {
       workerId: "w1", models: ["gpt-6-luna"], available: true,
     };

@@ -1,5 +1,5 @@
-import type { MutationCtx, QueryCtx } from "@fhara/runtime/functions";
-import type { Doc, Id } from "@fhara/runtime/data";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import type { Doc, Id } from "../_generated/dataModel";
 import { decryptApiKey } from "./llmCrypto";
 
 /**

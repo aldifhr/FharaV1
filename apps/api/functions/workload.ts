@@ -1,6 +1,6 @@
-import { v } from "@fhara/runtime/values";
-import { query, type QueryCtx } from "@fhara/runtime/functions";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { v } from "convex/values";
+import { query, type QueryCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertProjectAccess, visibleProjects } from "./lib/authz";
 import {
   DAY_MS,

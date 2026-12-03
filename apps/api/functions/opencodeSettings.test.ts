@@ -1,20 +1,20 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
 
 describe("app-wide OpenCode runtime", () => {
   test("unset reads as the built-in runtime and is not configured", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const settings = await t.query(api.opencodeSettings.get, {});
     expect(settings).toEqual({ runtime: "api", model: "", driver: "opencode", configured: false });
   });
 
   test("set stores the runtime and the model, and reads them back", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(api.opencodeSettings.set, {
       runtime: "opencode",
       model: " opencode/beam-free ",
@@ -37,7 +37,7 @@ describe("app-wide OpenCode runtime", () => {
   });
 
   test("setDriver upserts the driver without touching the runtime or model", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(api.opencodeSettings.set, { runtime: "opencode", model: "opencode/beam-free" });
     const codex = await t.mutation(api.opencodeSettings.setDriver, { driver: "codex" });
     expect(codex).toEqual({
@@ -50,7 +50,7 @@ describe("app-wide OpenCode runtime", () => {
     expect(rows.length).toBe(1);
 
     // An older deployment with no row gets one with the built-in runtime.
-    const fresh = runtimeTest(schema, modules);
+    const fresh = convexTest(schema, modules);
     const created = await fresh.mutation(api.opencodeSettings.setDriver, { driver: "codex" });
     expect(created).toEqual({
       runtime: "api",
@@ -61,14 +61,14 @@ describe("app-wide OpenCode runtime", () => {
   });
 
   test("an invalid model id is refused", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await expect(
       t.mutation(api.opencodeSettings.set, { runtime: "opencode", model: "no slash here" })
     ).rejects.toThrow(/provider\/model/);
   });
 
   test("refuses an anonymous write once the deployment is owned", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     // Local single-user mode: no owned project, so the guard is a no-op.
     await t.mutation(api.opencodeSettings.set, { runtime: "opencode", model: "opencode/beam-free" });
     await t.run(async (ctx) => {
@@ -81,7 +81,7 @@ describe("app-wide OpenCode runtime", () => {
   });
 
   test("the run context carries the setting only when it was written", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.run((ctx) =>
       ctx.db.insert("projects", { name: "P", workspacePath: "p" })
     );
@@ -114,7 +114,7 @@ describe("app-wide OpenCode runtime", () => {
   });
 
   test("a seeded OpenCode provider row does not force the API runtime", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.run((ctx) =>
       ctx.db.insert("projects", { name: "P", workspacePath: "p" })
     );

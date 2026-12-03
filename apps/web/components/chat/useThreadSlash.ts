@@ -11,9 +11,9 @@
  * the composer's "/" menu: project builtins, then this team's skills.
  */
 import { useMemo, useRef } from "react";
-import { useMutation, useQuery } from "@fhara/runtime/react";
+import { useMutation, useQuery } from "convex/react";
 import { useRouter } from "@/lib/spaRouter";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import { roleLabel } from "@/lib/agentRoles";
 import { resolveRoleKey } from "@/api/functions/lib/roles";
 import { skillInvocation, skillsUsedBy, slashMenuEntries } from "@/lib/slashMenu";

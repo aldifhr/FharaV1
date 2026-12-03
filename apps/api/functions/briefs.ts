@@ -1,6 +1,6 @@
-import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertTaskAccess, getVisibleTask } from "./lib/authz";
 import {
   addOpenQuestion,

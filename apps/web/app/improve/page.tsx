@@ -1,9 +1,9 @@
 
 import { Suspense } from "react";
 import { Link, useSearchParams } from "@/lib/spaRouter";
-import { useQuery } from "@fhara/runtime/react";
+import { useQuery } from "convex/react";
 import { Check, Clock3, History, Sparkles, X } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import AppShell from "@/components/shell/AppShell";
 import { PageHeader } from "@/components/ui/page-header";
 import { SuggestFixButton, SuggestionItem } from "@/components/review/Improve";

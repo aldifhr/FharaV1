@@ -6,7 +6,7 @@
  * (https://github.com/goat-si/goat, commit 718f5b11), MIT License,
  * Copyright (c) 2026 T3 Tools Inc., Copyright (c) 2026 goat-si contributors.
  * Modified by Fhara, 2026-11: the hold file and Effect service became the
- * `appSettings.automationHold` field read by plain FharaRuntime helpers; "who may
+ * `appSettings.automationHold` field read by plain Convex helpers; "who may
  * act" is decided per path (auto-merge, issue intake, cron wrappers, the
  * worker claim of automatic tasks). See THIRD_PARTY_NOTICES.md (## GOAT).
  *
@@ -14,8 +14,8 @@
  * outage pausing one task). That one pauses a task; this one stops
  * automation from starting anything, and touches no task row.
  */
-import type { GenericMutationCtx, GenericQueryCtx } from "@fhara/runtime/server";
-import type { DataModel, Doc } from "@fhara/runtime/data";
+import type { GenericMutationCtx, GenericQueryCtx } from "convex/server";
+import type { DataModel, Doc } from "../_generated/dataModel";
 
 type Ctx = GenericQueryCtx<DataModel> | GenericMutationCtx<DataModel>;
 

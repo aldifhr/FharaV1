@@ -1,5 +1,5 @@
-import type { Doc } from "@fhara/runtime/data";
-import type { MutationCtx } from "@fhara/runtime/functions";
+import type { Doc } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
 
 /**
  * Everything that belongs to one conversation, deleted with it in the same

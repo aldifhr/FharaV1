@@ -1,6 +1,6 @@
-import type { ActionCtx } from "@fhara/runtime/functions";
-import type { Id } from "@fhara/runtime/data";
-import { internal } from "@fhara/runtime/api";
+import type { ActionCtx } from "../../_generated/server";
+import type { Id } from "../../_generated/dataModel";
+import { internal } from "../../_generated/api";
 import type { RepoToolCall, RepoToolResult } from "../chat/repoTools";
 
 /**

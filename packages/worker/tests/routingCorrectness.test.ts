@@ -73,7 +73,9 @@ describe("capability routing: no fallback owner", () => {
     expect(routeCapability("general", team)).toBeNull();
     expect(routeCapability("security-audit", team)?.role).toBe("backend");
     expect(ROLES.cto.capabilities).not.toContain("project-coordination");
-    expect(classifyCommand("hi").suggestedCapabilities).toEqual(["documentation-support"]);
+    // The semantic classifier, not a greeting word list, decides a conversation.
+    const conversation = { kind: "conversation" as const, strategy: "direct" as const, reasons: ["semantic classifier"], suggestedCapabilities: ["documentation-support"] };
+    expect(heuristicPlan({ command: "hi", classification: conversation, agents: team, policy }).subtasks[0].capability).toBe("documentation-support");
   });
 
   it("a custom role with a frontend capability routes by capability", () => {
@@ -86,7 +88,8 @@ describe("capability routing: no fallback owner", () => {
 
 describe("planner: nodes are never dropped silently", () => {
   it("conversation reply goes to the topic owner (Backend by default), not the CTO (O1)", () => {
-    const plan = heuristicPlan({ command: "hello", classification: classifyCommand("hello"), agents: team, policy });
+    const classification = { kind: "conversation" as const, strategy: "direct" as const, reasons: ["semantic classifier"], suggestedCapabilities: ["documentation-support"] };
+    const plan = heuristicPlan({ command: "hello", classification, agents: team, policy });
     expect(plan.subtasks[0].capability).toBe("documentation-support");
     expect(routeCapability(plan.subtasks[0].capability, team)?.role).toBe("backend");
   });

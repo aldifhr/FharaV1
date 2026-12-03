@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 import {
   BUILT_IN_TEMPLATES,
@@ -52,7 +52,7 @@ describe("agent templates helpers", () => {
 
 describe("agentTemplates functions", () => {
   test("list returns built-ins with skills matched by name, then custom templates", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(api.skills.seedDefaults, {});
     await t.mutation(api.agentTemplates.create, { name: "Mine", role: "backend" });
     const list = await t.query(api.agentTemplates.list, {});
@@ -69,7 +69,7 @@ describe("agentTemplates functions", () => {
   });
 
   test("createAgentFromTemplate names, prefills and joins the project", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(api.skills.seedDefaults, {});
     const projectId = await t.run((ctx) =>
       ctx.db.insert("projects", { name: "P", workspacePath: "p", agentIds: [] } as never)
@@ -99,7 +99,7 @@ describe("agentTemplates functions", () => {
   });
 
   test("saveFromAgent round-trips through createAgentFromTemplate", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const skillId = await t.mutation(api.skills.create, { name: "Lint", instructions: "run lint" });
     const agentId = await t.run((ctx) =>
       ctx.db.insert("agents", {
@@ -135,7 +135,7 @@ describe("agentTemplates functions", () => {
   });
 
   test("update/remove apply to custom templates only; names stay unique", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const id = await t.mutation(api.agentTemplates.create, { name: "A", role: "qa", tags: ["E2E", "e2e"] });
     await expect(t.mutation(api.agentTemplates.create, { name: "A", role: "qa" })).rejects.toThrow(/already exists/);
     await expect(t.mutation(api.agentTemplates.create, { name: "React Frontend", role: "qa" })).rejects.toThrow(/built-in/);
@@ -153,7 +153,7 @@ describe("agentTemplates functions", () => {
   });
 
   test("agents.create accepts the modal's avatar and template skills", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const skillId = await t.mutation(api.skills.create, { name: "S", instructions: "s" });
     const avatar = { face: 1, hair: 1, eyes: 1, mouth: 1, outfit: 1, accessory: 1, facialHair: 1, bg: "#000" };
     const agentId = await t.mutation(api.agents.create, {

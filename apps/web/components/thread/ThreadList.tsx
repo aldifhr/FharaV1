@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useMutation, useQuery } from "convex/react";
+import { api } from "../../../api/functions/_generated/api";
 import { AnimatePresence, motion } from "framer-motion";
 import { Archive, ArchiveRestore, ChevronDown, Plus, Search, Trash2 } from "lucide-react";
 import { LIFECYCLE_LABEL, type ThreadLifecycle } from "@/api/functions/lib/threadLifecycle";

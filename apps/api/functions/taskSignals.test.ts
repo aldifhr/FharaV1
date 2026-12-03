@@ -1,20 +1,20 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
-import type { Id } from "@fhara/runtime/data";
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { holdsTaskLease } from "./orchestration";
 
 const modules = import.meta.glob("./**/*.ts");
 const SERVICE_TOKEN = "signals-test-token";
 
-const makeT = () => runtimeTest(schema, modules);
+const makeT = () => convexTest(schema, modules);
 type T = ReturnType<typeof makeT>;
 
 /** A task parked in needs_approval (no lease) with one pending apply_changes approval. */
 async function parked() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/ws/p" });
     const taskId = await ctx.db.insert("tasks", { projectId, title: "T", command: "c", status: "needs_approval" });
@@ -116,7 +116,7 @@ describe("approval signals (apply_changes park)", () => {
 
 describe("command signals (run_command in-process wait)", () => {
   async function running() {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const ids = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/ws/p" });
       const taskId = await ctx.db.insert("tasks", {
@@ -241,7 +241,7 @@ describe("command signals (run_command in-process wait)", () => {
 
 describe("strict lease fencing", () => {
   async function owned(leaseExpiresAt: number) {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/ws/p" });
       return await ctx.db.insert("tasks", { projectId, title: "T", command: "c", status: "running", workerId: "w1", leaseExpiresAt });
@@ -272,7 +272,7 @@ describe("strict lease fencing", () => {
   });
 
   test("heartbeat reports tasks the worker lost", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const ids = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/ws/p" });
       const mine = await ctx.db.insert("tasks", { projectId, title: "a", command: "c", status: "running", workerId: "w1", leaseExpiresAt: Date.now() + 60_000 });
@@ -291,7 +291,7 @@ describe("strict lease fencing", () => {
   });
 
   test("the cron entry point (recoverStale with no args) requeues an expired lease", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/ws/p" });
       return await ctx.db.insert("tasks", { projectId, title: "T", command: "c", status: "running", workerId: "dead", leaseExpiresAt: Date.now() - 120_000 });

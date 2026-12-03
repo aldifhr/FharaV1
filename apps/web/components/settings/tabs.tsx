@@ -1,16 +1,16 @@
 
 /**
  * Settings modal tabs. Every control here is saved and read by the code:
- *  - server behaviour → FharaRuntime `appSettings` (knobs the worker / FharaRuntime
+ *  - server behaviour → Convex `appSettings` (knobs the worker / Convex
  *    read instead of the env, new-project defaults, child env);
  *  - this-device behaviour → localStorage prefs (lib/uiPrefs.ts,
  *    lib/keybindings.ts) read by the components they change.
  */
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@/lib/spaRouter";
-import { useMutation, useQuery } from "@fhara/runtime/react";
+import { useMutation, useQuery } from "convex/react";
 import { ChevronRight, Plus, RotateCcw, Trash2 } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import ConfirmDialog, { type ConfirmRequest } from "@/components/ConfirmDialog";
 import GithubAccountRow from "@/components/GithubAccount";
 import { useToast } from "@/components/Toasts";
@@ -859,7 +859,7 @@ export function EnvironmentsTab() {
   return (
     <Section
       title="Environment variables"
-      description="Passed to every process the worker starts for a task: commands, tests, builds, QA dev servers, OpenCode. Worker secrets can not be set here. Stored in your local FharaRuntime database."
+      description="Passed to every process the worker starts for a task: commands, tests, builds, QA dev servers, OpenCode. Worker secrets can not be set here. Stored in your local Convex database."
     >
       {rows === null && <Row label="Loading…" />}
       {rows !== null && (
@@ -1175,7 +1175,7 @@ export function AboutTab() {
               <Muted>
                 Node {about.node}
                 {about.next ? ` · Next ${about.next}` : ""}
-                {about.runtime ? ` · FharaRuntime ${about.runtime}` : ""}
+                {about.runtime ? ` · Convex ${about.runtime}` : ""}
               </Muted>
             </Row>
           </>

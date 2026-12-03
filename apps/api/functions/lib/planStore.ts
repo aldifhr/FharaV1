@@ -1,5 +1,5 @@
-import type { MutationCtx } from "@fhara/runtime/functions";
-import type { Doc, Id } from "@fhara/runtime/data";
+import type { MutationCtx } from "../_generated/server";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { AcceptanceGate } from "./subtaskContract";
 import { parseStoredRequirements } from "./requirements";
 import { recordDecisionForEventId } from "./calibration/store";

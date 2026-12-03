@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
-import { FHARA_SYNC_KEYS, ENV_SCHEMA, type EnvVar, exampleValue, renderApiEnvExample, renderEnvExample, renderManifest, schemaDefault } from "@fhara/config";
+import { DEPLOYMENT_ENV_KEYS, ENV_SCHEMA, type EnvVar, exampleValue, renderApiEnvExample, renderEnvExample, renderManifest, schemaDefault } from "@fhara/config";
 import { ROOT_ENV_FILE } from "../../src/utils/rootEnv";
 
 /**
@@ -70,12 +70,12 @@ describe(".env.example content (E4)", () => {
     }
   });
 
-  it("marks exactly the env:sync keys as synced to FharaRuntime", () => {
+  it("marks exactly the env:sync keys as synced to Convex", () => {
     const synced = text
       .split("\n")
-      .map((line, i, lines) => (line.includes("synced to FharaRuntime by npm run dev") ? lines[i + 1]!.replace(/^# /, "").split("=")[0] : null))
+      .map((line, i, lines) => (line.includes("synced to the Convex deployment by `npm run env:sync`") ? lines[i + 1]!.replace(/^# /, "").split("=")[0] : null))
       .filter(Boolean);
-    expect(new Set(synced)).toEqual(new Set(FHARA_SYNC_KEYS.filter((k) => !envVar(k)?.deprecated)));
+    expect(new Set(synced)).toEqual(new Set(DEPLOYMENT_ENV_KEYS.filter((k) => !envVar(k)?.deprecated)));
   });
 });
 

@@ -5,11 +5,11 @@
  * after seeing the diff) or Dismiss. Nothing here calls an LLM, and
  * nothing changes a prompt or a setting by itself.
  */
-import { internalAction, internalMutation, mutation, query } from "@fhara/runtime/functions";
-import type { MutationCtx, QueryCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Doc, Id } from "@fhara/runtime/data";
-import { internal } from "@fhara/runtime/api";
+import { internalAction, internalMutation, mutation, query } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
 import { assertAgentAccess, assertProjectAccess, getViewerId, getVisibleTask, visibleProjects } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 import { evaluateTaskDecisions, recordDecisionForEvent } from "./lib/calibration/store";
@@ -350,7 +350,7 @@ export const backfill = internalMutation({
   },
 });
 
-/** Run the backfill in batches, capped at BACKFILL_RUN_MAX_TASKS tasks. `npx runtime run calibration:backfillAll '{"days":30}'` */
+/** Run the backfill in batches, capped at BACKFILL_RUN_MAX_TASKS tasks. `npx convex run calibration:backfillAll '{"days":30}'` */
 export const backfillAll = internalAction({
   args: { days: v.number(), maxTasks: v.optional(v.number()) },
   handler: async (ctx, args): Promise<{ tasks: number; inserted: number; complete: boolean }> => {

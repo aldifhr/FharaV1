@@ -64,7 +64,7 @@ export function classifyRepoHold(message: string | undefined | null): { kind: "r
 }
 
 /**
- * One plain line from a FharaRuntime action error: drops "[Request ID: …]",
+ * One plain line from a Convex action error: drops "[Request ID: …]",
  * "Server Error", "Uncaught Error:" and the stack ("at async handler
  * (../functions/worker.ts:915:6)"), so the task card never shows them.
  */

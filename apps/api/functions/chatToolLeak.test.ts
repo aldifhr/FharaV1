@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { NO_TOOLS_RETRY_LINE } from "./lib/chat/toolCallText";
 import { ONE_CALL_PER_REPLY } from "./lib/chat/repoTools";
@@ -43,6 +43,7 @@ vi.mock("./lib/chat/classify", () => ({
   classifyIntent: async () => ({
     intent: "ask",
     subtype: "research",
+    owner: { role: "backend", kind: "research", files: [], confidence: 1 },
     requiresWorkspace: false,
     requiresExecution: false,
     confidence: 1,
@@ -57,7 +58,7 @@ const QUESTION = "berapa baris apps/api/functions/schema.ts dan tabel apa saja d
 const LEAKED = '{"tool":"read_file","arguments":{"path":"apps/api/functions/schema.ts","maxLines":1000}}';
 
 async function setup(opts: { workspacePath?: string; worker?: "none" | "old" | "new" } = {}) {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const ctoId = await ctx.db.insert("agents", { name: "CTO", role: "cto", status: "idle", isEnabled: true });
     const backendId = await ctx.db.insert("agents", { name: "Backend", role: "backend", status: "idle", isEnabled: true });
@@ -201,7 +202,7 @@ describe("tools on: several calls + prose in one reply", () => {
     expect(replies[0].content).not.toMatch(JSONISH);
     expect(calls[0].system).toContain("## Repo tools");
     // Step 2 saw the FIRST call's result (read_file, unclaimed) plus the one-call note.
-    expect(toolsSeen[0]).toMatch(/^\[tool result: read_file apps\/api\/runtime\/schema.ts — failed\]/);
+    expect(toolsSeen[0]).toMatch(/^\[tool result: read_file apps\/api\/functions\/schema.ts — failed\]/);
     expect(toolsSeen[0]).toContain("worker tidak merespons");
     expect(toolsSeen[0]).toContain(ONE_CALL_PER_REPLY);
     // The next call failed at once (worker gone), without queueing again.

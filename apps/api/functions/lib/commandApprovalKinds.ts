@@ -7,8 +7,8 @@
  * always asks, in every permission mode, never offers "Always allow" and
  * never reuses an earlier run_command allow.
  */
-import { v } from "@fhara/runtime/values";
-import type { Id } from "@fhara/runtime/data";
+import { v } from "convex/values";
+import type { Id } from "../_generated/dataModel";
 import type { AutoReviewRequest } from "./autoReview";
 
 export type CommandApprovalKind = "run_command" | "run_unconfined";

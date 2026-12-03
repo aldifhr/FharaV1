@@ -10,6 +10,9 @@ apps/web/.next
 .env
 apps/api/.env.local
 apps/web/.env.local
+# Convex: local deployment state and the client `npx convex codegen` writes
+.convex/
+apps/api/functions/_generated/
 TASKS.md
 .moagent-worktrees
 # build artifacts

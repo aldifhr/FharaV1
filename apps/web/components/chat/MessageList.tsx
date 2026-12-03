@@ -13,6 +13,7 @@ import { ReasoningLine } from "../ui/trace";
 import { Bubble, BubbleContent } from "../ui/bubble";
 import { Message, MessageContent } from "../ui/message";
 import MessageText from "./MessageText";
+import ToolTrace from "./ToolTrace";
 import OptionCards from "./OptionCards";
 import ChatCard from "./cards/ChatCard";
 import { CardSurfaceProvider } from "./cards/CardContext";
@@ -569,37 +570,45 @@ export default function MessageList(props: Props) {
         />
         {(() => {
           const hasText = Boolean(m.content?.trim());
-          const showText = hasText || (isLive(m) && !m.card);
-          if (!showText) return null;
+          const live = isLive(m);
+          // The thinking is its own Trace line above the answer, never the body
+          // of the bubble: "Thinking" while the model thinks, "Thought" once
+          // it is done, with nothing to open before any thinking arrived.
+          const showTrace =
+            m.authorType === "agent" && !m.card && (Boolean(m.reasoning?.trim()) || (live && !hasText));
+          const hasToolSteps = Array.isArray(m.toolSteps) && m.toolSteps.length > 0;
+          if (!hasText && !showTrace && !hasToolSteps) return null;
           return (
             <>
-              <Bubble variant="received" className="mt-2 min-w-0 max-w-[min(100%,40rem)]">
-                <BubbleContent className="rounded-2xl px-3.5 py-2.5 [&_p]:my-0">
-                  {hasText ? (
-                    <>
-                      <HandoffLine handoff={m.handoff} />
-                      {!hasHandoff(m) && (
-                        <MessageText
-                          content={parseOptions(m.content).text}
-                          isAnimating={isLive(m) || (conversationTyping && index === timeline.length - 1)}
-                        />
-                      )}
-                    </>
-                  ) : (
-                    <ReasoningLine text={m.reasoning} running={isLive(m)} seconds={m.reasoningDurationMs} />
-                  )}
-                </BubbleContent>
-                <BubbleTail side="start" className="text-bubble" />
-              </Bubble>
-              {m.authorType === "agent" && hasText && !isLive(m) && !m.card && (!m.taskId || Boolean(m.reasoning)) && (
+              {showTrace && (
+                <div className="mt-2">
+                  <ReasoningLine text={m.reasoning ?? ""} running={live} durationMs={m.reasoningDurationMs} />
+                </div>
+              )}
+              {hasToolSteps && <ToolTrace steps={m.toolSteps} />}
+              {hasText && (
+                <Bubble variant="received" className="mt-2 min-w-0 max-w-[min(100%,40rem)]">
+                  <BubbleContent className="rounded-2xl px-3.5 py-2.5 [&_p]:my-0">
+                    <HandoffLine handoff={m.handoff} />
+                    {!hasHandoff(m) && (
+                      <MessageText
+                        content={parseOptions(m.content).text}
+                        isAnimating={live || (conversationTyping && index === timeline.length - 1)}
+                      />
+                    )}
+                  </BubbleContent>
+                  <BubbleTail side="start" className="text-bubble" />
+                </Bubble>
+              )}
+              {m.authorType === "agent" && hasText && !live && !m.card && (!m.taskId || Boolean(m.reasoning)) && (
                 <button type="button" onClick={() => setInspectId(String(m._id))} className="mt-1 self-start text-left text-[12px] text-ink-3 hover:text-ink">
                   Inspect context
                 </button>
               )}
-              {hasText && !isLive(m) && Array.isArray(m.unverifiedRefs) && m.unverifiedRefs.length > 0 && (
+              {hasText && !live && Array.isArray(m.unverifiedRefs) && m.unverifiedRefs.length > 0 && (
                 <UnverifiedRefsLine refs={m.unverifiedRefs} />
               )}
-              {hasText && !isLive(m) && opinions.get(String(m._id)) && <ChatOpinionLine opinion={opinions.get(String(m._id))!} />}
+              {hasText && !live && opinions.get(String(m._id)) && <ChatOpinionLine opinion={opinions.get(String(m._id))!} />}
               {hasText && isOfferUsed(m.taskOffer) && (
                 <TaskCreatedLink taskId={String(m.taskOffer.usedTaskId)} title={taskTitle(String(m.taskOffer.usedTaskId))} onOpen={onSelectTask} />
               )}
@@ -717,12 +726,9 @@ export default function MessageList(props: Props) {
             <InitialAvatar agent avatarParams={typingAgent.avatarParams} name={roleLabel(typingAgent.role)} size={32} />
             <MessageContent className="gap-0">
               <div className="flex items-baseline gap-2 text-[12.5px]"><SpeakerName agent={typingAgent} /></div>
-              <Bubble variant="received" className="mt-2">
-                <BubbleContent className="rounded-2xl px-4 py-3">
-                  <ReasoningLine running />
-                </BubbleContent>
-                <BubbleTail side="start" className="text-bubble" />
-              </Bubble>
+              <div className="mt-2">
+                <ReasoningLine running />
+              </div>
             </MessageContent>
           </Message>
         </motion.div>

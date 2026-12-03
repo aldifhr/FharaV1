@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { firstReasoningSentence, intentLineFor, stripInternalPhrasing, toolStepFor } from "./activity";
+import { MAX_TOOL_OUTPUT, firstReasoningSentence, intentLineFor, stripInternalPhrasing, toolStepFor } from "./activity";
 
 describe("stripInternalPhrasing", () => {
   test("drops leaked '— skipped: … add when:' lines", () => {
@@ -35,5 +35,15 @@ describe("toolStepFor", () => {
     expect(toolStepFor({ tool: "grep", args: { pattern: "foo" } }, false, 2)).toMatchObject({ target: "foo", ok: false });
     expect(toolStepFor({ tool: "list_files", args: {} }, true, 3)).toMatchObject({ target: "." });
     expect(toolStepFor({ tool: "load_skill", args: { name: "deploy" } }, true, 4)).toMatchObject({ target: "deploy" });
+  });
+
+  test("keeps what the call printed, clipped, never a blank output", () => {
+    expect(toolStepFor({ tool: "grep", args: { pattern: "x" } }, true, 5, '1 match(es) for "x"')).toMatchObject({
+      output: '1 match(es) for "x"',
+    });
+    expect(toolStepFor({ tool: "grep", args: { pattern: "x" } }, true, 5, "   ")).not.toHaveProperty("output");
+    const step = toolStepFor({ tool: "read_file", args: { path: "a.ts" } }, true, 6, "a".repeat(MAX_TOOL_OUTPUT + 200));
+    expect(step.output).toHaveLength(MAX_TOOL_OUTPUT);
+    expect(step.output?.endsWith("…")).toBe(true);
   });
 });

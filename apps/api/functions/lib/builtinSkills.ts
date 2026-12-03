@@ -1,5 +1,5 @@
 /**
- * Built-in skills Fhara ships with (pure; no FharaRuntime APIs).
+ * Built-in skills Fhara ships with (pure; no Convex APIs).
  *
  * The text lives in skills/builtin/<key>/SKILL.md and is bundled through
  * the generated builtinSkills.data.ts. This module adds what the files do
@@ -71,6 +71,30 @@ export const BUILTIN_SKILL_META: readonly BuiltinSkillMeta[] = [
     },
   },
   {
+    // Motion is a design decision, and Designer's prompt has the room for it:
+    // Frontend's inline budget is already full (see the budget test).
+    key: "motion-design",
+    roles: ["designer"],
+    tags: ["design", "motion", "builtin"],
+    upstream: {
+      repo: "emilkowalski/skills",
+      path: "skills/animate/SKILL.md",
+      license: "MIT",
+      sha: "f2a50de0",
+    },
+  },
+  {
+    key: "motion-review",
+    roles: ["designer"],
+    tags: ["design", "motion", "review", "builtin"],
+    upstream: {
+      repo: "emilkowalski/skills",
+      path: "skills/review-animations/SKILL.md",
+      license: "MIT",
+      sha: "f2a50de0",
+    },
+  },
+  {
     key: "impeccable",
     roles: ["qa"],
     tags: ["design", "ux", "review", "builtin"],
@@ -129,12 +153,6 @@ export const BUILTIN_SKILL_META: readonly BuiltinSkillMeta[] = [
       license: "MIT",
       sha: "e8f7b93",
     },
-  },
-  {
-    // GOAT G12b: how to use the Fhara MCP server without bypassing approvals. Fhara-written.
-    key: "fhara-mcp",
-    roles: ["cto"],
-    tags: ["mcp", "orchestration", "builtin"],
   },
 ];
 

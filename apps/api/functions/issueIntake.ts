@@ -19,11 +19,11 @@
  * GitHub API; it records an `issue.intake_held` audit row instead. GitHub
  * redelivery or a new issue event is picked up once automation resumes.
  */
-import { internalAction, internalMutation, internalQuery, mutation, query } from "@fhara/runtime/functions";
-import type { MutationCtx } from "@fhara/runtime/functions";
-import { internal } from "@fhara/runtime/api";
-import type { Doc, Id } from "@fhara/runtime/data";
-import { v } from "@fhara/runtime/values";
+import { internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import { v } from "convex/values";
 import { assertProjectAccess, visibleProjects } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 import { globalGithubConnection, resolveGithubToken } from "./lib/githubAuth";

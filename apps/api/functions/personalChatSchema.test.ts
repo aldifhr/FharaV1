@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import {
   chatScopeOf,
@@ -10,7 +10,7 @@ import {
   messageProjectIdFor,
   personalNoTaskReply,
 } from "./lib/conversationShape";
-import type { Id } from "@fhara/runtime/data";
+import type { Id } from "./_generated/dataModel";
 
 /**
  * Plan 039 PC1: the additive schema, kind invariants, the backfill and
@@ -19,7 +19,7 @@ import type { Id } from "@fhara/runtime/data";
  */
 
 const modules = import.meta.glob("./**/*.ts");
-const makeT = () => runtimeTest(schema, modules);
+const makeT = () => convexTest(schema, modules);
 type T = ReturnType<typeof makeT>;
 
 async function seed(t: T) {

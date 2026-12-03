@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 
 /** Central task management: `taskBoard.board`, and the two writes it owns. */
@@ -9,18 +9,18 @@ import schema from "./schema";
 const modules = import.meta.glob("./**/*.ts");
 
 async function seed() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
-    const frontend = await ctx.db.insert("agents", { name: "Nadia", role: "frontend" });
-    const backend = await ctx.db.insert("agents", { name: "Rangga", role: "backend" });
-    const outsider = await ctx.db.insert("agents", { name: "Someone", role: "qa" });
+    const frontend = await ctx.db.insert("agents", { name: "Nadia", role: "frontend", status: "idle" });
+    const backend = await ctx.db.insert("agents", { name: "Rangga", role: "backend", status: "idle" });
+    const outsider = await ctx.db.insert("agents", { name: "Someone", role: "qa", status: "idle" });
     const projectId = await ctx.db.insert("projects", {
       name: "P",
       workspacePath: "/tmp/p",
       mainBranch: "main",
       agentIds: [frontend, backend],
     });
-    const conversationId = await ctx.db.insert("conversations", { projectId, status: "active", title: "Dashboard" });
+    const conversationId = await ctx.db.insert("conversations", { projectId, status: "active", title: "Dashboard", createdAt: Date.now() });
     const taskId = await ctx.db.insert("tasks", {
       projectId,
       title: "Redesign the dashboard",

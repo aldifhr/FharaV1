@@ -129,6 +129,7 @@ describe("runPty gates", () => {
     }, 0);
 
     const result = await runPty(root, "node", ["--version"], {
+      approved: true,
       input: "y\r",
       spawnImpl: (_command, _args, options) => {
         fake.spawnOptions = options;
@@ -154,6 +155,7 @@ describe("runPty gates", () => {
   it("kills the tree on timeout and reports timedOut", async () => {
     const fake = createFakePty();
     const result = await runPty(root, "node", ["--version"], {
+      approved: true,
       timeoutMs: 1_000,
       spawnImpl: () => fake,
     });
@@ -165,6 +167,7 @@ describe("runPty gates", () => {
     const fake = createFakePty();
     const controller = new AbortController();
     const pending = runPty(root, "node", ["--version"], {
+      approved: true,
       signal: controller.signal,
       timeoutMs: 60_000,
       spawnImpl: () => fake,

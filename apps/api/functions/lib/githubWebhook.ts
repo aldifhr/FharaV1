@@ -7,7 +7,7 @@
  * in constant time, so no hand-rolled string compare can leak timing.
  *
  * Fail closed: a missing header, a malformed header, or no configured secret
- * all reject. Pure and runtime-agnostic (FharaRuntime default runtime and the
+ * all reject. Pure and runtime-agnostic (Convex default runtime and the
  * edge-runtime test VM both expose `crypto.subtle`).
  */
 

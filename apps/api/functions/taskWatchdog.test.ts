@@ -4,16 +4,16 @@
  * and a task left running with no progress (B2: running/planning after a
  * stall-triggered replan) must be ended by the backend watchdog.
  */
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { DEFAULT_TASK_STUCK_MS, MIN_TASK_STUCK_MS, isStuck, lastProgressAt, stuckReason, taskStuckMs } from "./lib/taskWatchdog";
 
 const modules = import.meta.glob("./**/*.ts");
 const MIN = 60_000;
 
-async function seedRunning(t: ReturnType<typeof runtimeTest>) {
+async function seedRunning(t: ReturnType<typeof convexTest>) {
   return await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
     const taskId = await ctx.db.insert("tasks", {
@@ -32,7 +32,7 @@ async function seedRunning(t: ReturnType<typeof runtimeTest>) {
 
 describe("Stop → cancelled", () => {
   test("tasks.cancel stores status cancelled; late worker writes are refused; Retry requeues", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { taskId } = await seedRunning(t);
     expect(await t.mutation(api.tasks.cancel, { taskId })).toBe(true);
     const task = await t.run((ctx) => ctx.db.get(taskId));
@@ -50,7 +50,7 @@ describe("Stop → cancelled", () => {
   });
 
   test("the worker may settle a run as cancelled", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { taskId } = await seedRunning(t);
     const result = await t.mutation(internal.orchestration.completeTask, {
       taskId,
@@ -76,7 +76,7 @@ describe("task watchdog", () => {
   });
 
   test("a running task with a live lease but no progress is failed with a visible reason", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { taskId, projectId } = await seedRunning(t);
     await t.mutation(internal.orchestration.logEvent, {
       taskId,
@@ -100,7 +100,7 @@ describe("task watchdog", () => {
   });
 
   test("recent progress (events or live output) keeps the task running; paused/waiting tasks are ignored", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { taskId, projectId } = await seedRunning(t);
     const paused = await t.run((ctx) =>
       ctx.db.insert("tasks", { projectId, title: "p", command: "c", status: "waiting_input", updatedAt: 1 })
@@ -116,7 +116,7 @@ describe("task watchdog", () => {
   });
 
   test("lapsed leases are recovered without a worker (recoverStale with no `now`)", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
       return ctx.db.insert("tasks", { projectId, title: "t", command: "c", status: "running", workerId: "dead", leaseExpiresAt: 1 });

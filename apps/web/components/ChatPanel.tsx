@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery } from "@fhara/runtime/react";
+import { useMutation, useQuery } from "convex/react";
 import { reconcileOptimistic } from "@/lib/optimisticChat";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../api/functions/_generated/api";
 import { useToast } from "./Toasts";
 import ConfirmDialog, { type ConfirmRequest } from "./ConfirmDialog";
 import QueryBoundary from "./shell/QueryBoundary";
@@ -29,7 +29,6 @@ import { useDraftMentions } from "./chat/useDraftMentions";
 import { useWorkspace } from "@/app/WorkspaceContext";
 import { clockTime, isSameDay, shortDate } from "@/lib/format";
 import { projectMembers } from "@/lib/projectMembers";
-import { resolvedPermissionMode, type PermissionMode } from "@/api/functions/lib/permissionModes";
 import { composeOfferedTask } from "@/api/functions/lib/chat/intent";
 import DecisionsTray, { trayPlaceholder } from "./chat/DecisionsTray";
 import AutomationHoldLine from "./chat/AutomationHoldLine";
@@ -43,6 +42,7 @@ import { useThreadSend } from "./chat/useThreadSend";
 import { useModelOptions } from "./chat/useModelOptions";
 import { useUnreadDivider } from "./chat/useUnreadDivider";
 import { useDecisionTrayActions } from "./chat/useDecisionTrayActions";
+import { useThreadSettings } from "./chat/useThreadSettings";
 
 type Props = {
   projectId: string;
@@ -51,15 +51,6 @@ type Props = {
   onOpenAgent?: (agentId: string) => void;
   /** The thread this panel is: every read, every send and every card is its. */
   conversationId: string;
-};
-
-/** The composer's per-thread settings (plan 041/086): one row per chat thread. */
-type ThreadSettings = {
-  _id: string;
-  /** The thread's own mode; null/absent = it never chose one. */
-  permissionMode?: PermissionMode | null;
-  preferredModelRowId?: string | null;
-  workspaceStrategy?: "local" | "worktree" | null;
 };
 
 /** Lifts the live team status out of a boundary-protected query. */
@@ -130,67 +121,18 @@ export default function ChatPanel({ projectId, tab, setTab, onOpenAgent, convers
   const clearThread = useMutation(api.conversations.clearThread);
   const createTask = useMutation(api.tasks.createFromCommand);
   const sendMessage = useThreadSend();
-  const setChatSettings = useMutation(api.conversations.setChatSettings);
   const steerRunningReply = useMutation(api.chatReplies.steerReply);
 
-  // Plan 086: the composer's mode, model and workspace belong to the thread,
-  // so they survive reloads and thread switches. Unset keeps plan 020/055 behaviour.
-  const [permissionModeChoice, setPermissionModeChoice] = useState<PermissionMode | null>(null);
-  const [modelChoice, setModelChoice] = useState<string | null>(null);
-  const [workspaceChoice, setWorkspaceChoice] = useState<"local" | "worktree" | null>(null);
-  const [settingsLoadedFor, setSettingsLoadedFor] = useState<string | null>(null);
-  // The thread's own row names the header, keeps its status and carries the
-  // composer's settings, so a task created here defaults to this thread's mode.
-  const openThread = useQuery(api.conversations.get, {
-    conversationId: conversationId as never,
-  }) as (ThreadSettings & { title?: string | null; status?: "active" | "closed" }) | undefined;
-  const threadTitle = openThread?.title ?? null;
-  const conversationClosed = openThread?.status === "closed";
-  const threadSettings: ThreadSettings | undefined = openThread as ThreadSettings | undefined;
-  useEffect(() => {
-    setPermissionModeChoice(null);
-    setModelChoice(null);
-    setWorkspaceChoice(null);
-    setSettingsLoadedFor(null);
-  }, [projectId]);
-  useEffect(() => {
-    const id = threadSettings?._id;
-    if (!id || settingsLoadedFor === id) return;
-    setSettingsLoadedFor(id);
-    setPermissionModeChoice(threadSettings?.permissionMode ?? null);
-    setModelChoice(threadSettings?.preferredModelRowId ?? null);
-    setWorkspaceChoice(threadSettings?.workspaceStrategy ?? null);
-  }, [threadSettings, settingsLoadedFor]);
-  const persistSettings = (next: {
-    permissionMode?: PermissionMode;
-    preferredModelRowId?: string | null;
-    workspaceStrategy?: "local" | "worktree";
-  }) => {
-    // Plan 086: the thread being used — the open one, else the project's
-    // active chat — keeps its own mode, model and workspace choice.
-    const id = conversationId;
-    if (!id) return;
-    void setChatSettings({
-      conversationId: id as never,
-      ...(next.permissionMode !== undefined ? { permissionMode: next.permissionMode } : {}),
-      ...(next.preferredModelRowId !== undefined ? { preferredModelRowId: (next.preferredModelRowId ?? null) as never } : {}),
-      ...(next.workspaceStrategy !== undefined ? { workspaceStrategy: next.workspaceStrategy } : {}),
-    }).catch(() => undefined);
-  };
-  const choosePermissionMode = (mode: PermissionMode) => {
-    setPermissionModeChoice(mode);
-    persistSettings({ permissionMode: mode });
-  };
-  const chooseModel = (id: string | null) => {
-    setModelChoice(id);
-    persistSettings({ preferredModelRowId: id });
-  };
-  const chooseWorkspace = (strategy: "local" | "worktree") => {
-    setWorkspaceChoice(strategy);
-    persistSettings({ workspaceStrategy: strategy });
-  };
-  const permissionMode: PermissionMode =
-    permissionModeChoice ?? resolvedPermissionMode({ conversation: threadSettings, project: project as any });
+  const {
+    threadTitle,
+    conversationClosed,
+    permissionMode,
+    modelChoice,
+    workspaceChoice,
+    choosePermissionMode,
+    chooseModel,
+    chooseWorkspace,
+  } = useThreadSettings({ projectId, conversationId, project: project as any });
   const [liveStatus, setLiveStatus] = useState<StatusMap | undefined>(undefined);
   const [pins, setPins] = useState<any[] | undefined>(undefined);
   const [clearPending, setClearPending] = useState(false);

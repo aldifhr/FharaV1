@@ -18,14 +18,14 @@ export function newFilesOnlyFixWarning(
   changes: ReadonlyArray<ScopeChange>
 ): string | null {
   // The apply approval's `warning` (and summary) also carries the scope
-  // guard's findings (execution/scopeGuard): deleted tests, removed
-  // exports, code edits on a doc-only request. Kept under this name so the
-  // apply stage's single warning call picks them up.
+  // guard's findings (execution/scopeGuard): deleted tests and removed
+  // exports. Kept under this name so the apply stage's single warning call
+  // picks them up.
   // R3: staged files that no longer parse (any executor path, including
   // native agents that write files themselves) are flagged too.
   const parts = [
     noTargetWarning(command, changes),
-    scopeWarning(scopeViolations(command ?? "", changes)),
+    scopeWarning(scopeViolations(changes)),
     syntaxWarning(stagedSyntaxErrors(changes)),
   ].filter(
     (part): part is string => Boolean(part)

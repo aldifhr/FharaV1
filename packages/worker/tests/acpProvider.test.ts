@@ -137,6 +137,7 @@ describe("runAcpProvider (fake ACP agent over stdio)", () => {
     await fs.rm(root, { recursive: true, force: true }).catch(() => {});
   });
 
+  // slow: spawns a real ACP subprocess; the 30s cap is a safety net, not a wait.
   it("runs a prompt turn and reports the collected text and usage", async () => {
     const chunks: string[] = [];
     const result = await runAcpProvider({
@@ -161,6 +162,7 @@ describe("runAcpProvider (fake ACP agent over stdio)", () => {
     expect(result.durationMs).toBeGreaterThanOrEqual(0);
   }, 30_000);
 
+  // slow: spawns a real ACP subprocess; the 30s cap is a safety net, not a wait.
   it("answers a permission request with the agent's own reject option and logs the denial", async () => {
     const events: Array<{ type: string; payload: Record<string, unknown> }> = [];
     const result = await runAcpProvider({
@@ -184,6 +186,7 @@ describe("runAcpProvider (fake ACP agent over stdio)", () => {
     expect(String(denial?.payload.reason)).toContain("exact-argv and L2 gates");
   }, 30_000);
 
+  // slow: spawns a real ACP subprocess; the 30s cap is a safety net, not a wait.
   it("serves sandboxed reads through the fs handler and echoes the content", async () => {
     const result = await runAcpProvider({
       workspacePath: root,
@@ -198,6 +201,7 @@ describe("runAcpProvider (fake ACP agent over stdio)", () => {
     expect(result.output).toContain("read result: hello from a");
   }, 30_000);
 
+  // slow: spawns a real ACP subprocess; the 30s cap is a safety net, not a wait.
   it("refuses a sensitive-path read (.env) through the fs handler", async () => {
     const result = await runAcpProvider({
       workspacePath: root,
@@ -215,6 +219,7 @@ describe("runAcpProvider (fake ACP agent over stdio)", () => {
     expect(result.output).not.toContain("SECRET");
   }, 30_000);
 
+  // slow: spawns a real ACP subprocess; the 30s cap is a safety net, not a wait.
   it("fails the fs write handler for a read-only run and never touches the file", async () => {
     const target = path.join(root, "src", "b.ts");
     const result = await runAcpProvider({
@@ -231,6 +236,7 @@ describe("runAcpProvider (fake ACP agent over stdio)", () => {
     await expect(fs.readFile(target, "utf-8")).rejects.toThrow();
   }, 30_000);
 
+  // slow: spawns a real ACP subprocess; the 30s cap is a safety net, not a wait.
   it("writes through the fs handler anywhere in the workspace for a mutating run", async () => {
     const target = path.join(root, "src", "b.ts");
     const outside = path.join(root, "docs", "c.md");
@@ -262,6 +268,7 @@ describe("runAcpProvider (fake ACP agent over stdio)", () => {
     await expect(fs.readFile(outside, "utf-8")).resolves.toBe("written by fake agent\n");
   }, 45_000);
 
+  // slow: spawns a real ACP subprocess; the 30s cap is a safety net, not a wait.
   it("does not write when the in-process Fhara approval gate rejects", async () => {
     const target = path.join(root, "src", "rejected.ts");
     const result = await runAcpProvider({
@@ -280,6 +287,7 @@ describe("runAcpProvider (fake ACP agent over stdio)", () => {
 });
 
 describe("nativeRun routing (driver acp)", () => {
+  // slow: spawns a real ACP subprocess; the 30s cap is a safety net, not a wait.
   it("routes the acp driver to the ACP runtime end to end", async () => {
     const { runNativeDriver } = await import("@/execution/nativeRun");
     const { resetAcpAvailabilityCache } = await import("@/execution/acpProvider");

@@ -12,11 +12,11 @@
  *     cancel polling sees the terminal status and stops its run.
  */
 import { isLegacyDirect } from "./lib/legacyDirect";
-import { internalMutation } from "@fhara/runtime/functions";
-import type { MutationCtx } from "@fhara/runtime/functions";
-import type { Doc, Id } from "@fhara/runtime/data";
-import { v } from "@fhara/runtime/values";
-import { internal } from "@fhara/runtime/api";
+import { internalMutation } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { closeOpenSubtasks, refreshAgentStatus } from "./orchestration";
 import { openIncident } from "./lib/incidents";
 import { watchdogMayFail } from "./lib/providerHold";

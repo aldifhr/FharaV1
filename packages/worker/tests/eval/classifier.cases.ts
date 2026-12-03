@@ -60,7 +60,7 @@ export const CLASSIFIER_CASES: ClassifierCase[] = [
   // ── research (questions, explanations, vague bug hunts) ────────────────
   { id: "res-001", command: "how does the approval flow work?", lang: "en", expect: { kind: "research" } },
   { id: "res-002", command: "explain how the DAG scheduler retries failed nodes", lang: "en", expect: { kind: "research" } },
-  { id: "res-003", command: "Kenapa API ini menggunakan FharaRuntime?", lang: "id", expect: { kind: "research" } },
+  { id: "res-003", command: "Kenapa API ini menggunakan Convex?", lang: "id", expect: { kind: "research" } },
   { id: "res-004", command: "apa fungsi file planner.ts?", lang: "id", expect: { kind: "research" } },
   { id: "res-005", command: "summarize the architecture of the worker package", lang: "en", expect: { kind: "research" } },
   { id: "res-006", command: "jelaskan cara kerja scheduler", lang: "id", expect: { kind: "research" } },

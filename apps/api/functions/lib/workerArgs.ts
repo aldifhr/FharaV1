@@ -1,4 +1,4 @@
-import { v } from "@fhara/runtime/values";
+import { v } from "convex/values";
 import { subtaskContractFields } from "./contractValidators";
 import { subtaskKind } from "../schema";
 

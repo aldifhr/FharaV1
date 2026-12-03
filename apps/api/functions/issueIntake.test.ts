@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { signGithubPayload } from "./lib/githubWebhook";
 import { buildPrBody } from "./githubPush";
@@ -131,7 +131,7 @@ describe("pure rules", () => {
 // ---------------------------------------------------------------------------
 
 async function setup(opts: { enabled?: boolean } = {}) {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const projectId = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", {
       name: "P",

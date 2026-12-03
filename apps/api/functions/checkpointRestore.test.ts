@@ -3,9 +3,9 @@
 // last apply", refusals before git runs, push rows) and the snapshot
 // bookkeeping. The git side runs on real temp repos in the worker's
 // tests/checkpointRestore.test.ts.
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -14,7 +14,7 @@ const sha = (n: number) => String(n).repeat(40).slice(0, 40);
 const WT = "/tmp/p/.moagent-worktrees/P/fhara/t/add-dark-mode";
 
 async function setup(status: "done" | "running" = "done") {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p", mainBranch: "main" });
     const taskId = await ctx.db.insert("tasks", {

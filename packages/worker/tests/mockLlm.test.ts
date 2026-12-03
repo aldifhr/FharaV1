@@ -99,7 +99,7 @@ describe("default mock script matches the worker's parsers", () => {
     expect(parseIntentResult(replyFor("You are an intent classifier"))?.intent).toBe("task");
   });
 
-  it("the FharaRuntime chat reply (project CTO chat) has its own rule, not the fallback", () => {
+  it("the Convex chat reply (project CTO chat) has its own rule, not the fallback", () => {
     const system = [
       ...buildChatPersonaLines({ name: "CTO", role: "cto" } as any, "Demo", [], null),
       buildTurnContextSection({}),

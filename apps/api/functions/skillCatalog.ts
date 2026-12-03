@@ -1,7 +1,7 @@
-import { action, internalMutation, internalQuery, query, type ActionCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import { internal } from "@fhara/runtime/api";
-import type { Id } from "@fhara/runtime/data";
+import { action, internalMutation, internalQuery, query, type ActionCtx } from "./_generated/server";
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { assertRegistryWriteAccess } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 import { SKILL_STORED_MAX, validateSkillInput } from "./lib/skills";

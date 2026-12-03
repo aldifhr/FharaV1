@@ -1,6 +1,6 @@
-import { query, mutation, internalMutation, type MutationCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { query, mutation, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertAgentAccess, assertProjectAccess, assertRegistryWriteAccess } from "./lib/authz";
 import {
   FIXED_TEAM_SEED_ORDER,
@@ -186,6 +186,20 @@ export function defaultSystemPromptForRole(role: string): string {
   if (key === "ui-ux") return LEGACY_UI_UX_PROMPT;
   return GENERIC_AGENT_PROMPT;
 }
+
+/**
+ * The chat action's read path: an action has no `ctx.db`, so the routing pool
+ * comes from this query.
+ */
+export const enabledForChat = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const agents = await ctx.db.query("agents").collect();
+    return agents
+      .filter((agent) => agent.isEnabled !== false)
+      .map((agent) => ({ ...agent, _id: String(agent._id) }));
+  },
+});
 
 export const create = mutation({
   args: {
@@ -718,7 +732,7 @@ export const syncFixedTeamInternal = internalMutation({
 /**
  * One-off and idempotent: personal chats whose agent was deleted before
  * `remove` took them along. Capped per run; rerun until `more` is false
- * (`npx runtime run agents:pruneOrphanPersonalChats`).
+ * (`npx convex run agents:pruneOrphanPersonalChats`).
  */
 export const pruneOrphanPersonalChats = internalMutation({
   args: {},

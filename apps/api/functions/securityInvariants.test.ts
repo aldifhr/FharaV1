@@ -1,10 +1,10 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { decryptApiKey } from "./lib/llmCrypto";
-import { getFunction } from "../../../packages/runtime/src/runtime/registry";
+import { upsertGithubIntegration } from "./integrations";
 
 /**
  * Phase 6 backend harness (local-test) — minimal, invariant-focused.
@@ -25,7 +25,7 @@ const SERVICE_TOKEN = "phase6-harness-token";
 
 describe("completeTask terminal guard (Phase 4 hardening)", () => {
   test("a late completion cannot overwrite a terminal task", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", {
         name: "P",
@@ -59,7 +59,7 @@ describe("completeTask terminal guard (Phase 4 hardening)", () => {
   });
 
   test("a non-terminal task still completes normally", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", {
         name: "P",
@@ -88,7 +88,7 @@ describe("completeTask terminal guard (Phase 4 hardening)", () => {
   });
 
   test("a blocked task stores its reason and a late completion cannot overwrite it", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", {
         name: "P",
@@ -129,7 +129,7 @@ describe("completeTask terminal guard (Phase 4 hardening)", () => {
 describe("provider mutation token gate (Phase 1)", () => {
   test("create rejects a wrong token and accepts the configured one", async () => {
     process.env.FHARA_SERVICE_TOKEN = SERVICE_TOKEN;
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const args = {
       name: "Conn",
       provider: "openai-compatible",
@@ -159,7 +159,7 @@ describe("provider mutation token gate (Phase 1)", () => {
 
 describe("integrations token store is internal-only (Phase 6 fix)", () => {
   test("upsertGithubIntegration is registered internal and works via internal calls", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.run(async (ctx) =>
       ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" })
     );
@@ -176,7 +176,8 @@ describe("integrations token store is internal-only (Phase 6 fix)", () => {
     // the reason `runtime dev`'s deploy typecheck failed (TS2551).
     // Local function references are path proxies, so assert the registered
     // function kind that the HTTP server uses to enforce public visibility.
-    expect(getFunction("integrations:upsertGithubIntegration").kind).toBe("internalMutation");
+    expect(upsertGithubIntegration.isInternal).toBe(true);
+    expect(upsertGithubIntegration.isMutation).toBe(true);
 
     const previousKey = process.env.PROVIDER_ENCRYPTION_KEY;
     process.env.PROVIDER_ENCRYPTION_KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
@@ -200,7 +201,7 @@ describe("integrations token store is internal-only (Phase 6 fix)", () => {
 
 describe("getRunContext credential hygiene (Phase 1 + 2)", () => {
   test("legacy agent keys are stripped; provider plaintext never crosses", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await t.run(async (ctx) => {
       const agentId = await ctx.db.insert("agents", {
         name: "A",
@@ -272,7 +273,7 @@ describe("getRunContext credential hygiene (Phase 1 + 2)", () => {
 describe("task input pause/answer (plan 013 step 4)", () => {
   test("pauseForInput is token-gated and applies to a running task", async () => {
     process.env.FHARA_SERVICE_TOKEN = SERVICE_TOKEN;
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", {
         name: "P",
@@ -311,7 +312,7 @@ describe("task input pause/answer (plan 013 step 4)", () => {
 
   test("a terminal task refuses the pause with task_already_terminal", async () => {
     process.env.FHARA_SERVICE_TOKEN = SERVICE_TOKEN;
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", {
         name: "P",
@@ -342,7 +343,7 @@ describe("task input pause/answer (plan 013 step 4)", () => {
   });
 
   test("answerQuestion records the answer, clears the question, and re-queues", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", {
         name: "P",
@@ -387,7 +388,7 @@ describe("task input pause/answer (plan 013 step 4)", () => {
   });
 
   test("answerQuestion refuses terminal and non-waiting tasks", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { doneId, runningId } = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", {
         name: "P",

@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { useMutation, useQuery } from "@fhara/runtime/react";
+import { useMutation, useQuery } from "convex/react";
 import { Check, ListChecks } from "lucide-react";
-import { api } from "@fhara/runtime/api";
-import type { Id } from "@fhara/runtime/data";
+import { api } from "../../../../api/functions/_generated/api";
+import type { Id } from "../../../../api/functions/_generated/dataModel";
 import type { OptionsCardData } from "@/api/functions/cardTypes";
 import { roleLabel } from "@/lib/agentRoles";
 import { useToast } from "../../Toasts";

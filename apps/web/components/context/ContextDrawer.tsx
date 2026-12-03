@@ -1,9 +1,9 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { useQuery } from "@fhara/runtime/react";
+import { useQuery } from "convex/react";
 import { X } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import ContextInspector, { SnapshotPicker } from "./ContextInspector";
 
 /** Right-side panel: the Context Inspector for one chat bubble's LLM calls. */

@@ -1,6 +1,6 @@
-import { query, mutation, type MutationCtx, type QueryCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { query, mutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertAgentAccess, assertProjectAccess, assertRegistryWriteAccess, assertMessageAccess } from "./lib/authz";
 import {
   formatMemorySection,
@@ -90,7 +90,7 @@ export async function loadMemorySection(
 }
 
 /**
- * Plan L4: full-text search over one scope's memories (FharaRuntime searchIndex).
+ * Plan L4: full-text search over one scope's memories (Convex searchIndex).
  * `pinned` narrows to pinned / unpinned rows; absent = both. Never throws:
  * an empty query returns []. For the agent scope `owner.projectId` picks
  * the role's rows in that project; absent = its global (legacy) rows only.

@@ -5,7 +5,7 @@
  * not roles in the roster. `architecture` etc. are capabilities, not roles.
  *
  * The role list, titles, capabilities, tools and hints come from the shared
- * registry apps/api/functions/lib/roles.ts (also read by the FharaRuntime seed and the
+ * registry apps/api/functions/lib/roles.ts (also read by the Convex seed and the
  * web app); this module only adds worker-side lookup and selection.
  *
  * Roles are configuration (capabilities + tool defaults) executed by the
@@ -30,7 +30,7 @@ export interface RoleDefinition {
 
 /**
  * Worker view of the shared role registry. Derived, never hand-edited: change
- * a role in apps/api/functions/lib/roles.ts and the web, FharaRuntime seed and worker
+ * a role in apps/api/functions/lib/roles.ts and the web, Convex seed and worker
  * all follow.
  */
 export const ROLE_DEFINITIONS: Record<AgentRole, RoleDefinition> = Object.fromEntries(

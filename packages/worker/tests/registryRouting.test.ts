@@ -142,6 +142,42 @@ describe("registry-driven role assignment (plan 019)", () => {
     expect(result.source).toBe("validator-override");
   });
 
+  it("does not let the model answer a change request read-only", async () => {
+    // "ganti aja deh jadi orange" asks for a file to change: the model's own
+    // read says so, and a read-only plan wrote a recommendation and
+    // reported the task done with no file changed (e2e 2026-12-02,
+    // task tasks:mx5xe7hh).
+    const silent = await classify("ganti aja deh jadi orange", { kind: "research", changesCode: true });
+    expect(silent.kind).toBe("code_change");
+    expect(silent.source).toBe("validator-override");
+    expect(silent.proposedChoice).toBe("research");
+    expect(silent.reasonCode).toBe("READ_ONLY_DOWNGRADE_REFUSED");
+    // Unrouted: the planner owns the role, never a read-only capability.
+    expect(silent.suggestedCapabilities).toEqual([]);
+
+    const named = await classify("ganti aja deh jadi orange", {
+      kind: "research",
+      changesCode: true,
+      capability: "frontend-development",
+    });
+    expect(named.kind).toBe("code_change");
+    expect(named.suggestedCapabilities[0]).toBe("frontend-development");
+    expect(routePrimaryAgent("ganti aja deh jadi orange", named, TEAM).primaryAgent?.name).toBe("Frontend");
+
+    // The model's own change read is unrouted, not refused a write.
+    const unrouted = await classify("ganti aja deh jadi orange", { kind: "code_change", changesCode: true });
+    expect(unrouted.kind).toBe("code_change");
+    expect(unrouted.suggestedCapabilities).toEqual([]);
+
+    // A prohibition the user stated still wins over that read.
+    const refused = await classify("jelaskan modul auth, jangan ubah kode", {
+      kind: "research",
+      changesCode: true,
+    });
+    expect(refused.kind).toBe("research");
+    expect(refused.reasonCode).not.toBe("READ_ONLY_DOWNGRADE_REFUSED");
+  });
+
   it("answers read-only when the model is unavailable, never as a change", async () => {
     const result = await classifyCommandSemantic("perbaiki tombol login", {
       enabled: true,

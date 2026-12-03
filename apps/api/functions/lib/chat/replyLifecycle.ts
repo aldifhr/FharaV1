@@ -2,14 +2,14 @@
  * Durable chat replies (t3code idea #1: a side effect is a durable row with a
  * lease and a sweeper; idea only, no code copied).
  *
- * A chat reply runs in a `"use node"` FharaRuntime action, which FharaRuntime kills after
+ * A chat reply runs in a `"use node"` Convex action, which Convex kills after
  * 10 minutes (https://docs.runtime.dev/production/state/limits). When that
  * happens (or a deploy / OOM), the action's own catch never runs, so the
  * user message and its streaming bubble must be settled from outside.
  */
 import { cenvParse, cenvRaw } from "@fhara/config/runtime";
 
-/** FharaRuntime's hard cap on a Node action. */
+/** Convex's hard cap on a Node action. */
 export const NODE_ACTION_LIMIT_MS = 10 * 60_000;
 /** Default: 15 minutes, comfortably past the action cap. */
 export const DEFAULT_CHAT_REPLY_STALE_MS = 15 * 60_000;

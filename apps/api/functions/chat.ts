@@ -3,7 +3,7 @@
 /**
  * Chat actions (public `getRepoSnapshot`, internal `replyToChat`). The
  * decision logic lives in pure helpers under `lib/chat/` and the prompt
- * text in `lib/prompts/chat.ts`; this module wires them to FharaRuntime:
+ * text in `lib/prompts/chat.ts`; this module wires them to Convex:
  *
  *   lib/chat/intent.ts       deterministic intent shapes + classifier parser
  *   lib/chat/classify.ts     LLM intent classifier + ASK responder chooser
@@ -13,53 +13,45 @@
  *   lib/chat/repoSnapshot.ts read-only workspace snapshot
  */
 
-import { action, internalAction, type ActionCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Id } from "@fhara/runtime/data";
-import { internal } from "@fhara/runtime/api";
-import type { PoolConnectionPayload } from "./lib/llmResolver";
-import { permissionModeValidator, type PermissionMode } from "./lib/permissionModes";
-import { TASK_INPUT_REFUSAL_COPY, type TaskInputRefusal } from "./lib/taskInputGuard";
+import { action, internalAction, type ActionCtx } from "./_generated/server";
+import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
+
 import {
-  GREETING,
   explicitTaskCommand,
   findOfferedTask,
   composeOfferedTask,
   commandNeedsChatContext,
-  hasAskShape,
   isPastedContent,
   isOptionPick as isOptionPickText,
   isOptionPickIntent,
   isSelfReviewRequest,
   previousReplyOf,
-  targetsOutsideRepo,
-  type ChatTaskOffer,
-  type IntentResult,
   type IntentRoutingContext,
 } from "./lib/chat/intent";
 import { classifyIntent } from "./lib/chat/classify";
+import { permissionModeValidator } from "./lib/permissionModes";
 import { type EchoContext, streamEchoSafe, stripLeadingEcho } from "./lib/chat/echo";
-import { ROLE_KEYS, ROLES, isCodeWritingRole, isCtoRole, resolveRoleKey, roleLabel, rolePermissionsFor } from "./lib/roles";
+import { LEGACY_ROLE_SUCCESSORS, ROLE_KEYS, ROLES, isCodeWritingRole, isCtoRole, resolveRoleKey, roleLabel, rolePermissionsFor } from "./lib/roles";
 import { chatPreRouteAllowed, mentionsCode, routedAnswerSubtype, systemRoutingLine } from "./lib/chat/dispatch";
-import { buildTaskStatusLine, resolveChatOwner, type ChatOwner } from "./lib/chat/owner";
+
+import { resolveChatOwner, type ChatOwner } from "./lib/chat/owner";
 import { mentionTargets } from "./lib/chat/mentions";
 import { detectChatRunCommands } from "./lib/chat/runRequest";
 import {
   pickConversationalAgent,
-  pickGreetingResponders,
   verificationResponder,
   type ChatAgent,
 } from "./lib/chat/team";
 import {
-  echoedRequest,
   MAX_HANDOFFS,
-  parseStructuredReply,
   resolveHandoffTargets,
   unmatchedHandoffRoles,
-  type StructuredReply,
 } from "./lib/chat/handoff";
-import { actionableRouting, type RoutingClassification } from "./lib/chat/routingClassification";
-import { TERMINAL_TASK_STATUSES, dispatchTaskFromChat, outsideRepoReply, startOfferedTask } from "./lib/chat/startTask";
+import { actionableRouting } from "./lib/chat/routingClassification";
+
+import { dispatchTaskFromChat, startOfferedTask } from "./lib/chat/startTask";
 import { routedOwners } from "./lib/chat/taskAssignees";
 import { shouldAutoCreateTask, threadHoldsWork } from "./lib/chat/autoTask";
 import {
@@ -67,8 +59,21 @@ import {
   completeWithAgent,
   resolveConfigFromProviders,
   type ChatLlmConfig,
-  type CompleteResult,
 } from "./lib/chat/llm";
+import {
+  handleLifecycleIntent,
+  joinTrace,
+  loadRepoSnapshot,
+  requestStructuredReply,
+  resolveIntent,
+  startPersonalTask,
+  taskStatusLine,
+  type ChatContextData,
+  type ChatTurnArgs,
+  type ReplyArgs,
+  type StreamReply,
+  type StreamReplyResult,
+} from "./lib/chat/turnSupport";
 import { stripToolCallMarkup, stripOptionsReoffer } from "./lib/chat/strip";
 import { replyEchoKey } from "./lib/chat/replyEcho";
 import { offerForReply, planWriteOffer } from "./lib/chat/writeOffer";
@@ -83,10 +88,8 @@ import { personalNoTaskReply, type ChatScope } from "./lib/conversationShape";
 import {
   MAX_REPO_TOOL_CALLS,
   createRepoToolBudget,
-  describeRepoToolCall,
   runRepoToolLoop,
 } from "./lib/chat/repoTools";
-import type { SkillLoader } from "./lib/skillRuntime";
 import { chatLocalTools, chatSkillLoader, pastWorkRunner } from "./lib/chat/localTools";
 import {
   NO_TOOLS_RETRY_LINE,
@@ -97,7 +100,7 @@ import {
   toolBudgetFallback,
   noAnswerFallback,
 } from "./lib/chat/toolCallText";
-import { EMPTY_EVIDENCE, collectRepoEvidence, findUnquotedRefs, findUnverifiedOrphanClaims, findUnverifiedRefs, type RepoEvidence } from "./lib/chat/refCheck";
+import { EMPTY_EVIDENCE, collectRepoEvidence, findUnquotedRefs, findUnverifiedOrphanClaims, findUnverifiedRefs } from "./lib/chat/refCheck";
 import {
   OPTIONS_GUIDANCE,
   buildAnswerGuidance,
@@ -105,7 +108,6 @@ import {
   buildChatPersonaLines,
   buildChatMessages,
   buildTurnContextSection,
-  buildGreetingSystem,
   buildGroundingGuidance,
   buildHandoffGuidance,
   buildHandoffNotice,
@@ -115,8 +117,6 @@ import {
   buildRepoToolProtocol,
   buildSkillToolProtocol,
   buildSelfReviewGuidance,
-  buildStructuredReplyPrompt,
-  STRUCTURED_REPLY_SYSTEM,
 } from "./lib/prompts/chat";
 import {
   callChatLlmViaWorker,
@@ -143,375 +143,11 @@ export const getRepoSnapshot = action({
   },
 });
 
-type ChatContextData = {
-  agents: ChatAgent[];
-  team?: ChatAgent[];
-  projectName: string;
-  history: { authorType: string; content: string; agentId?: string; voice?: string; messageId?: Id<"messages">; taskOffer?: ChatTaskOffer }[];
-  contextSummary?: string;
-  activeTask?: { title: string; status: string } | null;
-  goal?: string;
-  llmProviders?: PoolConnectionPayload[];
-  autoCreateChatTasks?: boolean;
-};
-
-/** A chat turn as scheduled: a personal chat has no projectId (plan 039). */
-type ChatTurnArgs = Omit<ReplyArgs, "projectId"> & { projectId?: Id<"projects"> };
-
 /** A reply with a choice block must stay alone until the user picks. */
 const OPTIONS_BLOCK = /\[options\]/i;
 
 /** Tool result when a personal chat with no project is asked for repo tools. */
 const NO_PROJECT_TOOL_TEXT = "No project is attached to this chat, so there is no repository to read.";
-
-/** The classifier said nothing about these parts of the project. */
-const NO_AREAS = { frontend: false, backend: false, testing: false, security: false } as const;
-
-type ReplyArgs = {
-  projectId: Id<"projects">;
-  conversationId?: Id<"conversations">;
-  preferredAgentIds?: Id<"agents">[];
-  userMessageId: Id<"messages">;
-  /** Plan 020: permission mode for the task this message may dispatch. */
-  permissionMode?: PermissionMode;
-  preferredModelRowId?: Id<"llmModels">; // Plan 055: composer's model pick (absent = Auto)
-};
-
-/** Append one reasoning chunk to the reply's trace. */
-function joinTrace(trace: string, next: string | undefined): string {
-  const add = (next ?? "").trim();
-  if (!add) return trace;
-  return trace ? `${trace}\n\n${add}` : add;
-}
-
-
-/** Repo snapshot for grounding, or null (best-effort, never throws). */
-async function loadRepoSnapshot(ctx: ActionCtx, projectId: Id<"projects">): Promise<string | null> {
-  try {
-    const projectPath = await ctx.runQuery(internal.chatContext.getProjectPath, { projectId });
-    const workspacePath = (projectPath as { workspacePath?: string } | null)?.workspacePath;
-    if (!workspacePath) return null;
-    return (await readRepoSnapshot(workspacePath)) || null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Plan 016: LLM Intent Classifier with structured output. Deterministic
- * shapes are a fast path; the classifier decides the ambiguous rest and
- * fails closed to `ask`.
- *
- * The result is a SUGGESTION that shapes the reply only: `task` means "this
- * looks like a work request", so the CTO answers with a short plan and the
- * Create task button. It never dispatches — a task starts only from the
- * button, an explicit command (explicitTaskCommand) or a go reply to a CTO
- * offer (the classifier's goAhead + findOfferedTask).
- */
-async function resolveIntent(
-  ctx: ActionCtx,
-  projectId: Id<"projects">,
-  text: string,
-  optionPick: boolean,
-  config: ChatLlmConfig,
-  routing: {
-    team: ChatAgent[];
-    history: ChatContextData["history"];
-    contextSummary?: string | null;
-  }
-): Promise<IntentResult> {
-  // The LLM decides WHAT the message is. These shapes are deterministic guards
-  // on top of it (an explicit "do not create a task", a question/advice/
-  // confirmation shape, a paste, an option pick, a run command); no change-verb
-  // word list short-circuits the classifier (plan 021).
-  const fastIsAsk = hasAskShape(text);
-  // Active task for router context: read the project's running/queued task.
-  let activeTaskForRouter: { title: string; status: string } | null = null;
-  try {
-    const rows = await ctx.runQuery(internal.chatContext.getActiveTask, { projectId });
-    if (rows) activeTaskForRouter = rows;
-  } catch {
-    /* best-effort */
-  }
-  // A pick answers the options the team offered for work the user asked for:
-  // the chosen option is the work, so its task starts from the CTO's reply
-  // (the brief) — never from a second confirmation on the Create task button.
-  if (optionPick) {
-    return {
-      intent: "task",
-      subtype: "implementation",
-      requiresWorkspace: true,
-      requiresExecution: true,
-      // The user is already picking: never offer the alternatives again.
-      wantsOptions: false,
-      areas: NO_AREAS,
-      goAhead: false,
-      confidence: 1,
-      reasoning: "option pick: the chosen option is the work to start",
-    };
-  }
-  // Pasted or relayed text ("kata AI Agent saya …") is discussion material,
-  // not a request: answer it, never propose a plan for it.
-  if (isPastedContent(text)) {
-    return {
-      intent: "ask",
-      subtype: "explanation",
-      requiresWorkspace: false,
-      requiresExecution: false,
-      wantsOptions: false,
-      areas: NO_AREAS,
-      goAhead: false,
-      confidence: 1,
-      reasoning: "pasted or relayed content",
-    };
-  }
-  // "tolong jalankan tes" / "bisa run npm test?" is work, not a question: the
-  // CTO offers Create task. (A leading "jalankan …" order never reaches here;
-  // explicitTaskCommand already dispatched it.)
-  if (detectChatRunCommands(text)) {
-    return {
-      intent: "task",
-      subtype: "testing",
-      requiresWorkspace: true,
-      requiresExecution: true,
-      wantsOptions: false,
-      areas: { ...NO_AREAS, testing: true },
-      goAhead: false,
-      confidence: 1,
-      reasoning: "run-command request (suggestion only; Create task starts it)",
-    };
-  }
-  const routingCtx = {
-    roles: ROLE_KEYS as unknown as IntentRoutingContext["roles"],
-    team: routing.team,
-    historyLines: routing.history.slice(-6).map((row) => `${row.authorType === "user" ? "User" : "Agent"}: ${row.content.slice(0, 300)}`),
-    contextSummary: routing.contextSummary,
-  };
-  const classified = await classifyIntent(text, config, activeTaskForRouter, routingCtx);
-  if (fastIsAsk) {
-    const ask: IntentResult = {
-      intent: "ask",
-      subtype: classified?.subtype ?? "explanation",
-      requiresWorkspace: false,
-      requiresExecution: false,
-      wantsOptions: classified?.wantsOptions ?? false,
-      areas: classified?.areas ?? NO_AREAS,
-      goAhead: classified?.goAhead ?? false,
-      confidence: 1,
-      reasoning: "deterministic question shape",
-    };
-    return classified?.owner ? { ...classified, ...ask, owner: classified.owner } : ask;
-  }
-  return (
-    classified ??
-    ({
-      intent: "ask",
-      subtype: "explanation",
-      requiresWorkspace: false,
-      requiresExecution: false,
-      wantsOptions: false,
-      areas: NO_AREAS,
-      goAhead: false,
-      confidence: 0.5,
-      reasoning: "classifier unavailable; safe ask fallback",
-    } as IntentResult)
-  );
-}
-
-/**
- * Lifecycle intents act on the active task instead of chatting. Returns
- * true when the intent was handled; false falls through to chat.
- */
-async function handleLifecycleIntent(
-  ctx: ActionCtx,
-  args: ReplyArgs,
-  intent: IntentResult,
-  text: string
-): Promise<boolean> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- lazy import of the generated api (avoids an import cycle)
-  const { api: apiRef } = await import("@fhara/runtime/api") as any;
-  const activeId = await ctx.runQuery(internal.chatContext.getActiveTaskId, { projectId: args.projectId });
-  const activeTask = activeId ? await ctx.runQuery(apiRef.tasks.get, { taskId: activeId as never }) : null;
-  const terminal = TERMINAL_TASK_STATUSES.includes(activeTask?.status ?? "");
-  if (intent.intent === "cancel" && activeTask && !terminal) {
-    await ctx.runMutation(apiRef.tasks.cancel, { taskId: activeId as never });
-    return true;
-  }
-  if (intent.intent === "continue" && activeTask) {
-    // The input guard may refuse (approval pending, task finished…): say
-    // why in the chat instead of pretending the steer landed.
-    const res = (await ctx.runMutation(apiRef.tasks.steerTask, { taskId: activeId as never, instruction: text })) as {
-      applied: boolean;
-      reason?: string;
-    };
-    if (!res.applied && res.reason && res.reason in TASK_INPUT_REFUSAL_COPY) {
-      await ctx.runMutation(internal.chatContext.insertAgentMessage, {
-        projectId: args.projectId,
-        conversationId: args.conversationId,
-        content: TASK_INPUT_REFUSAL_COPY[res.reason as TaskInputRefusal],
-        replyToMessageId: args.userMessageId,
-      });
-    }
-    return true;
-  }
-  if (intent.intent === "status") {
-    await ctx.runMutation(internal.chatContext.insertSystemLine, {
-      projectId: args.projectId,
-      conversationId: args.conversationId,
-      content: activeTask ? `Task "${activeTask.title}" is ${activeTask.status}.` : "No tasks are currently running or queued.",
-      replyToMessageId: args.userMessageId,
-    });
-    return true;
-  }
-  if (intent.intent === "approve" || intent.intent === "reject") {
-    const pending = await ctx.runQuery(apiRef.approvals.listPendingAll, {});
-    const target = (pending as any[]).find((a) => a.status === "pending" && a.projectId === args.projectId);
-    if (target) {
-      if (intent.intent === "approve") {
-        await ctx.runMutation(apiRef.approvals.approve, { approvalId: target._id });
-      } else {
-        await ctx.runMutation(apiRef.approvals.reject, { approvalId: target._id });
-      }
-      return true;
-    }
-  }
-  return false;
-}
-
-/** System's status line from the project's task state (no LLM). */
-async function taskStatusLine(ctx: ActionCtx, projectId: Id<"projects">, team: ChatAgent[]): Promise<string> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- lazy import of the generated api (avoids an import cycle)
-  const { api: apiRef } = (await import("@fhara/runtime/api")) as any;
-  const tasks = (await ctx.runQuery(apiRef.tasks.listByProject, { projectId, limit: 50 })) as Array<{ title: string; status: string; assignedAgentIds?: string[] }>;
-  const nameOf = (id: string) => team.find((a) => String(a._id) === String(id))?.name;
-  return buildTaskStatusLine(
-    tasks.map((t) => ({ title: t.title, status: t.status, assigneeNames: (t.assignedAgentIds ?? []).map(nameOf).filter((n): n is string => Boolean(n)) }))
-  );
-}
-
-type StreamReplyResult = CompleteResult & {
-  /** The persisted bubble (absent when it was removed as empty). */
-  messageId?: Id<"messages">;
-  /** Grounded replies: what the repo tools showed (for the reference check). */
-  evidence?: RepoEvidence;
-  /** Grounded replies: repo tool calls this reply made (for the shared budget), and whether it ran out of calls, time or result size. */
-  toolCalls?: number;
-  budgetHit?: boolean;
-};
-
-type StreamReply = (
-  agentId: Id<"agents">,
-  config: ChatLlmConfig,
-  system: string,
-  msgs: { role: string; content: string }[],
-  opts?: {
-    traceNote?: string;
-    maxCalls?: number;
-    deadline?: number; // turn-wide tool deadline (epoch ms, createRepoToolBudget)
-    /** Question about repo code/files: nudge once to read before answering. */
-    requireRead?: boolean;
-    /** Skill v2: on_demand agent — load_skill runs locally in this action. */
-    skillLoader?: SkillLoader;
-    /** Activity timeline: the classifier's one-line intent ("Bekerja" line). */
-    intentLine?: string;
-  },
-) => Promise<StreamReplyResult>;
-
-
-/**
- * One schema-validated JSON call for a CTO/Lead reply. Invalid output, or a
- * handoff that merely echoes the user's request, gets exactly one retry; then
- * the reply stands with no handoff. There is no text-parsing fallback.
- */
-async function requestStructuredReply(input: {
-  reply: string;
-  userRequest: string;
-  roles: readonly string[];
-  config: ChatLlmConfig;
-}): Promise<StructuredReply | null> {
-  let correction = "";
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const raw = await completeWithAgent(
-      STRUCTURED_REPLY_SYSTEM,
-      [{ role: "user", content: buildStructuredReplyPrompt(input) + correction }],
-      input.config
-    )
-      .then((result) => result.content)
-      .catch(() => "");
-    const parsed = parseStructuredReply(raw);
-    if (parsed && !parsed.handoff.some((entry) => echoedRequest(entry.instruction, input.userRequest))) return parsed;
-    correction = parsed
-      ? "\nThe previous handoff instruction copied the user's request. Rewrite it as a short order to that teammate: one action, the deliverable, and what to report."
-      : "\nThe previous output was not a valid JSON object. Output only the JSON object.";
-  }
-  return null;
-}
-
-/**
- * Explicit task from an ATTACHED personal chat (plan 039 D5): the task is
- * created in the conversation's project with this conversation as its
- * source, and the assignment card is posted without projectId (D1). No CTO
- * assignment round: the chat is one agent; the planner picks owners.
- */
-async function startPersonalTask(
-  ctx: ActionCtx,
-  opts: {
-    projectId: Id<"projects">;
-    conversationId: Id<"conversations">;
-    userMessageId: Id<"messages">;
-    agent: ChatAgent;
-    command: string;
-    title?: string;
-    fromOffer: boolean;
-    /** The reply whose offer this is (marked used on create). */
-    offerMessageId?: Id<"messages">;
-  }
-): Promise<void> {
-  const { agent } = opts;
-  const outsidePath = targetsOutsideRepo(opts.command);
-  if (outsidePath) {
-    await ctx.runMutation(internal.chatContext.insertAgentMessage, {
-      agentId: agent._id as any,
-      conversationId: opts.conversationId,
-      replyToMessageId: opts.userMessageId,
-      content: outsideRepoReply(opts.command, outsidePath),
-    });
-    return;
-  }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- lazy import of the generated api (avoids an import cycle)
-  const { api } = (await import("@fhara/runtime/api")) as any;
-  const existing = (await ctx.runQuery(api.tasks.listByProject, { projectId: opts.projectId })) as any[];
-  if (existing.some((t: any) => t.command === opts.command && !TERMINAL_TASK_STATUSES.includes(t.status))) return;
-  const title = opts.title ?? opts.command.split("\n")[0].slice(0, 80);
-  try {
-    const taskId = await ctx.runMutation(api.tasks.createFromCommand, {
-      projectId: opts.projectId,
-      command: opts.command,
-      title,
-      conversationId: opts.conversationId,
-      ...(opts.fromOffer ? { conversationContext: false } : {}),
-      ...(opts.offerMessageId ? { offerMessageId: opts.offerMessageId } : {}),
-    });
-    await ctx.runMutation(internal.chatContext.insertAgentMessage, {
-      agentId: agent._id as any,
-      conversationId: opts.conversationId,
-      replyToMessageId: opts.userMessageId,
-      taskId: taskId as any,
-      content: "",
-      card: {
-        kind: "assignment",
-        data: { taskId: String(taskId), title, assignees: [], assignedBy: agent.name },
-      },
-    });
-  } catch (e: any) {
-    await ctx.runMutation(internal.chatContext.insertAgentMessage, {
-      agentId: agent._id as any,
-      conversationId: opts.conversationId,
-      content: `I couldn't create the task (${e?.message ?? "unknown error"}).`,
-      replyToMessageId: opts.userMessageId,
-    });
-  }
-}
 
 export const replyToChat = internalAction({
   args: {
@@ -664,8 +300,10 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
         speakerNames: [
           ...everyone.filter((a) => String(a._id) !== String(agentId)).flatMap((a) => [a.name, a.role]),
           // Every fixed role label too: a personal chat has no teammates in
-          // context, yet replies still opened with "CTO:" (live test 4).
+          // context, yet replies still opened with "CTO:" (live test 4). The
+          // retired role labels stay here so an old "Support:" is stripped.
           ...ROLE_KEYS.flatMap((k) => [ROLES[k].label, k]),
+          ...Object.keys(LEGACY_ROLE_SUCCESSORS),
           "User",
           "You",
         ].filter((n) => !self || (n.toLowerCase() !== self.name.toLowerCase() && n.toLowerCase() !== self.role.toLowerCase())),
@@ -872,6 +510,11 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
       const echoCtx = echoContextFor(String(agentId));
       const startedAt = Date.now();
       let trace = opts?.traceNote ?? "";
+      // The latest model call's own text before its answer. One draft per reply:
+      // a later call replaces the earlier one, so a superseded step is never
+      // stored as a second reply beside the answer.
+      let draft = "";
+      const reasoningNow = () => joinTrace(trace, draft ? `Draft: ${draft}` : undefined);
       let lastPatchAt = 0;
       let patchChain: Promise<unknown> = Promise.resolve();
       const patch = (fields: { content?: string; reasoning?: string; intentLine?: string }) => {
@@ -892,16 +535,19 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
           // Local tools (not the worker queue): the agent's own skills, and past work of this chat's project (D11).
           ...chatLocalTools({ skillLoader, pastWork: scopeProjectId ? pastWorkRunner(ctx, scopeProjectId) : null }),
           step: async (stepMsgs) => {
-            const raw = await completeChat(snapScope(agentId, messageId, "chat_tool_step"), agentId, config, system, stepMsgs, ({ content: rawContent, reasoning }) => {
+            const raw = await completeChat(snapScope(agentId, messageId, "chat_tool_step"), agentId, config, system, stepMsgs, ({ reasoning }) => {
               const now = Date.now();
               if (now - lastPatchAt < 250) return;
-              const content = streamEchoSafe(stripInternalPhrasing(streamVisibleText(rawContent)), echoCtx);
-              const liveTrace = joinTrace(trace, reasoning);
-              if (!content.trim() && !liveTrace.trim()) return;
+              const liveTrace = reasoningNow();
+              if (!liveTrace.trim()) return;
               lastPatchAt = now;
-              patch({ content, reasoning: liveTrace || undefined, ...upgradeIntent(reasoning) });
+              // An intermediate step is not an answer: keep its text in the
+              // Thinking trace only, never in the bubble (it gets replaced).
+              patch({ content: "", reasoning: liveTrace || undefined, ...upgradeIntent(reasoning) });
             });
+            const draftText = stripLeadingEcho(stripInternalPhrasing(stripToolCallMarkup(raw.content)), echoCtx).trim();
             trace = joinTrace(trace, raw.reasoning);
+            draft = draftText;
             lastTruncated = raw.truncated === true;
             return { content: raw.content };
           },
@@ -917,11 +563,12 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
             return result;
           },
           onToolCall: (call, result) => {
-            trace = joinTrace(trace, `Checked ${describeRepoToolCall(call)}${result.ok ? "" : " (failed)"}`);
+            // The call is its own Tool line, with what it printed: the trace
+            // holds the answer's thinking alone.
             lastPatchAt = Date.now();
-            patch({ content: "", reasoning: trace });
+            patch({ content: "", reasoning: reasoningNow() });
             // Activity timeline: one row per completed call, streamed live.
-            const step = toolStepFor(call, result.ok, Date.now());
+            const step = toolStepFor(call, result.ok, Date.now(), result.text);
             patchChain = patchChain
               .then(() => ctx.runMutation(internal.chatContext.appendToolStep, { messageId: messageId as any, step }))
               .catch(() => {});
@@ -930,7 +577,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
       } catch (error) {
         await patchChain;
         const kept = keptPartial(error, (t) => stripLeadingEcho(stripInternalPhrasing(stripToolCallMarkup(streamVisibleText(t))), echoCtx));
-        if (kept) return { ...(await keepCutReply(ctx, messageId as any, error, { ...kept, reasoning: joinTrace(trace, kept.reasoning) })), evidence: EMPTY_EVIDENCE };
+        if (kept) return { ...(await keepCutReply(ctx, messageId as any, error, { ...kept, reasoning: joinTrace(reasoningNow(), kept.reasoning) })), evidence: EMPTY_EVIDENCE };
         await ctx.runMutation(internal.chatContext.updateStreamingAgentMessage, {
           messageId: messageId as any,
           streaming: false,
@@ -951,11 +598,13 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
             ? toolBudgetFallback(userText)
             : noAnswerFallback(userText);
       }
+      // The answer is already in the bubble: its own text is never a "Draft:".
+      if (draft === content.trim()) draft = "";
       const reasoningDurationMs = Date.now() - startedAt;
       await ctx.runMutation(internal.chatContext.updateStreamingAgentMessage, {
         messageId: messageId as any,
         content,
-        reasoning: trace || undefined,
+        reasoning: reasoningNow() || undefined,
         reasoningDurationMs,
         model: String(config.model ?? "") || undefined,
         modelProvider: String(config.provider ?? "") || undefined,
@@ -970,7 +619,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
       }
       return {
         content,
-        reasoning: trace,
+        reasoning: reasoningNow(),
         reasoningDurationMs,
         messageId: keptId,
         evidence: collectRepoEvidence(loop.results),
@@ -1002,7 +651,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
       const explicit = optionPick ? null : explicitTaskCommand(lastText);
       const roleOfPersonal = (id: string | undefined) => (String(id ?? "") === String(agent._id) ? agent.role : undefined);
       const personalConfig = await cheapestChatConfig(llmProviders, resolveOpts);
-      const personalIntent = explicit
+      const personalIntent = explicit || !scopeProjectId
         ? null
         : await classifyIntent(lastText, personalConfig, null, {
             roles: ROLE_KEYS as unknown as IntentRoutingContext["roles"],
@@ -1038,7 +687,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
       // task it chose offers Create task, and a question never does (plan 021).
       // It fails closed to chat — the reply's own "this needs file writes"
       // still offers one through offerForReply.
-      const personalWrite = planWriteOffer({ speaker: agent, isCto: resolveRoleKey(agent.role) === "cto", addressed: true, team: [agent], text: lastText, taskIntent: { kind: personalIntent?.intent === "task" ? "task" : "chat", runCommands: detectChatRunCommands(lastText) ?? undefined }, optionPick, repoSnapshot });
+      const personalWrite = planWriteOffer({ speaker: agent, isCto: resolveRoleKey(agent.role) === "cto", addressed: true, team: [agent], text: lastText, taskIntent: { kind: personalIntent?.intent === "task" ? "task" : "chat", runCommands: detectChatRunCommands(lastText) ?? undefined }, optionPick });
       const repoTools = scopeProjectId ? await repoToolsAvailability(ctx, scopeProjectId) : null;
       const useRepoTools = repoTools?.available === true;
       const skillLoader = chatSkillLoader(ctx, agent);
@@ -1054,7 +703,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
         // Repo grounding only with a project attached (snapshot/tools);
         // without one it made every answer open with "belum saya cek repo".
         ...(scopeProjectId ? buildGroundingGuidance(useRepoTools, skillLoader !== undefined) : []),
-        ...(scopeProjectId && personalWrite.offer ? buildPlanningGuidance(agent, { isOrchestrator: false, taskIntent: { kind: "task", frontend: false, backend: false, testing: false, security: false }, assigneeName: personalWrite.assignee ? roleLabel(personalWrite.assignee.role) : undefined, codeInChat: personalWrite.codeInChat, plan: personalWrite.plan }) : []),
+        ...(scopeProjectId && personalWrite.offer ? buildPlanningGuidance(agent, { isOrchestrator: false, taskIntent: { kind: "task", frontend: false, backend: false, testing: false, security: false }, assigneeName: personalWrite.assignee ? roleLabel(personalWrite.assignee.role) : undefined, codeInChat: personalWrite.codeInChat }) : []),
         buildReplyFormatGuidance(personalIntent?.wantsOptions === true),
         useRepoTools
           ? buildRepoToolProtocol(MAX_REPO_TOOL_CALLS, { loadSkill: skillLoader !== undefined, pastWork: true })
@@ -1084,7 +733,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
         );
         // Attached chat: a work-shaped request gets the Create task button
         // (explicit only: the user still presses it, D5), from the CTO or a code role.
-        const personalOffer = scopeProjectId ? offerForReply(personalWrite, result.content) : null;
+        const personalOffer = scopeProjectId ? offerForReply(personalWrite) : null;
         if (result.messageId && personalOffer) await ctx.runMutation(internal.chatContext.updateStreamingAgentMessage, { messageId: result.messageId, taskOffer: personalOffer }).catch(() => undefined);
         if (scopeProjectId && result.messageId && result.content.trim() && !personalOffer) {
           const evidence = result.evidence ?? EMPTY_EVIDENCE;
@@ -1116,17 +765,12 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
     const projectId = requireProjectId();
     const projectArgs: ReplyArgs = { ...args, projectId };
 
-    // Greeting fast-path: a bare "hi" gets a brief LLM persona reply on minimal context (no history, no planning
-    // guidance) — previous task commands must not drag an old topic into a full execution plan. ONE conversational
-    // agent answers, not the whole team: fanning out to every agent made 12 sequential LLM calls and blew the action
-    // timeout, leaving the first bubble stuck on "Thinking" forever.
     const lastContent = history[history.length - 1]?.content ?? "";
     // Who the user addressed: the ids the mention menu sends, plus any
     // "@Role"/"@Name" typed by hand — the menu is not the only way to address
     // a teammate, and a typed mention used to be routed as if nobody was.
-    const enabledAgents = (await ctx.db.query("agents").collect())
-      .filter((a) => a.isEnabled !== false)
-      .map((a) => ({ ...a, _id: String(a._id) })) as unknown as ChatAgent[];
+    // An action has no `ctx.db`: the enabled agents come from a query.
+    const enabledAgents = (await ctx.runQuery(internal.agents.enabledForChat, {})) as unknown as ChatAgent[];
     const addressedPool = [
       ...new Map([...team, ...agents, ...enabledAgents].map((a) => [String(a._id), a])).values(),
     ];
@@ -1138,28 +782,6 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
     // An explicit CTO pick still gets the CTO's answer; implementation work
     // is explained separately below and routed to a teammate.
     const mentionedAgents = pickedAgents;
-    if (GREETING.test(lastContent.trim())) {
-      const greetingHistory = [{ role: "user", content: lastContent.trim() }];
-      // An @mention wins, else Support (the guidance role), else the
-      // deterministic fallback. Never the CTO by default.
-      const greeters = pickGreetingResponders(mentionedAgents, team);
-      for (const agent of greeters) {
-        try {
-          const perAgentConfig = await resolveConfigFromProviders(llmProviders, { ...(agent as any), ...modelPrefs }, resolveOpts);
-          await streamReplyToAgent(
-            agent._id as any,
-            perAgentConfig,
-            buildGreetingSystem(agent, projectName),
-            greetingHistory,
-          );
-        } catch (err: any) {
-          console.error("Greeting reply failed:", err?.message ?? err);
-          continue;
-        }
-      }
-      return;
-    }
-
     // Option picks are conversation, not orders: a bare design question followed by a choice must NOT auto-create
     // execution tasks (the user was just asking). The pick is answered in chat; the user asks for work explicitly when
     // they want it built.
@@ -1203,7 +825,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
     if (!isOptionPick && intent.goAhead) {
       const offer = findOfferedTask(history, roleOf);
       if (offer) {
-        await startOfferedTask(ctx, projectArgs, { offer: { ...offer, messageId: history[offer.index]?.messageId }, team, orchestrator });
+        await startOfferedTask(ctx, projectArgs, { offer: { ...offer, messageId: history[offer.index]?.messageId }, team, orchestrator, routing });
         return;
       }
       // No offer to start: a bare "gas" is just chat.
@@ -1325,7 +947,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
     // The route's role, domain and code topic ride on the Create task offer's hint (P1a).
     let routeInfo: { role: string; domain: string | null; topic?: string } | null = null;
     if (mentionedAgents.length === 0) {
-      if (orchestrator) {
+      if (workShaped && orchestrator) {
         routed = orchestrator;
         // The CTO decides; the validated classifier route still names the role
         // the offer hands the work to, plus its domain and code topic (plan 021).
@@ -1448,7 +1070,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
       // O3: routed = addressed, so the owner System routed to can offer Create task.
       const isRouted = routed !== null && String(routed._id) === String(agent._id);
       const isMentioned = mentionedAgents.some((a) => String(a._id) === String(agent._id));
-      const write = planWriteOffer({ speaker: agent, isCto, addressed: isRouted || isMentioned, mentioned: isMentioned, route: isRouted ? routeInfo : null, team, text: lastUserContent, taskIntent, optionPick: isOptionPick, repoSnapshot });
+      const write = planWriteOffer({ speaker: agent, isCto, addressed: isRouted || isMentioned, mentioned: isMentioned, route: isRouted ? routeInfo : null, team, text: lastUserContent, taskIntent, optionPick: isOptionPick });
       const callCap = toolBudget.capForNextReply();
       const useRepoTools = repoTools?.available === true && !workerGone && callCap > 0;
       // Skill v2: load_skill is served here (no worker needed), with or without repo tools.
@@ -1470,7 +1092,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
         ...buildChatPersonaLines(agent, projectName, queue, repoSnapshot, useRepoTools),
         ...buildGroundingGuidance(useRepoTools, skillLoader !== undefined), // D5: stable lines first, per-turn after
         ...(intent.intent === "ask" ? buildAnswerGuidance(intent.subtype, intent.wantsOptions) : []),
-        ...buildPlanningGuidance(agent, { isOrchestrator: isCto, hasRepoTools: useRepoTools, taskIntent, assigneeName: write.assignee ? roleLabel(write.assignee.role) : undefined, codeInChat: write.codeInChat, plan: write.plan, taskAlreadyCreated: autoCreated, pickReply: isOptionPick }),
+        ...buildPlanningGuidance(agent, { isOrchestrator: isCto, hasRepoTools: useRepoTools, taskIntent, assigneeName: write.assignee ? roleLabel(write.assignee.role) : undefined, codeInChat: write.codeInChat, taskAlreadyCreated: autoCreated, pickReply: isOptionPick }),
         ...(isCto && !isOptionPick
           ? buildHandoffGuidance(team, String(agent._id), {
               hasRepoTools: useRepoTools,
@@ -1547,7 +1169,7 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
         // A reply that spent its whole repo budget gets the offer too: the task runs the full job.
         const replyOffer = autoCreated
           ? null
-          : offerForReply(write, content, { budgetHit: useRepoTools && (result.budgetHit === true || (result.toolCalls ?? 0) >= callCap) });
+          : offerForReply(write, { budgetHit: useRepoTools && (result.budgetHit === true || (result.toolCalls ?? 0) >= callCap) });
         if (replyOffer && result.messageId) await ctx.runMutation(internal.chatContext.updateStreamingAgentMessage, { messageId: result.messageId, taskOffer: replyOffer }).catch(() => undefined);
         // Post-answer check: file paths and file:line references the
         // answer cites but no tool result (or the snapshot) showed. A file the
@@ -1670,14 +1292,15 @@ async function answerChat(ctx: ActionCtx, rawArgs: ChatTurnArgs, scope: ChatScop
             }
           }
         }
-        if (isCto && !ctoDecisionLogged && !isOptionPick && team.length > 1) {
+        // A decision is recorded only when there is one to record: a handoff
+        // (above) or a handoff the reply could not be read as. The CTO
+        // answering the user directly is the reply itself, not a system line.
+        if (isCto && handoffNotRecorded && !ctoDecisionLogged && !isOptionPick && team.length > 1) {
           await ctx.runMutation(internal.chatContext.insertSystemLine, {
             projectId,
             conversationId: args.conversationId,
             replyToMessageId: args.userMessageId,
-            content: handoffNotRecorded
-              ? "CTO decision not recorded: this reply could not be turned into a handoff, so no teammate was assigned. Name the role again or @mention it."
-              : "CTO decision: answer directly — no teammate needed for this turn.",
+            content: "CTO decision not recorded: this reply could not be turned into a handoff, so no teammate was assigned. Name the role again or @mention it.",
           });
         }
       }

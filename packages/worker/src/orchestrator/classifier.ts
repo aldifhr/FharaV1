@@ -1,12 +1,11 @@
 import { CAPABILITY, type Classification, type Concern } from "@/types";
 import { unwrapSandboxBrief } from "@/api/functions/lib/sandboxBrief";
 
-const GREETING = /^(hi|hello|hey|halo|hai|yo|good (morning|afternoon|evening))[!.,?\s]*$/i;
 // Expanded verb coverage (Stage A fast path only — semantic stage below
 // correctly handles migrate/convert/indirect phrasing without this list).
 // Strong change verbs only: generic words (perlu/menggunakan/pakai/jalankan)
 // were removed — they match plain questions ("Kenapa API ini menggunakan
-// FharaRuntime?" is research, not a code change). QUESTION is checked first below.
+// Convex?" is research, not a code change). QUESTION is checked first below.
 // Indonesian verbs take suffixes (-kan, -lah, -in, -nya): "Tambahkan",
 // "buatkan", "bikinin", "ubahlah" must match like their bare stems.
 const ID_SUFFIX = "(?:kan|lah|in|nya|kanlah)?";
@@ -57,7 +56,7 @@ export function isVagueBugHunt(command: string): boolean {
   return !CHANGE_VERB.test(request.replace(FIX_ONLY_VERB, " "));
 }
 /** The read-only capabilities the deterministic layer may name (never a role). */
-const READ_ONLY_CAPABILITIES: readonly string[] = Object.freeze([
+export const READ_ONLY_CAPABILITIES: readonly string[] = Object.freeze([
   CAPABILITY.RESEARCH,
   CAPABILITY.CODE_REVIEW,
 ]);
@@ -302,12 +301,11 @@ export function classifyCommand(command: string): Classification {
 function classifyCommandBase(command: string): Classification {
   const text = command.trim();
 
-  if (!text || GREETING.test(text)) {
+  if (!text) {
     return {
       kind: "conversation",
       strategy: "direct",
-      reasons: ["greeting"],
-      // Greetings go to the documentation owner (Backend), not the CTO.
+      reasons: ["empty request"],
       suggestedCapabilities: [CAPABILITY.DOCUMENTATION],
     };
   }
@@ -434,24 +432,13 @@ function classifyCommandBase(command: string): Classification {
     };
   }
 
-  // Safe default (plan 085): an unrecognised short social message is a
-  // conversation, never a write task. No per-language word list — this is a
-  // length/intent-shape rule, so greetings in any language are covered.
-  // TEMPORARY threshold (32 chars) until the semantic classifier replaces this
-  // stage; do not tune it per case and do not add language-specific rules.
-  if (text.length <= 32 && !hasChangeVerb && !CODE_FILE.test(text) && !PLAIN_DATA_FILE.test(text)) {
-    return {
-      kind: "conversation",
-      strategy: "direct",
-      reasons: ["short non-instructional message"],
-      suggestedCapabilities: [CAPABILITY.DOCUMENTATION],
-    };
-  }
-
   // A request we cannot read is answered/asked back, not executed. Writing
   // files is the risky default; read-only is the safe default (plan 085).
   // `uncertain` tells the LLM classifier this is not a read-only signal, so
-  // a foreign-language change request can still be classified as a change.
+  // a change request in any language can still be classified as a change.
+  // No character-count rule: "把落地页改成薄荷绿" is an instruction in 11
+  // characters, and a short-message rule read it as a chat with no way for the
+  // model to correct it.
   return {
     kind: "research",
     strategy: "single",
@@ -459,8 +446,4 @@ function classifyCommandBase(command: string): Classification {
     reasons: ["unrecognised request treated as read-only; ask for clarification"],
     suggestedCapabilities: [...READ_ONLY_CAPABILITIES],
   };
-}
-
-export function isGreeting(command: string): boolean {
-  return GREETING.test(command.trim());
 }

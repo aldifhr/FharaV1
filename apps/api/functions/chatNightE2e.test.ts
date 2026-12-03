@@ -1,12 +1,12 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { commandNeedsChatContext, composeOfferedTask, findOfferedTask, isMetaFollowUp, requestAnsweredByOffer } from "./lib/chat/intent";
-import { buildChatMessages, buildSeparateSpeakersLine, buildTurnContextSection, NO_SPEAKER_PREFIX_LINE, teammateContextBlock } from "./lib/prompts/chat";
+import { buildChatMessages, buildSeparateSpeakersLine, buildTurnContextSection, NO_SPEAKER_PREFIX_LINE, STRUCTURED_REPLY_SYSTEM, teammateContextBlock } from "./lib/prompts/chat";
 import { CALL_OR_ANSWER, FINAL_ANSWER_NOW, isNarrationOnly, runRepoToolLoop } from "./lib/chat/repoTools";
-import { stripLeakedToolCallTags } from "./lib/chat/strip";
+import { storedAgentReply } from "./lib/chat/strip";
 
 /**
  * Chat intent bugs from the night e2e (2026-11-09):
@@ -22,7 +22,11 @@ import { stripLeakedToolCallTags } from "./lib/chat/strip";
 type Call = { system: string; msgs: { role: string; content: string }[] };
 const calls: Call[] = [];
 let replyFor: (call: Call) => string = () => "Oke.";
-const llmIntent = vi.hoisted(() => ({ intent: "ask", subtype: "explanation" }));
+const llmIntent = vi.hoisted(() => ({
+  intent: "ask",
+  subtype: "explanation",
+  owner: null as null | { role: string; kind: string; files: string[]; confidence: number },
+}));
 
 vi.mock("./lib/chat/llm", () => ({
   cheapestChatConfig: async () => ({ baseUrl: "http://llm.test", apiKey: "k", model: "m", provider: "openai-compatible" }),
@@ -37,6 +41,7 @@ vi.mock("./lib/chat/classify", () => ({
   classifyIntent: async (text: string) => ({
     intent: llmIntent.intent,
     subtype: llmIntent.subtype,
+    ...(llmIntent.owner ? { owner: llmIntent.owner } : {}),
     requiresWorkspace: false,
     requiresExecution: false,
     // The go-ahead is the classifier's reading (no phrase list starts a
@@ -52,7 +57,7 @@ vi.mock("./lib/chat/repoSnapshot", () => ({ readRepoSnapshot: async () => "" }))
 const modules = import.meta.glob("./**/*.ts");
 
 async function setup() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const ctoId = await ctx.db.insert("agents", { name: "CTO", role: "cto", status: "idle", isEnabled: true });
     const frontendId = await ctx.db.insert("agents", { name: "Frontend", role: "frontend", status: "idle", isEnabled: true });
@@ -79,6 +84,7 @@ beforeEach(() => {
   replyFor = () => "Oke.";
   llmIntent.intent = "ask";
   llmIntent.subtype = "explanation";
+  llmIntent.owner = null;
   vi.useFakeTimers();
 });
 afterEach(() => {
@@ -166,6 +172,9 @@ describe("(1) a go reply starts the task the CTO offered", () => {
         });
       }
     });
+    // The classifier reads "gas" as go-ahead for the FAQ offer, which names
+    // Frontend: the route, not the reply text, supplies the owner.
+    llmIntent.owner = { role: "frontend", kind: "implementation", files: [], confidence: 1 };
     await send(t, { projectId, content: "gas" });
     const tasks = await t.run(async (ctx) => ctx.db.query("tasks").collect());
     expect(tasks).toHaveLength(1);
@@ -233,6 +242,8 @@ describe("(1) a go reply starts the task the CTO offered", () => {
 
   test("an auto-created task is idempotent and grants no approval by itself", async () => {
     const { t, projectId } = await setup();
+    llmIntent.intent = "task";
+    llmIntent.subtype = "implementation";
     const content = "tambahkan halaman FAQ di frontend";
     await send(t, { projectId, content });
     await send(t, { projectId, content });
@@ -298,7 +309,7 @@ describe("(2) history goes in as messages, the latest user message last", () => 
     await send(t, { projectId, content: "halo" });
     calls.length = 0;
     await send(t, { projectId, content: PASTE });
-    const reply = calls[calls.length - 1];
+    const reply = calls.filter((c) => !c.system.includes(STRUCTURED_REPLY_SYSTEM)).at(-1)!;
     expect(reply.msgs[reply.msgs.length - 1]).toEqual({ role: "user", content: PASTE });
     // With CTO-first routing the earlier greeting reply (by another role) is
     // teammate context appended to the "halo" turn, never part of the system prompt.
@@ -419,12 +430,14 @@ describe("(4) the tool loop always ends on an answer", () => {
 });
 
 describe("(5) leaked tool-call tags never reach a stored reply", () => {
-  test("stripLeakedToolCallTags", () => {
-    expect(stripLeakedToolCallTags('Jawaban.\n<longcat_tool_call>{"tool":"grep","arguments":{"pattern":"x"}}</longcat_tool_call>')).toBe("Jawaban.");
-    expect(stripLeakedToolCallTags("Saya cek.<longcat_tool_call>read_file<longcat_arg_key>path</longcat_arg_key>")).toBe("Saya cek.");
-    // JSON shown on purpose (no tags) is kept as written.
+  test("storedAgentReply", () => {
+    expect(storedAgentReply('Jawaban.\n<longcat_tool_call>{"tool":"grep","arguments":{"pattern":"x"}}</longcat_tool_call>')).toBe("Jawaban.");
+    expect(storedAgentReply("Saya cek.<longcat_tool_call>read_file<longcat_arg_key>path</longcat_arg_key>")).toBe("Saya cek.");
+    // A bare call beside the answer is not the answer: the answer is stored,
+    // the call is dropped (live transcript 2026-12-03).
     const json = 'Contoh:\n{"tool":"grep","arguments":{"pattern":"x"}}';
-    expect(stripLeakedToolCallTags(json)).toBe(json);
+    expect(storedAgentReply(json)).toBe("Contoh:");
+    expect(storedAgentReply('Contoh:\n{"name":"fhara","version":"1.0.0"}')).toBe('Contoh:\n{"name":"fhara","version":"1.0.0"}');
   });
 
   test("end to end: a reply carrying <longcat_tool_call> is stored without it", async () => {
@@ -443,7 +456,7 @@ describe("(5) leaked tool-call tags never reach a stored reply", () => {
 
   test("storage guard: insertAgentMessage strips leaked tags", async () => {
     const { t, projectId } = await setup();
-    const { internal } = await import("@fhara/runtime/api");
+    const { internal } = await import("./_generated/api");
     const id = await t.mutation(internal.chatContext.insertAgentMessage, {
       projectId,
       content: "Oke.<longcat_tool_call>grep<longcat_arg_key>pattern</longcat_arg_key>",

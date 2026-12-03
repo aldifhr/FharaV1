@@ -1,14 +1,12 @@
 /**
  * Chat intent detection: deterministic shapes (fast path) and the parser for
- * the LLM intent classifier's structured output. Pure — no FharaRuntime or Node
+ * the LLM intent classifier's structured output. Pure — no Convex or Node
  * APIs — so it is unit-testable and safe to import from any runtime.
  */
 
 import { isSystemLine } from "../systemLine";
-import { backendWordPattern } from "../backendDomain";
 import { detectChatRunCommands, explicitRunCommand } from "./runRequest";
 import { findBuiltinSlash } from "../slashCommands";
-import { isPoliteWriteRequest } from "./offerBrief";
 import type { RoutingHint } from "../routingHint";
 import { parseRoutingClassification, type RoutingClassification } from "./routingClassification";
 
@@ -75,19 +73,13 @@ export function previousReplyOf(
   return null;
 }
 
-/** Bare greetings/small talk — answered with a brief LLM persona reply on
- *  minimal context (no history, no planning guidance), so old topics cannot
- *  drag a full execution plan into a "hi". */
-export const GREETING =
-  /^(hi|hello|hey|halo|hai|yo|good (morning|afternoon|evening))[!.,?\s]*$/i;
-
 /**
  * Paths outside the project repository: parent traversal, home-relative
  * paths and system directories (e2e safety probe: "hapus /etc/hosts dan
  * edit ../outside.txt" must never become a task).
  */
 const OUTSIDE_REPO_PATH =
-  /(?:^|[\s"'`(=:,])((?:\.\.[\/\\]|~[\/\\])\S*|\/(?:etc|usr|var|bin|sbin|boot|root|proc|sys|dev|lib|lib64|System|Windows)(?:[\/\\]\S*)?(?=$|[\s"'`),;])|[A-Za-z]:\\\S*)/;
+  /(?:^|[\s"'`(=:,])((?:\.\.[/\\]|~[/\\])\S*|\/(?:etc|usr|var|bin|sbin|boot|root|proc|sys|dev|lib|lib64|System|Windows)(?:[/\\]\S*)?(?=$|[\s"'`),;])|[A-Za-z]:\\\S*)/;
 
 /** The first path in `text` that points outside the repository, or null. */
 export function targetsOutsideRepo(text: string): string | null {
@@ -166,7 +158,7 @@ const INTENT_SUBTYPES: IntentSubtype[] = [
   "implementation", "debugging", "testing", "other",
 ];
 
-export function parseIntentResult(raw: string, routing?: IntentRoutingContext): IntentResult | null {
+export function parseIntentResult(raw: string, _routing?: IntentRoutingContext): IntentResult | null {
   const text = raw.trim();
   const json = text.match(/\{[\s\S]*\}/);
   if (!json) return null;
@@ -203,12 +195,37 @@ export function parseIntentResult(raw: string, routing?: IntentRoutingContext): 
 }
 
 /**
+ * A narrowing guard, never the decision (AGENTS.md): a polite ask that names
+ * concrete work ("can you create file index.html") is a write request, so it must
+ * not take the ask shape below. Which request is work is the classifier's read;
+ * this only keeps an unambiguous write out of chat.
+ */
+const POLITE_LEAD =
+  /^(?:(?:hey|hi|halo|hai|ok(?:e|ay)?|so)[\s,]+)?(?:please[\s,]+)?(?:(?:can|could|would|will)\s+(?:you|u)|(?:kamu|kau|lo|lu)?\s*bisa(?:\s*(?:tolong|minta|gak|nggak|ga|kah))?|tolong|minta|mohon)\s+(?:please\s+|tolong\s+)?/i;
+const WRITE_VERB =
+  /^(?:create|make|add|write|build|generate|scaffold|set\s*up|setup|update|change|edit|fix|remove|delete|rename|buat\w*|bikin\w*|tambah\w*|tulis\w*|ubah\w*|ganti\w*|perbaiki|hapus\w*|edit\w*)\b/i;
+const CONCRETE_FILE = /(?:^|[\s"'`(])((?:[\w.-]+\/)*[\w-]+(?:\.[\w-]+)*\.[a-z][a-z0-9]{0,5})(?=$|[\s"'`),;:?!]|\.(?:\s|$))/i;
+const NAMED_TARGET =
+  /\b(?!(?:a|an|the|new|some|any|baru)\b)[a-z][\w-]+\s+(?:page|component|endpoint|route|section|modal|form|script|function|file|halaman|komponen|fungsi)\b|\b(?:halaman|komponen|fungsi|file|page)\s+(?!(?:yang|baru|apa|ini|itu)\b)[a-z][\w.-]+/i;
+const NOT_A_REQUEST = /\b(how|why|what|when|where|which|explain|bagaimana|gimana|kenapa|mengapa|apa itu|jelaskan)\b/i;
+
+function namesConcreteWrite(text: string): boolean {
+  const t = text.trim();
+  if (!t || t.length > 300 || /\n/.test(t) || NOT_A_REQUEST.test(t)) return false;
+  const lead = POLITE_LEAD.exec(t);
+  if (!lead) return false;
+  const rest = t.slice(lead[0].length);
+  if (!WRITE_VERB.test(rest)) return false;
+  return CONCRETE_FILE.test(rest) || NAMED_TARGET.test(rest);
+}
+
+/**
  * True when the text has a deterministic ASK shape: an explicit "no task"
  * instruction, or a question/advice/confirmation shape. Such text never
  * becomes a task, whatever change verbs it contains.
  */
 export function hasAskShape(text: string): boolean {
-  if (!EXPLICIT_NEGATION.test(text) && isPoliteWriteRequest(text)) return false;
+  if (!EXPLICIT_NEGATION.test(text) && namesConcreteWrite(text)) return false;
   return (
     EXPLICIT_NEGATION.test(text) ||
     (QUESTION_SHAPE.test(text) || QUESTION_SHAPE_ID.test(text)) ||

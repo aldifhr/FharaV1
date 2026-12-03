@@ -1,7 +1,7 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "@/lib/spaRouter";
-import { useAction, useMutation, useQuery } from "@fhara/runtime/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { BookOpen, Check, Download, GitBranch, History, Layers, MoreHorizontal, Plus, Search } from "lucide-react";
 import { ImportFromGithubModal } from "./ImportFromGithub";
 import { useToast } from "@/components/Toasts";
@@ -19,7 +19,7 @@ import {
   type LibrarySkill,
 } from "./SkillsV2";
 import { SKILL_PERMISSIONS, SKILL_PERMISSION_LABELS } from "@/api/functions/lib/skillGraph";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import AppShell from "@/components/shell/AppShell";
 import Modal from "@/components/Modal";
 import ConfirmDialog, { type ConfirmRequest } from "@/components/ConfirmDialog";

@@ -1,13 +1,13 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
 
 async function seed() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const cto = await ctx.db.insert("agents", { name: "CTO", role: "cto", status: "idle" });
     const fe = await ctx.db.insert("agents", { name: "Frontend", role: "frontend", status: "idle" });

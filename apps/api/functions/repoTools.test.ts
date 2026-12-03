@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { internal } from "@fhara/runtime/api";
+import { internal } from "./_generated/api";
 import schema from "./schema";
 import { CHAT_LLM_PAYLOAD_MAX_CHARS, fitChatLlmPayload } from "./repoTools";
 
@@ -43,7 +43,7 @@ describe("fitChatLlmPayload: the row payload stays valid JSON under the cap", ()
 
 describe("repoToolCalls queue: the chat lease outlives one completion", () => {
   test("claimNext gives opencode_chat the long lease and other tools the short one", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.run(async (ctx) => {
       return await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
     });

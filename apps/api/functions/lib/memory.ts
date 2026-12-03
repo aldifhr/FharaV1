@@ -1,7 +1,7 @@
 /**
- * Memory: pure helpers shared by the FharaRuntime functions (memories.ts), the
+ * Memory: pure helpers shared by the Convex functions (memories.ts), the
  * chat path (chatContext.ts), the worker's task runtime (runner/setup.ts)
- * and the web /memory page. No FharaRuntime functions live here.
+ * and the web /memory page. No Convex functions live here.
  *
  * Three scopes: "shared" (every agent, every project), "project" (every
  * agent working in that project) and "agent" (one agent: every project, or

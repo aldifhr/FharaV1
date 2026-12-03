@@ -12,9 +12,9 @@
  * HELD_CRON_JOBS skip their work and record "held"; "Run now" is a
  * person's request and still runs.
  */
-import { internalAction, internalMutation, mutation, query, type MutationCtx } from "@fhara/runtime/functions";
-import { internal } from "@fhara/runtime/api";
-import { v } from "@fhara/runtime/values";
+import { internalAction, internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { v } from "convex/values";
 import { assertRegistryWriteAccess } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 import { cronHeld, HELD_CRON_JOBS, loadAutomationHold } from "./lib/automationHold";

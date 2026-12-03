@@ -1,14 +1,14 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
 
 describe("agentPerformance (plan 027)", () => {
   test("scores per agent + capability from recorded rows; setting toggles", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const ids = await t.run(async (ctx) => {
       const now = Date.now();
       const fe = await ctx.db.insert("agents", { name: "Frontend", role: "frontend", status: "idle" });

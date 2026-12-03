@@ -42,6 +42,7 @@ describe("planWriteOffer", () => {
     expect(plan(team[0], "buatkan landing.html").offer?.assigneeAgentId).toBeUndefined();
     expect(plan(team[0], "tambahkan tes untuk main.js").offer).toEqual({
       kind: "implementation",
+      brief: "tambahkan tes untuk main.js",
       hint: { source: "offer", kind: "implementation", files: ["main.js"] },
     });
   });
@@ -65,23 +66,18 @@ describe("offerForReply: budget hit and write fallback", () => {
     planWriteOffer({ speaker: qa, isCto: false, addressed: true, team, text: "tolong audit semua file", taskIntent: { kind: "chat", subtype: "audit" }, optionPick: false, ...extra });
 
   test("a routed audit that spent its whole repo budget carries an audit offer (not implementation)", () => {
-    const offer = offerForReply(audit(), "Saya membaca 25 file; sisanya belum.", { budgetHit: true });
+    const offer = offerForReply(audit(), { budgetHit: true });
     expect(offer).toMatchObject({ kind: "audit", hint: { kind: "audit", role: "qa" } });
     expect(offer?.assigneeAgentId).toBeUndefined();
   });
 
-  test("no budget hit and no write need → no offer", () => {
-    expect(offerForReply(audit(), "Temuan: 2 masalah di auth.ts:3.")).toBeNull();
-    expect(offerForReply(audit(), "x", { budgetHit: false })).toBeNull();
+  test("no budget hit → no offer, whatever the reply says", () => {
+    expect(offerForReply(audit())).toBeNull();
+    expect(offerForReply(audit(), { budgetHit: false })).toBeNull();
   });
 
   test("a speaker the user did not address never offers, budget or not", () => {
-    expect(offerForReply(audit({ addressed: false }), "x", { budgetHit: true })).toBeNull();
-  });
-
-  test("a reply that says it needs file writes offers an implementation, whatever the subtype", () => {
-    const offer = offerForReply(audit(), "Chat can't change files. Want me to create a task for it?");
-    expect(offer).toMatchObject({ kind: "implementation", hint: { kind: "implementation" } });
+    expect(offerForReply(audit({ addressed: false }), { budgetHit: true })).toBeNull();
   });
 });
 

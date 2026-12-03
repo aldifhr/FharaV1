@@ -1,6 +1,6 @@
 
-import { useQuery } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useQuery } from "convex/react";
+import { api } from "../../../api/functions/_generated/api";
 import { OBSERVATION_LABELS, type ObservationType } from "@/api/functions/lib/observations";
 
 /**

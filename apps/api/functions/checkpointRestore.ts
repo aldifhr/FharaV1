@@ -20,11 +20,11 @@
  * Git runs in checkpointRestoreNode.ts. Not a worker.ts or orchestration.ts
  * entry: both are at their line budget.
  */
-import { action, internalMutation, internalQuery } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import { internal } from "@fhara/runtime/api";
-import type { Doc, Id } from "@fhara/runtime/data";
-import type { ActionCtx, QueryCtx } from "@fhara/runtime/functions";
+import { action, internalMutation, internalQuery } from "./_generated/server";
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { ActionCtx, QueryCtx } from "./_generated/server";
 import { getVisibleTask } from "./lib/authz";
 import { appendTaskEvent } from "./lib/taskEvents";
 import type { SnapshotRestoreOutcome, WorktreeSnapshot } from "./lib/checkpointRestore";

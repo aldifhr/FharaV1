@@ -5,9 +5,9 @@
  * pool through lib/chat/taskAssignees.ts and stores the routing hint on the
  * task (tasks.routingHint), so the worker planner starts from chat's routing.
  */
-import { internal } from "@fhara/runtime/api";
-import type { ActionCtx } from "@fhara/runtime/functions";
-import type { Id } from "@fhara/runtime/data";
+import { internal } from "../../_generated/api";
+import type { ActionCtx } from "../../_generated/server";
+import type { Id } from "../../_generated/dataModel";
 import type { PermissionMode } from "../permissionModes";
 import type { RoutingHint } from "../routingHint";
 import { targetsOutsideRepo } from "./intent";
@@ -89,7 +89,7 @@ async function createChatTask(
   }
 ): Promise<void> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- lazy import of the generated api (avoids an import cycle)
-  const { api } = (await import("@fhara/runtime/api")) as any;
+  const { api } = (await import("../../_generated/api")) as any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- listByProject rows
   const existing = (await ctx.runQuery(api.tasks.listByProject, { projectId: args.projectId })) as any[];
   const live = existing.find(
@@ -107,7 +107,7 @@ async function createChatTask(
     return;
   }
   const scope = { projectId: args.projectId, conversationId: args.conversationId, replyToMessageId: args.userMessageId };
-  const { assignees, team } = opts;
+  const { assignees } = opts;
   // Plan 022: one durable receipt per source (the offer's message, else the
   // user's), so a retried dispatch returns the task it already created instead
   // of planning a second one. The text check above still covers two different
@@ -246,16 +246,19 @@ export async function dispatchTaskFromChat(
 export async function startOfferedTask(
   ctx: ActionCtx,
   args: ChatTaskArgs,
-  opts: { offer: StartOffer; team: ChatAgent[]; orchestrator: ChatAgent | null }
+  opts: { offer: StartOffer; team: ChatAgent[]; orchestrator: ChatAgent | null; routing?: RoutingClassification | null }
 ): Promise<void> {
-  const { offer, team, orchestrator } = opts;
+  const { offer, team } = opts;
   // The offer already carries the server-resolved assignee: never parse
   // @tokens out of the reply text.
   const mentioned = offer.assigneeAgentId
     ? team.filter((a) => String(a._id) === String(offer.assigneeAgentId))
     : [];
   // A go reply reuses the saved offer hint/assignee; it never re-derives an owner from words.
-  const hint = offer.hint ?? hintForCommand(offer.command, team);
+  // A legacy offer (pre-O3, no stored hint) takes the classifier's route for this turn instead.
+  const hint =
+    offer.hint ??
+    hintForCommand(offer.command, team, opts.routing ? { routed: routedOwners(opts.routing, team) } : {});
   const assignees = resolveTaskAssignees({
     team,
     mentionedIds: mentioned.map((a) => a._id),

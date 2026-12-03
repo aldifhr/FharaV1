@@ -8,9 +8,9 @@
  * Closed project threads with messages left (pinned ones survive a clear)
  * are listed too.
  */
-import { mutation, query, type MutationCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { mutation, query, type MutationCtx } from "./_generated/server";
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertConversationAccess, assertRegistryWriteAccess } from "./lib/authz";
 import { deleteConversationCascade } from "./lib/conversationCascade";
 import { recordAudit } from "./lib/recordAudit";

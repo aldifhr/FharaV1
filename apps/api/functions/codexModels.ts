@@ -1,6 +1,6 @@
 /** Plan 075: model ids discovered from the worker's signed-in Codex CLI. */
-import { internalMutation, internalQuery, mutation, query } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { v } from "convex/values";
 
 const MAX_MODELS = 500;
 const MAX_ROWS = 20;

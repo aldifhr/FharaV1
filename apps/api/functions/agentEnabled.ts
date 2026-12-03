@@ -1,5 +1,5 @@
-import { mutation } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { mutation } from "./_generated/server";
+import { v } from "convex/values";
 import { assertAgentAccess } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 

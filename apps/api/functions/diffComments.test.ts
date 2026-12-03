@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { buildFixPrompt, buildReviewRoundPrompt, formatLineComment } from "./lib/prFeedback";
 
@@ -17,7 +17,7 @@ const BRANCH = "fhara/x/add-dark-mode";
 const WORKTREE = "/tmp/p/.moagent-worktrees/P/fhara/x/add-dark-mode";
 
 async function orchestrated(opts: { headSha?: string } = {}) {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p", mainBranch: "main" });
     const conversationId = await ctx.db.insert("conversations", { projectId, status: "active", createdAt: 1 });
@@ -53,7 +53,7 @@ async function orchestrated(opts: { headSha?: string } = {}) {
 
 /** legacy: direct threads removed 2026-11-12; an old row stays read-only. */
 async function legacyDirect() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/ws/p" } as never);
     const taskId = await ctx.db.insert("tasks", { projectId, title: "Old thread", command: "", status: "waiting_input", mode: "direct" } as never);

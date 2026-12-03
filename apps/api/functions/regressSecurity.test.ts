@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { internal } from "@fhara/runtime/api";
+import { internal } from "./_generated/api";
 import schema from "./schema";
 
 /**
@@ -15,7 +15,7 @@ async function setup(opts: {
   status?: "running" | "needs_approval";
   permissionMode?: "supervised" | "auto_edits" | "full_access";
 }) {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
     const agentId = await ctx.db.insert("agents", { name: "Coder", role: "coder", status: "idle" });
@@ -33,7 +33,7 @@ async function setup(opts: {
   return { t, ...ids };
 }
 
-const approvals = (t: ReturnType<typeof runtimeTest>) =>
+const approvals = (t: ReturnType<typeof convexTest>) =>
   t.run(async (ctx) => await ctx.db.query("approvals").collect());
 
 describe("regress: security", () => {

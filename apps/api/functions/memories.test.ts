@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import {
   MEMORY_CONTENT_MAX,
@@ -68,7 +68,7 @@ describe("memory injection helpers", () => {
 });
 
 describe("memories functions", () => {
-  async function setup(t: ReturnType<typeof runtimeTest>) {
+  async function setup(t: ReturnType<typeof convexTest>) {
     return await t.run(async (ctx) => {
       const fe = await ctx.db.insert("agents", { name: "Frontend", role: "frontend", status: "idle", isEnabled: true, systemPrompt: "static" });
       const qa = await ctx.db.insert("agents", { name: "QA", role: "qa", status: "idle", isEnabled: true });
@@ -80,7 +80,7 @@ describe("memories functions", () => {
   }
 
   test("getRunContext injects pinned memories after skills in scope order", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { fe, qa, projectId, otherProject, taskId } = await setup(t);
     await t.mutation(api.memories.create, { scope: "agent", agentId: fe, title: "Mine", content: "agent note", pinned: true });
     await t.mutation(api.memories.create, { scope: "agent", agentId: qa, title: "Not mine", content: "qa note", pinned: true });
@@ -101,7 +101,7 @@ describe("memories functions", () => {
   });
 
   test("getRunContext omits memorySection when nothing is pinned", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { taskId } = await setup(t);
     await t.mutation(api.memories.create, { scope: "shared", title: "Ref", content: "unpinned" });
     const result = await t.query(internal.orchestration.getRunContext, { taskId });
@@ -109,7 +109,7 @@ describe("memories functions", () => {
   });
 
   test("chat context carries the memory section per agent", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { fe, projectId } = await setup(t);
     await t.mutation(api.memories.create, { scope: "project", projectId, title: "Proj", content: "project note", pinned: true });
     const data = await t.query(internal.chatContext.getContext, { projectId, preferredAgentIds: [fe] });
@@ -117,7 +117,7 @@ describe("memories functions", () => {
   });
 
   test("validation, list ordering, pin, update and remove", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId } = await setup(t);
     await expect(t.mutation(api.memories.create, { scope: "project", title: "x", content: "y" })).rejects.toThrow(/needs a project/);
     await expect(t.mutation(api.memories.create, { scope: "agent", title: "x", content: "y" })).rejects.toThrow(/needs an agent/);
@@ -138,7 +138,7 @@ describe("memories functions", () => {
   });
 
   test("rememberMessage creates one pinned project memory per message text", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId } = await setup(t);
     const messageId = await t.run((ctx) =>
       ctx.db.insert("messages", { projectId, authorType: "agent", content: "Use pnpm\nnever npm" } as never)

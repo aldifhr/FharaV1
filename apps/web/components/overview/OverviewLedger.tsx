@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react";
-import { useMutation, useQuery } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useMutation, useQuery } from "convex/react";
+import { api } from "../../../api/functions/_generated/api";
 import { ArrowUpRight } from "lucide-react";
 import { Link } from "@/lib/spaRouter";
 import InitialAvatar from "@/components/InitialAvatar";
@@ -115,7 +115,7 @@ export default function OverviewLedger({
   const active = useQuery(api.executionView.activeByAgent, {}) as Record<string, LeaseEntry> | undefined;
   // Read once for both halves of the usage sheet, so the numbers in the two
   // columns come from one poll rather than two.
-  const usage = useQuery(api.orchestration.tokenUsageStats, projectId ? { projectId } : {}) as
+  const usage = useQuery(api.orchestration.tokenUsageStats, projectId ? { projectId: projectId as never } : {}) as
     | UsageStats
     | undefined;
   const approve = useMutation(api.approvals.approve);
@@ -146,7 +146,7 @@ export default function OverviewLedger({
     if (!data) return [];
     const projectAgentIds = projectId ? selectedProject?.agentIds : undefined;
     const agents: OverviewAgent[] = projectAgentIds
-      ? data.agents.filter((a: OverviewAgent) => projectAgentIds.includes(a._id))
+      ? data.agents.filter((a: OverviewAgent) => projectAgentIds.some((id) => id === a._id))
       : data.agents;
     return teamInDisplayOrder(agents, fixedAgentIds(agents)).map((agent) => {
       const lease = active?.[String(agent._id)];

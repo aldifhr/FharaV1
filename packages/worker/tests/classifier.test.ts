@@ -10,11 +10,12 @@ import { classifyCommand } from "@/orchestrator/classifier";
  * task carries only the protocol capabilities.
  */
 describe("classifier", () => {
-  it("treats greetings as direct conversation", () => {
+  it("reads a greeting as the uncertain read-only default, never from a word list", () => {
     const result = classifyCommand("hello");
-    expect(result.kind).toBe("conversation");
-    expect(result.strategy).toBe("direct");
-    expect(result.suggestedCapabilities).toEqual(["documentation-support"]);
+    expect(result.kind).toBe("research");
+    expect(result.strategy).toBe("single");
+    expect(result.uncertain).toBe(true);
+    expect(result.suggestedCapabilities).toEqual(["research", "code-review"]);
   });
 
   it("detects read-only audits", () => {
@@ -91,7 +92,7 @@ describe("classifier", () => {
 
   describe("questions about a change vs change requests (Indonesian)", () => {
     it.each([
-      "Kenapa API ini menggunakan FharaRuntime?",
+      "Kenapa API ini menggunakan Convex?",
       "Kenapa kita perlu refactor taskRunner?",
       "Apakah sebaiknya pindah ke postgres?",
       "why did we switch to runtime?",

@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { observationsFromEvent, providerErrorCode } from "./lib/observations";
 import { extractRequirementsFallback } from "./lib/requirements";
@@ -77,7 +77,7 @@ describe("observation mapping (deterministic)", () => {
 });
 
 async function seedTask() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
     const taskId = await ctx.db.insert("tasks", {

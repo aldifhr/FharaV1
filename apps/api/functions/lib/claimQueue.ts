@@ -4,8 +4,8 @@
  * hide a claimable task behind them. The claim scans the queue oldest-first
  * past those rows instead of looking at a fixed first page.
  */
-import type { Doc } from "@fhara/runtime/data";
-import type { MutationCtx } from "@fhara/runtime/functions";
+import type { Doc } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
 import { isAutomaticTask } from "./automationHold";
 import { isLegacyDirect } from "./legacyDirect";
 

@@ -392,6 +392,11 @@ describe("orchestrator live decisions (Phase 3)", () => {
           description: "Apply the planned changes",
           kind: "code_change",
           capability: "frontend-development",
+          // Plan 040: a finding is owned by the code_change node whose
+          // allowedPaths claims its file. Without a scope the audit's
+          // finding is unowned and the correct outcome is BLOCKED, not a
+          // fix.
+          allowedPaths: ["src"],
           dependencies: ["audit"],
           order: 1,
         },
@@ -444,6 +449,9 @@ describe("orchestrator live decisions (Phase 3)", () => {
           description: "Write the file",
           kind: "code_change",
           capability: "frontend-development",
+          // Plan 040: the review finding names check.txt; the implementer
+          // owns the fix only when its scope claims that file.
+          allowedPaths: ["check.txt"],
           dependencies: [],
           order: 0,
         },

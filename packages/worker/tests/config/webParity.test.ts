@@ -44,13 +44,20 @@ describe("web server reads (E3 parity)", () => {
     const label = JSON.stringify(env);
     it(`route handler reads ${label}`, () => {
       expect(serverEnv("FHARA_SERVICE_TOKEN", env)).toBe(env.FHARA_SERVICE_TOKEN);
-      // callback/route.ts: `if (process.env.FHARA_SITE_URL) return …`
-      expect(Boolean(serverEnv("FHARA_SITE_URL", env))).toBe(Boolean(env.FHARA_SITE_URL));
-      expect(serverEnv("FHARA_SITE_URL", env)).toBe(env.FHARA_SITE_URL);
+      // callback/route.ts: `if (process.env.CONVEX_SITE_URL) return …` (FHARA_SITE_URL stays as its alias)
+      expect(serverEnv("CONVEX_SITE_URL", env)).toBe(
+        (env as Record<string, string | undefined>).CONVEX_SITE_URL ??
+          (env as Record<string, string | undefined>).FHARA_SITE_URL
+      );
+      expect(serverEnvRaw("CONVEX_SITE_URL", env, { aliases: false })).toBe(
+        (env as Record<string, string | undefined>).CONVEX_SITE_URL
+      );
       // B2: the unified bool dialect (was === "1").
       expect(serverEnv("FHARA_ALLOW_LOCAL_MCP", env)).toBe(b2Bool(env.FHARA_ALLOW_LOCAL_MCP, false));
-      // FHARA_BACKEND_URL on the web side never falls back to FHARA_BACKEND_URL.
-      expect(serverEnvRaw("FHARA_BACKEND_URL", env, { aliases: false })).toBe(env.FHARA_BACKEND_URL);
+      // CONVEX_URL does not fall back to the legacy name when aliases are off.
+      expect(serverEnvRaw("CONVEX_URL", env, { aliases: false })).toBe(
+        (env as Record<string, string | undefined>).CONVEX_URL
+      );
     });
 
     it(`plain-node launchers ${label}`, () => {

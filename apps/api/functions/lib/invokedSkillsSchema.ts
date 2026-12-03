@@ -1,10 +1,10 @@
 /**
  * Paradev C3 (plan audit/paradev-plan-2026-11-11.md, P-C): skills the user
  * invoked with "/<skill> [request]". Kept out of schema.ts so that file stays
- * within its line budget. Pure: no FharaRuntime ctx, so web and worker tests can
+ * within its line budget. Pure: no Convex ctx, so web and worker tests can
  * import it.
  */
-import { v } from "@fhara/runtime/values";
+import { v } from "convex/values";
 import { SKILL_NAME_MAX } from "./skills";
 
 /** Skills one message (and the task made from it) may invoke. */

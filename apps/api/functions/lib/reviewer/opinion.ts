@@ -9,7 +9,7 @@
  * read-only repo tools (list_files, grep, read_file), and every result is
  * stored as a note for the user to act on (or not).
  *
- * No FharaRuntime, Node or DOM APIs here, so the parsers and prompt builders are
+ * No Convex, Node or DOM APIs here, so the parsers and prompt builders are
  * unit-testable and shared with the web app (labels).
  */
 

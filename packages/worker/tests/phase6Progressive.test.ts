@@ -30,9 +30,16 @@ describe("phase6 progressive planning: scenario A (simple task)", () => {
   it("simple UI task under the default qaMode=auto gets browser QA but no review", () => {
     expect(policy.qaMode).toBe("auto");
     const command = "fix the dashboard button";
+    // Plan 019/085: the capability is the LLM classifier's decision over the
+    // registry; the deterministic text layer names none. Supply the UI
+    // capability the semantic classifier would return.
+    const classification = {
+      ...classifyCommand(command),
+      suggestedCapabilities: ["frontend-development"],
+    };
     const plan = heuristicPlan({
       command,
-      classification: classifyCommand(command),
+      classification,
       agents: [frontend, reviewer, qa],
       policy,
     });
@@ -69,7 +76,7 @@ describe("phase6 progressive planning: scenario A (simple task)", () => {
     expect(hinted.subtasks.map((s) => s.kind)).toEqual(["code_change"]);
   });
 
-  it("applyPlanningHints adds nothing to a non-risky backend LLM plan in auto mode (and drops an unwarranted qa node)", () => {
+  it("applyPlanningHints adds nothing to a non-risky backend LLM plan in auto mode (and keeps the plan's own qa node)", () => {
     const hinted = applyPlanningHints(
       {
         version: 1,
@@ -105,11 +112,14 @@ describe("phase6 progressive planning: scenario A (simple task)", () => {
         policy,
       }
     );
-    expect(hinted.subtasks).toHaveLength(1);
-    expect(hinted.subtasks[0].kind).toBe("code_change");
+    // The plan's own QA node is warranted (qaWarrant: "the plan already holds
+    // a QA node" — the LLM planner read the request); auto adds no review to
+    // a non-risky backend plan and no second QA node.
+    expect(hinted.subtasks.map((s) => s.kind)).toEqual(["code_change", "qa"]);
+    expect(hinted.subtasks.some((s) => s.kind === "review")).toBe(false);
   });
 
-  it("an explicit e2e/browser request warrants QA even for backend work; plain unit tests do not", () => {
+  it("an LLM-planned QA node survives auto mode even for backend work; request words alone never add one", () => {
     const base: Parameters<typeof applyPlanningHints>[0] = {
       version: 1,
       goal: "g",
@@ -120,12 +130,21 @@ describe("phase6 progressive planning: scenario A (simple task)", () => {
         { key: "implement", title: "I", description: "x", kind: "code_change", capability: "backend-development", dependencies: [], order: 0 },
       ],
     };
-    const e2e = applyPlanningHints(base, [backend, reviewer, qa], {
+    const qaNode = { key: "qa", title: "QA", description: "check it", kind: "qa" as const, capability: "browser-testing", dependencies: ["implement"], order: 1 };
+    const e2e = applyPlanningHints({ ...base, subtasks: [...base.subtasks, qaNode] }, [backend, reviewer, qa], {
       command: "fix the api and run an e2e check in the browser",
       classification: classifyCommand("fix the api and run an e2e check in the browser"),
       policy,
     });
     expect(e2e.subtasks.some((s) => s.kind === "qa")).toBe(true);
+    // qaWarrant reads the plan, never the request's words: the same browser
+    // request over a plan with no QA node adds nothing.
+    const wordsOnly = applyPlanningHints(base, [backend, reviewer, qa], {
+      command: "fix the api and run an e2e check in the browser",
+      classification: classifyCommand("fix the api and run an e2e check in the browser"),
+      policy,
+    });
+    expect(wordsOnly.subtasks.some((s) => s.kind === "qa")).toBe(false);
     const unit = applyPlanningHints(base, [backend, reviewer, qa], {
       command: "add unit tests to the parser",
       classification: classifyCommand("add unit tests to the parser"),
@@ -138,9 +157,15 @@ describe("phase6 progressive planning: scenario A (simple task)", () => {
 describe("phase6 progressive planning: scenario B (complex auth)", () => {
   it("risk signal fires: review + QA present with dependencies respected", () => {
     const command = "add oauth login with token refresh";
+    // The UI capability is the LLM classifier's decision; browser QA is
+    // warranted because the change touches UI (qaWarrant).
+    const classification = {
+      ...classifyCommand(command),
+      suggestedCapabilities: ["frontend-development"],
+    };
     const plan = heuristicPlan({
       command,
-      classification: classifyCommand(command),
+      classification,
       agents: [frontend, reviewer, qa],
       policy,
     });

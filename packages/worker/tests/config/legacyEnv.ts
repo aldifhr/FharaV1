@@ -78,7 +78,7 @@ export function legacyLoadPolicy(get: Get, rawEnv: Env): Record<string, unknown>
   function loadPolicy(): Record<string, unknown> {
     const maxReplans = intFromEnv("ORCHESTRATOR_MAX_REPLANS", 2, 0, 3);
     // Explicit true fails tasks whose workspace is not a git repo and needs
-    // the FharaRuntime node action to share the worker's disk. Unset means
+    // the Convex node action to share the worker's disk. Unset means
     // local; "auto"/1/0 remain explicit choices.
     const isolationRaw = get("ORCHESTRATOR_WORKTREE_ISOLATION");
     const isolationSetting = isolationRaw === undefined ? false : l3Isolation(isolationRaw);
@@ -264,13 +264,13 @@ export function legacyIndexConstants(env: Env) {
     OPENCODE_CATALOG_POLL_MS: b3Int(env.WORKER_OPENCODE_CATALOG_POLL_MS, 15_000, 5_000),
     WORKER_ID: env.WORKER_ID,
     FHARA_SERVICE_TOKEN: env.FHARA_SERVICE_TOKEN,
-    // The startup log shows the FHARA_BACKEND_URL alias too.
-    LOG_FHARA_BACKEND_URL: env.FHARA_BACKEND_URL ?? env.FHARA_BACKEND_URL,
+    // The startup log prints the deployment URL under its current name.
+    LOG_CONVEX_URL: env.CONVEX_URL,
   };
 }
 
-/** runtimeClient.ts */
-export const legacyFharaRuntimeUrl = (env: Env) => env.FHARA_BACKEND_URL ?? env.FHARA_BACKEND_URL;
+/** convexClient.ts */
+export const legacyConvexUrl = (env: Env) => env.CONVEX_URL;
 export const legacySubscribe = (env: Env) => b2Bool(env.WORKER_SUBSCRIBE, true);
 
 /** effects/llmCall.ts workerGateLimitFromEnv */

@@ -2,7 +2,7 @@
  * History paging (D12): the live view holds the newest window of a thread;
  * older rows arrive in pages keyed by a cursor (the oldest `_creationTime`
  * for messages, the oldest `sequence` for task events). Pure helpers shared
- * by the FharaRuntime cursor queries, the web hook and the tests.
+ * by the Convex cursor queries, the web hook and the tests.
  */
 
 /** Newest-window size of the live message queries (listByTask, listByConversation). */
@@ -59,7 +59,7 @@ export function turnPreview(content: string): string {
   return text.length > TURN_PREVIEW_CHARS ? `${text.slice(0, TURN_PREVIEW_CHARS - 1)}…` : text;
 }
 
-export type FetchEarlier<T> = (args: { before: number; floor?: number; limit?: number }) => Promise<EarlierPage<T>>;
+export type FetchEarlier<T> = (args: { before: number; floor?: number; limit?: number; inclusiveBefore?: boolean }) => Promise<EarlierPage<T>>;
 
 /**
  * Load older rows. Without a floor this loads one page. With a floor (a
@@ -76,16 +76,19 @@ export async function loadEarlier<T extends HistoryRow>(
   const heldIds = new Set<string>();
   for (const row of held.live) heldIds.add(row._id);
   for (const row of earlier) heldIds.add(row._id);
-  // `before` is exclusive. The newest one includes its millisecond: rows that
-  // share the live window's oldest millisecond can sit outside the window, and
-  // asking strictly below it would never fetch them.
+  // The first page must include the oldest held timestamp: rows that share
+  // it can sit outside the live window, and asking strictly below it would
+  // never fetch them. `inclusiveBefore` says so without adding a whole
+  // millisecond, which would skip a run of rows created within one.
   const start = oldestCursor(earlier.length ? earlier : held.live);
-  let before = start === undefined ? undefined : start + 1;
+  let before = start;
+  let inclusiveBefore = true;
   for (let i = 0; i < (opts.floor === undefined ? 1 : JUMP_PAGES_MAX); i++) {
     if (before === undefined) return { earlier, hasMore: false };
     if (opts.floor !== undefined && before <= opts.floor) break;
     const page = await fetchPage({
       before,
+      ...(inclusiveBefore ? { inclusiveBefore } : {}),
       ...(opts.floor !== undefined ? { floor: opts.floor, limit: HISTORY_PAGE_MAX } : { limit: opts.limit }),
     });
     const fresh = page.rows.filter((row) => !heldIds.has(row._id));
@@ -99,6 +102,7 @@ export async function loadEarlier<T extends HistoryRow>(
     const next = page.nextBefore ?? oldestCursor(page.rows);
     if (next === undefined || next === before) return { earlier, hasMore };
     before = next;
+    inclusiveBefore = false;
     if (page.reachedFloor || !hasMore) break;
   }
   return { earlier, hasMore };

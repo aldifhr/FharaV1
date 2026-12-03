@@ -2,7 +2,7 @@
   "$comment": "Generated from packages/config/src/schema by `npm run env:example`. Do not edit.",
   "vars": [
     {
-      "name": "FHARA_BACKEND_URL",
+      "name": "CONVEX_URL",
       "type": "url",
       "group": "core",
       "runtimes": [
@@ -11,9 +11,12 @@
         "webClient",
         "scripts"
       ],
-      "doc": "FharaRuntime deployment URL (worker, web, scripts).",
+      "doc": "Convex deployment URL; `npx convex dev` writes it to .env.local (a local deployment listens on http://127.0.0.1:3210).",
       "default": null,
       "parse": "nullish",
+      "aliases": [
+        "FHARA_BACKEND_URL"
+      ],
       "required": [
         "worker",
         "webClient"
@@ -29,7 +32,7 @@
         "webServer",
         "scripts"
       ],
-      "doc": "Shared service token; must be equal in the worker, FharaRuntime and the web server.",
+      "doc": "Shared service token; must be equal in the worker, Convex and the web server.",
       "default": null,
       "parse": "nullish",
       "secret": true,
@@ -39,16 +42,19 @@
       ]
     },
     {
-      "name": "FHARA_SITE_URL",
+      "name": "CONVEX_SITE_URL",
       "type": "url",
       "group": "core",
       "runtimes": [
         "webServer",
         "runtime"
       ],
-      "doc": "FharaRuntime HTTP actions URL; a FharaRuntime system var, derived from FHARA_BACKEND_URL on the web side.",
+      "doc": "Convex HTTP actions URL; `npx convex dev` writes it to .env.local, and the deployment derives it from CONVEX_URL.",
       "default": null,
       "parse": "nullish",
+      "aliases": [
+        "FHARA_SITE_URL"
+      ],
       "runtimeSystem": true
     },
     {
@@ -59,7 +65,7 @@
         "worker",
         "runtime"
       ],
-      "doc": "AES-256-GCM key (base64, 32 bytes) for stored provider credentials; worker and FharaRuntime must match.",
+      "doc": "AES-256-GCM key (base64, 32 bytes) for stored provider credentials; worker and Convex must match.",
       "default": null,
       "parse": "nullish",
       "secret": true
@@ -72,7 +78,7 @@
         "worker",
         "runtime"
       ],
-      "doc": "Previous encryption key during a rotation: the FharaRuntime migration re-encrypts with it, the worker decrypts not-yet-migrated rows with it.",
+      "doc": "Previous encryption key during a rotation: the Convex migration re-encrypts with it, the worker decrypts not-yet-migrated rows with it.",
       "default": null,
       "parse": "nullish",
       "secret": true
@@ -1861,7 +1867,7 @@
       "runtimes": [
         "runtime"
       ],
-      "doc": "Total cap for one streamed chat reply (ms), kept under FharaRuntime's 10 min action limit. The text so far is kept and can be continued.",
+      "doc": "Total cap for one streamed chat reply (ms), kept under Convex's 10 min action limit. The text so far is kept and can be continued.",
       "default": "540000",
       "parse": "clampBlank",
       "min": 30000,
@@ -1999,18 +2005,18 @@
         "runtime",
         "scripts"
       ],
-      "doc": "1 allows fixtures:seed / fixtures:wipe on a non-local FharaRuntime deployment (dev only; local and self-hosted need no flag).",
+      "doc": "1 allows fixtures:seed / fixtures:wipe on a non-local Convex deployment (dev only; local and self-hosted need no flag).",
       "default": "false",
       "parse": "bool"
     },
     {
-      "name": "FHARA_DEPLOYMENT",
+      "name": "CONVEX_DEPLOYMENT",
       "type": "string",
       "group": "scripts",
       "runtimes": [
         "scripts"
       ],
-      "doc": "FharaRuntime CLI deployment selector (\"local:…\", \"anonymous:…\", \"dev:…\"); fixtures:seed refuses a cloud one without FHARA_FIXTURES=1.",
+      "doc": "Convex CLI deployment selector (\"local:…\", \"anonymous:…\", \"dev:…\"); fixtures:seed refuses a cloud one without FHARA_FIXTURES=1.",
       "default": null,
       "parse": "nullish"
     },
@@ -2064,7 +2070,7 @@
       "off"
     ]
   },
-  "runtimeSync": [
+  "deploymentEnv": [
     "FHARA_SERVICE_TOKEN",
     "PROVIDER_ENCRYPTION_KEY",
     "PROVIDER_ENCRYPTION_KEY_OLD",
@@ -2126,11 +2132,11 @@
   },
   "required": {
     "worker": [
-      "FHARA_BACKEND_URL",
+      "CONVEX_URL",
       "FHARA_SERVICE_TOKEN"
     ],
     "webClient": [
-      "FHARA_BACKEND_URL"
+      "CONVEX_URL"
     ],
     "runtime": [
       "FHARA_SERVICE_TOKEN"

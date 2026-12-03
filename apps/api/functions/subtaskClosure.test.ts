@@ -1,14 +1,14 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { internal } from "@fhara/runtime/api";
+import { internal } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
 
 describe("completeTask closes open subtasks (e2e ULTRA)", () => {
   test("a failed task leaves no pending/ready/blocked/running subtask", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { taskId } = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
       const taskId = await ctx.db.insert("tasks", { projectId, title: "Ultra", command: "x", status: "running", workerId: "w1", leaseExpiresAt: Date.now() + 60_000 });
@@ -35,7 +35,7 @@ describe("completeTask closes open subtasks (e2e ULTRA)", () => {
   });
 
   test("a refused completion (already terminal) does not touch subtasks", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { taskId } = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
       const taskId = await ctx.db.insert("tasks", { projectId, title: "Done", command: "x", status: "done" });

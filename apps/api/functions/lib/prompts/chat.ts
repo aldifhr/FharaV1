@@ -75,18 +75,6 @@ export function buildIntentClassifierPrompt(
     .join("\n");
 }
 
-/** Greeting fast path: one short in-persona hello, minimal context. */
-export function buildGreetingSystem(agent: Persona, projectName: string): string {
-  return [
-    `You are ${agent.name}, a ${agent.role} on the agent team of project "${projectName}".`,
-    NOT_THE_MODEL,
-    agent.systemPrompt ?? "",
-    "Greet the user briefly in your own persona, same language as the user. One short sentence, no plan, no delegation, no Create task instructions.",
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
-
 /**
  * Several agents answer one message (the user @mentioned them, or the CTO
  * pulled them in): each posts its own reply. Night e2e: with @Frontend
@@ -128,7 +116,7 @@ export function buildRequestSubjectGuard(projectName: string): string {
  * short-reply and Create-task rules below win (8426134).
  */
 export const ROLE_PROMPT_CHAT_SCOPE =
-  "Your role instructions above describe how you work on tasks. In this chat the reply rules below win: keep to their length and format, and do not use task-delivery sections (output formats, completion reports, final status) unless the user asks for one. Language rules in your role instructions apply to files and UI copy you write; in chat, reply in the user's language. Any stack, framework or component named in those instructions (React, TypeScript, FharaRuntime) is how this project's tasks are done, not a rule for this reply: answer about the stack and artifact the USER asked for, and use the project's stack only when the request is about its existing code.";
+  "Your role instructions above describe how you work on tasks. In this chat the reply rules below win: keep to their length and format, and do not use task-delivery sections (output formats, completion reports, final status) unless the user asks for one. Language rules in your role instructions apply to files and UI copy you write; in chat, reply in the user's language. Any stack, framework or component named in those instructions (React, TypeScript, Convex) is how this project's tasks are done, not a rule for this reply: answer about the stack and artifact the USER asked for, and use the project's stack only when the request is about its existing code.";
 
 /** Opening lines of a chat-loop reply: identity, persona, repo grounding. */
 export function buildChatPersonaLines(
@@ -403,8 +391,6 @@ export function buildPlanningGuidance(
     assigneeName?: string;
     /** The user explicitly asked to see the code in chat. */
     codeInChat?: boolean;
-    /** The one-line plan for a write request ("I'll add a plain HTML index.html at the repo root."). */
-    plan?: string | null;
     /** Plan 061: the task was created in this turn; report it, do not offer. */
     taskAlreadyCreated?: boolean;
     /**
@@ -414,7 +400,6 @@ export function buildPlanningGuidance(
     pickReply?: boolean;
   }
 ): string[] {
-  const plan = opts.plan?.trim() || null;
   const run = opts.taskIntent.runCommands;
   // A pick is final: the reply states the plan for the chosen option (the
   // task's brief when the task started from it), so it never re-opens the
@@ -450,18 +435,22 @@ export function buildPlanningGuidance(
   if (opts.isOrchestrator && (opts.taskIntent.kind === "task" || opts.taskAlreadyCreated)) {
     const who = opts.assigneeName?.trim() || "the right teammate";
     if (opts.taskAlreadyCreated) {
+      const mention = opts.assigneeName?.trim() ? `@${who}` : null;
       return [
         "You are the CTO.",
-        `The user asked the team to create or change files, and the task already exists. Reply in at most two short sentences, entirely in the user's language: ${plan ? `the plan ("${plan}"), then ` : ""}that you created the task and handed it to ${who}. Do not ask for confirmation and do not mention a Create task button.`,
-        `Shape (Indonesian): "Sudah saya buat task-nya dan saya serahkan ke ${who}." Shape (English): "I created a task and handed it to ${who}."`,
+        `The user asked the team to create or change files, and the task already exists${mention ? ` with ${mention} as its owner` : ""}. It is running now: say so as a fact of this turn.`,
+        mention
+          ? `Open the reply with ${mention} and the order in the team's own words, from the request: the files or sections it touches and the order it follows.`
+          : "Open the reply with the order in the team's own words, from the request: the files or sections it touches and the order it follows.",
+        "Reply in at most two short sentences, entirely in the user's language. Never copy a template sentence, never invent a plan step the brief does not hold, and never state a task fact this turn context does not give. Do not ask for confirmation and do not mention a Create task button.",
         "No architecture, design or styling advice, no code, no bullets, no headers, no questions the repo answers. Never say read-only and never claim the file was changed already.",
         WRITE_OFFER_OVERRIDE,
       ];
     }
     return [
       "You are the CTO.",
-      `The user asked the team to create or change files. Reply in at most two short sentences, entirely in the user's language: ${plan ? `the plan ("${plan}"), then ` : ""}that you hand it to ${who} as a task, and that replying "gas" or pressing the Create task button under this reply starts it.`,
-      `Shape (Indonesian): "Saya serahkan ke ${who} sebagai task — balas gas atau tekan Create task." Shape (English): "I'll hand this to ${who} as a task — reply gas or press Create task."`,
+      `The user asked the team to create or change files. Reply in at most two short sentences, entirely in the user's language: the plan's concrete first step in their own words, then that you hand it to ${who} as a task, and that replying "gas" or pressing the Create task button under this reply starts it.`,
+      "Never copy a template sentence, never invent a plan step the turn context does not hold, and never state a fact about a task that does not exist yet.",
       "No architecture, design or styling advice, no code, no bullets, no headers, no questions the repo answers. Never say read-only and never claim anything has run.",
       WRITE_OFFER_OVERRIDE,
     ];
@@ -486,9 +475,7 @@ export function buildPlanningGuidance(
       return [
         "The user asked the team to create or change files. Chat replies cannot write files; the worker does that after the existing approvals. The task has already been created in this turn" +
           (opts.assigneeName ? ` and assigned to ${opts.assigneeName}.` : "."),
-        plan
-          ? `Reply in 1-2 short sentences, entirely in the user's language: the plan ("${plan}"). Do not ask for confirmation, do not mention a Create task button, and do not claim the file was changed already.`
-          : "Reply in 1-2 short sentences, entirely in the user's language, with a one-line plan (infer the stack from the repo). Do not ask for confirmation, do not mention a Create task button, and do not claim the file was changed already.",
+        "Reply in 1-2 short sentences, entirely in the user's language, with a one-line plan (infer the stack from the repo). Do not ask for confirmation, do not mention a Create task button, and do not claim the file was changed already.",
         "Do not paste the file, its contents or any code block, and do not ask the user what the repo can tell you (stack, folder). Never say read-only, and never tell the user to create the task themselves.",
         WRITE_OFFER_OVERRIDE,
       ];
@@ -496,9 +483,7 @@ export function buildPlanningGuidance(
     return [
       "The user asked you to create or change files. Chat replies cannot write files; a task does it, and the Create task button under this reply is already prepared with their request" +
         (opts.assigneeName ? ` and assigned to ${opts.assigneeName}.` : "."),
-      plan
-        ? `Reply in 1-2 short sentences, entirely in the user's language: the plan ("${plan}"), then "${CHAT_CANNOT_WRITE_LINE}" Replying "gas" or pressing Create task starts it.`
-        : `Reply in 1-2 short sentences, entirely in the user's language: a one-line plan (the file and the approach, with the stack inferred from the repo; an empty repo or one with no framework means plain HTML), then "${CHAT_CANNOT_WRITE_LINE}" Replying "gas" or pressing Create task starts it.`,
+      `Reply in 1-2 short sentences, entirely in the user's language: a one-line plan (the file and the approach, with the stack inferred from the repo; an empty repo or one with no framework means plain HTML), then "${CHAT_CANNOT_WRITE_LINE}" Replying "gas" or pressing Create task starts it.`,
       "Do not paste the file, its contents or any code block, and do not ask the user what the repo can tell you (stack, folder). Never say read-only, and never tell the user to save or create the file themselves or to create the task.",
       WRITE_OFFER_OVERRIDE,
     ];
@@ -511,7 +496,7 @@ export function buildPlanningGuidance(
     opts.hasRepoTools
       ? `An audit, review or code question is yours to answer here, now, by reading the code with the repo tools, not with a plan. ${SCOPE_EXIT_LINE}`
       : "Only when the user asked for work that needs workspace access (audit, review, run code) offer a task; for plain questions never mention creating a task.",
-    opts.taskIntent.kind === "task" || plan ? writeNeededGuidance(plan) : "",
+    opts.taskIntent.kind === "task" ? writeNeededGuidance() : "",
     opts.codeInChat && opts.taskIntent.kind === "task"
       ? "The user asked to see the code here: show it, then say in one line that the Create task button under this reply writes it into the project."
       : "",
@@ -631,7 +616,7 @@ export function buildReplyFormatGuidance(wantsOptions: boolean): string {
 /**
  * Whether `prompt` is still a built-in seed persona (never edited by the
  * user). Seeds are written for task execution in this product's own stack
- * (e.g. "FharaRuntime queries/mutations", "Boundaries: no UI work"), so a personal
+ * (e.g. "Convex queries/mutations", "Boundaries: no UI work"), so a personal
  * chat with no project swaps an unedited seed for the stack-neutral area.
  */
 export function isSeedPersonaPrompt(role: string, prompt: string | undefined): boolean {
@@ -695,7 +680,7 @@ export function buildPersonalChatSystem(
               : `Repo snapshot (provided by the host):\n${opts.repoSnapshot}`
             : "",
           "You cannot write files or run commands in this chat; work on the code becomes a task you offer (the Create task button under your reply).",
-          writeNeededGuidance(null),
+          writeNeededGuidance(),
           buildRequestSubjectGuard(opts.projectName ?? ""),
         ]
           .filter(Boolean)

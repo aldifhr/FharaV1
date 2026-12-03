@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { applyEdits, resolveSuggestion, type SuggestionCandidate } from "./lib/improve/suggest";
 import { diffStats, unifiedDiff } from "./lib/improve/textDiff";
@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 async function seed() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const cipher = await encryptApiKey("test-key");
   const ids = await t.run(async (ctx) => {
     await ctx.db.insert("llmProviders", {

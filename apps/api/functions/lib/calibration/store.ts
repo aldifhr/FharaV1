@@ -1,12 +1,12 @@
 /**
- * Decision Outcome Calibration — FharaRuntime-side glue: record a decision from
+ * Decision Outcome Calibration — Convex-side glue: record a decision from
  * a just-written task event (the one central hook), and (re)evaluate the
  * outcomes of a task's decisions. Deterministic; never calls an LLM and
  * never changes a prompt or a setting.
  */
-import type { MutationCtx } from "@fhara/runtime/functions";
-import type { Doc, Id } from "@fhara/runtime/data";
-import { internal } from "@fhara/runtime/api";
+import type { MutationCtx } from "../../_generated/server";
+import type { Doc, Id } from "../../_generated/dataModel";
+import { internal } from "../../_generated/api";
 import { DECISION_EVENT_TYPES, decisionFromEvent, type DecisionDraft } from "./capture";
 import { buildTaskEvidence, labelDecision, type RoutingHistory } from "./outcome";
 

@@ -1,5 +1,5 @@
 /**
- * Local tools for a grounded chat reply: tools the FharaRuntime chat action runs
+ * Local tools for a grounded chat reply: tools the Convex chat action runs
  * itself (no worker queue), next to the worker-served repo tools.
  *
  * - `load_skill` (Skill v2): the agent's own on-demand skills, then the
@@ -10,9 +10,9 @@
  *
  * Each tool keeps its own cap; `maxLocalCalls` is their sum.
  */
-import type { ActionCtx } from "@fhara/runtime/functions";
-import type { Id } from "@fhara/runtime/data";
-import { internal } from "@fhara/runtime/api";
+import type { ActionCtx } from "../../_generated/server";
+import type { Id } from "../../_generated/dataModel";
+import { internal } from "../../_generated/api";
 import { createSkillLoader, wantsLoadSkillTool, type SkillLoader } from "../skillRuntime";
 import { LOAD_SKILL_MAX_CALLS, LOAD_SKILL_TOOL } from "../skills";
 import type { ChatAgent } from "./team";

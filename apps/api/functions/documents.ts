@@ -7,8 +7,8 @@
  * the list previews — so a row is written once per save, never rebuilt by
  * parsing on every read.
  */
-import { mutation, query } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { mutation, query } from "./_generated/server";
+import { v } from "convex/values";
 
 /** What one document may hold; a longer title is cut, a longer body is refused. */
 const TITLE_MAX = 160;

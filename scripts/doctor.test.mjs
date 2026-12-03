@@ -22,10 +22,10 @@ test("mergeEnv: earlier sources win, empty values are unset", () => {
   assert.deepEqual(mergeEnv({ A: "proc", B: "" }, { A: "file", B: "file", C: "c" }), { A: "proc", B: "file", C: "c" });
 });
 
-test("checkNode: fail below 20.9, warn off the .nvmrc major, ok on it", () => {
-  assert.equal(checkNode("v20.8.0", "24").status, "fail");
-  assert.equal(checkNode("v22.23.3", "24").status, "warn");
-  assert.equal(checkNode("v24.1.0", "24").status, "ok");
+test("checkNode: fail below the engine floor, warn off the .nvmrc major, ok on it", () => {
+  assert.equal(checkNode("v24.22.2", "26").status, "fail");
+  assert.equal(checkNode("v26.0.0", "26").status, "ok");
+  assert.equal(checkNode("v27.1.0", "26").status, "warn");
 });
 
 test("missingVars lists unset names only", () => {
@@ -53,8 +53,8 @@ test("supervise: parseArgs splits options from the command", () => {
 });
 
 test("doctor: required vars and aliases come from the env manifest", () => {
-  assert.deepEqual(REQUIRED_WORKER_VARS, ["FHARA_BACKEND_URL", "FHARA_SERVICE_TOKEN"]);
-  assert.equal(withAliases({ FHARA_BACKEND_URL: "http://legacy" }, "FHARA_BACKEND_URL"), "http://legacy");
+  assert.deepEqual(REQUIRED_WORKER_VARS, ["CONVEX_URL", "FHARA_SERVICE_TOKEN"]);
+  assert.equal(withAliases({ FHARA_BACKEND_URL: "http://legacy" }, "CONVEX_URL"), "http://legacy");
   assert.equal(withAliases({ ORCHESTRATOR_EXECUTION_RUNTIME: "a", ORCHESTRATOR_RUNTIME: "b" }, "ORCHESTRATOR_EXECUTION_RUNTIME"), "a");
   assert.equal(withAliases({}, "FHARA_SERVICE_TOKEN"), undefined);
   for (const name of ["PROVIDER_ENCRYPTION_KEY", "WORKSPACE_ROOT", "QA_CHROMIUM_PATH", "ORCHESTRATOR_QA_REQUIRED", "ORCHESTRATOR_EXECUTION_RUNTIME", "ORCHESTRATOR_NATIVE_PROVIDER_COMMAND", "GITHUB_WEBHOOK_SECRET"]) {

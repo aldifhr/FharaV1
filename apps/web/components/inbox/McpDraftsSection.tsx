@@ -1,9 +1,9 @@
 
 import { useState } from "react";
-import { useMutation } from "@fhara/runtime/react";
+import { useMutation } from "convex/react";
 import { ClipboardList } from "lucide-react";
 import { Link } from "@/lib/spaRouter";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { useToast } from "@/components/Toasts";
 

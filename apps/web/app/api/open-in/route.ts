@@ -1,11 +1,11 @@
 import { execFile } from "node:child_process";
 import path from "node:path";
-import { FharaRuntimeHttpClient } from "@fhara/runtime/browser";
+import { ConvexHttpClient } from "convex/browser";
 import { NextRequest, NextResponse } from "@/lib/serverCompat";
-import { api } from "@fhara/runtime/api";
-import type { Id } from "@fhara/runtime/data";
+import { api } from "../../../../api/functions/_generated/api";
+import type { Id } from "../../../../api/functions/_generated/dataModel";
 import { rejectUnsafeRequest } from "@/lib/apiGuard";
-import { publicFharaRuntimeUrl } from "@/lib/env.client";
+import { convexUrl } from "@/lib/env.client";
 import {
   LAUNCHERS,
   OpenInPolicyError,
@@ -32,9 +32,9 @@ type ProjectRow = { workspacePath?: string; worktreesPath?: string } | null;
 type TaskRow = { projectId?: string; worktreePath?: string } | null;
 
 async function lookupTarget(projectId: string, taskId: string | null): Promise<{ folder: string; roots: string[] }> {
-  const runtimeUrl = publicFharaRuntimeUrl();
-  if (!runtimeUrl) throw new Error("FHARA_BACKEND_URL is not configured on the web server.");
-  const client = new FharaRuntimeHttpClient(runtimeUrl);
+  const runtimeUrl = convexUrl();
+  if (!runtimeUrl) throw new Error("CONVEX_URL is not configured on the web server.");
+  const client = new ConvexHttpClient(runtimeUrl);
   let project: ProjectRow;
   try {
     project = (await client.query(api.projects.get, { projectId })) as ProjectRow;

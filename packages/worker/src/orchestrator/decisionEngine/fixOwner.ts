@@ -166,6 +166,15 @@ export function verifyFixKey(phase: number, n: number): string {
 }
 
 /**
+ * A subtask a stage loop spawned holds a key with its stage's prefix (the
+ * loops generate them: `fix_verify_*`, `fix_qa_*`, `review_fix_*`). Such a
+ * node fixes existing code; it is never an implementer that owns findings.
+ */
+export function isLoopFixKey(key: string): boolean {
+  return key.startsWith("fix_verify_") || key.startsWith("fix_qa_") || key.startsWith("review_fix_");
+}
+
+/**
  * The file a failed check is about: a changed file its output names, else
  * the first file it names, else a changed file the details mention. Only
  * when nothing names a file does it fall back to the first changed file

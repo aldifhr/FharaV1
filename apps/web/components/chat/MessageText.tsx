@@ -9,6 +9,7 @@ import "streamdown/styles.css";
 import { useToast } from "../Toasts";
 import { NEUTRAL_MENTION_COLOR, ROLE_COLORS, roleKeyForMention, roleLabel } from "@/lib/agentRoles";
 import { maskSecrets as maskSecretsIn, unmaskText } from "@/lib/secretMask";
+import { stripToolCallText } from "@/api/functions/lib/chat/toolCallText";
 
 /**
  * `@Role` mentions (from the user, or the CTO handing off to "@QA",
@@ -85,9 +86,12 @@ export default function MessageText({
   const toast = useToast();
   const masked = useMemo(() => (maskSecrets ? maskSecretsIn(content ?? "", { markdown: true }) : null), [maskSecrets, content]);
   const masks = masked?.masks ?? [];
+  // A reply stored before the storage guard (storedAgentReply) may still hold a
+  // tool call: it is never the body of a bubble, whatever wrote the row.
+  const visible = useMemo(() => stripToolCallText(masked ? masked.text : (content ?? "")), [masked, content]);
   // Make agent routing explicit in the transcript without changing the
   // persisted message text or mention semantics used by the worker.
-  const highlighted = markMentions(masked ? masked.text : (content ?? ""));
+  const highlighted = markMentions(visible);
   const onCopy = (event: ClipboardEvent<HTMLDivElement>) => {
     const selected = window.getSelection()?.toString() ?? "";
     if (!selected) return;

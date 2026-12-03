@@ -5,10 +5,10 @@
  * override. Writes are config changes: each records an audit row with the
  * field names only (values can be paths or env values).
  */
-import { internalMutation, internalQuery, mutation, query } from "@fhara/runtime/functions";
-import type { GenericMutationCtx, GenericQueryCtx } from "@fhara/runtime/server";
-import type { DataModel, Doc, Id } from "@fhara/runtime/data";
-import { v } from "@fhara/runtime/values";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import type { GenericMutationCtx, GenericQueryCtx } from "convex/server";
+import type { DataModel, Doc, Id } from "./_generated/dataModel";
+import { v } from "convex/values";
 import { assertRegistryWriteAccess } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 import { planReviewSetting } from "./schema";
@@ -22,7 +22,7 @@ import {
 } from "./lib/appSettings";
 import { AUTOMATION_HELD_CODE, loadAutomationHold } from "./lib/automationHold";
 import { effectiveTimeZone, normalizeTimeZone } from "./lib/timeContext";
-import { internal } from "@fhara/runtime/api";
+import { internal } from "./_generated/api";
 
 type Ctx = GenericQueryCtx<DataModel> | GenericMutationCtx<DataModel>;
 
@@ -69,7 +69,7 @@ export const get = query({
     const row = await loadRow(ctx);
     const values = await loadSettingValues(ctx);
     // Worker knobs: the freshest worker's reported env (its .env), since
-    // FharaRuntime can only see its own env.
+    // Convex can only see its own env.
     const workers = await ctx.db.query("workers").take(50);
     const freshest = workers
       .filter((w) => w.knobEnv !== undefined)

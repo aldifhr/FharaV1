@@ -1,19 +1,19 @@
-import { FharaRuntimeHttpClient } from "@fhara/runtime/browser";
+import { ConvexHttpClient } from "convex/browser";
 import { NextRequest, NextResponse } from "@/lib/serverCompat";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../../api/functions/_generated/api";
 import { rejectUnsafeRequest } from "@/lib/apiGuard";
 import { isHttpUrl, pickFields, readJsonObject } from "@/lib/proxyArgs";
-import { publicFharaRuntimeUrl } from "@/lib/env.client";
+import { convexUrl } from "@/lib/env.client";
 import { serverEnv } from "@/lib/env.server";
 
 /**
  * Server-side admin route for LLM provider writes and model discovery.
  *
- * The provider mutations/actions in FharaRuntime require the service token
+ * The provider mutations/actions in Convex require the service token
  * (see apps/api/functions/llmProviders.ts). The token must never reach the
  * browser bundle, so the Settings UI calls this route instead; the route
  * reads FHARA_SERVICE_TOKEN from the web server's own environment and
- * injects it into the FharaRuntime call. If the token is not configured on the
+ * injects it into the Convex call. If the token is not configured on the
  * server, provider writes fail closed with a clear error.
  *
  * Release audit P0-3/P0-4: the route only answers same-origin requests on
@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
   if (rejected) return rejected;
 
   const token = serverEnv("FHARA_SERVICE_TOKEN");
-  const runtimeUrl = publicFharaRuntimeUrl();
+  const runtimeUrl = convexUrl();
   if (!token) {
     return NextResponse.json(
       {
@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
   }
   if (!runtimeUrl) {
     return NextResponse.json(
-      { error: "FHARA_BACKEND_URL is not configured on the web server." },
+      { error: "CONVEX_URL is not configured on the web server." },
       { status: 500 }
     );
   }
@@ -96,9 +96,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Base URL must be an http(s) URL" }, { status: 400 });
   }
 
-  const client = new FharaRuntimeHttpClient(runtimeUrl);
+  const client = new ConvexHttpClient(runtimeUrl);
   try {
-    // FharaRuntime validators enforce the argument types at runtime; the field
+    // Convex validators enforce the argument types at runtime; the field
     // names were fixed above, so TS only loses the per-field types here.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const callArgs = { ...payload, token } as any;
@@ -179,14 +179,14 @@ export async function POST(request: NextRequest) {
 }
 
 /**
- * The backend error without the FharaRuntime wrapper ("[FHARA M(...)] Server
+ * The backend error without the Convex wrapper ("[FHARA M(...)] Server
  * Error Uncaught Error: ..."), and a setup hint instead of the raw message
  * when the deployment has no PROVIDER_ENCRYPTION_KEY.
  */
 function friendlyError(error: unknown): string {
   const raw = error instanceof Error ? error.message : "Provider operation failed";
   if (/PROVIDER_ENCRYPTION_KEY/.test(raw) && /not configured|missing|not set/i.test(raw)) {
-    return "API keys can't be stored yet: PROVIDER_ENCRYPTION_KEY is not set on the FharaRuntime deployment. Run `npx runtime env set PROVIDER_ENCRYPTION_KEY \"$(openssl rand -base64 32)\"`, put the same value in .env for the worker, then save again.";
+    return "API keys can't be stored yet: PROVIDER_ENCRYPTION_KEY is not set on the Convex deployment. Run `npx convex env set PROVIDER_ENCRYPTION_KEY \"$(openssl rand -base64 32)\"`, put the same value in .env for the worker, then save again.";
   }
   const match = raw.match(/Uncaught Error:\s*([\s\S]*?)(?:\n\s+at |\n\s*Called by|$)/);
   return (match ? match[1] : raw).trim();

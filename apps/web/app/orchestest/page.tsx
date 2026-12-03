@@ -1,8 +1,8 @@
 
 import { Suspense, useMemo, useState } from "react";
 import { Link, useRouter, useSearchParams } from "@/lib/spaRouter";
-import { useMutation, useQuery } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useMutation, useQuery } from "convex/react";
+import { api } from "../../../api/functions/_generated/api";
 import { ArrowRight, Check, CircleDashed, Download, FlaskConical, Loader2, Play, TriangleAlert, X } from "lucide-react";
 import AppShell from "@/components/shell/AppShell";
 import MessageText, { RoleMention } from "@/components/chat/MessageText";

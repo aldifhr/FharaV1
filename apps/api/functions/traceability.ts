@@ -1,6 +1,6 @@
-import { internalMutation, query } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Doc } from "@fhara/runtime/data";
+import { internalMutation, query } from "./_generated/server";
+import { v } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
 import { holdsTaskLease } from "./orchestration";
 import { getVisibleTask } from "./lib/authz";
 import {

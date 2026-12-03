@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { applyPlanEdits } from "./lib/planEdit";
 import { validatePlan } from "./lib/planValidation";
@@ -9,7 +9,7 @@ import { validatePlan } from "./lib/planValidation";
 const modules = import.meta.glob("./**/*.ts");
 
 function makeT() {
-  return runtimeTest(schema, modules);
+  return convexTest(schema, modules);
 }
 
 async function seed(status: "queued" | "running" = "running", lease: { workerId?: string; leaseExpiresAt?: number } = {}) {

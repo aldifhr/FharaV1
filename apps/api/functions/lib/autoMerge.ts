@@ -1,5 +1,5 @@
 /**
- * Supervised auto-merge (O2): pure rules, no FharaRuntime functions here.
+ * Supervised auto-merge (O2): pure rules, no Convex functions here.
  *
  * Adapted from aliengiraffe/vigilante@a4f7826 internal/app/app.go:5211-5249
  * (`automergeWaitReason`: one plain sentence per reason a PR cannot merge

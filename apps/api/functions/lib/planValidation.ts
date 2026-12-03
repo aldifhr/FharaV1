@@ -1,7 +1,7 @@
 /**
  * The plan validator, shared by the worker (planner output, stored plans on
  * resume/recovery) and the backend (user plan edits from the Plan card, so an
- * invalid edit is refused before it is stored). Pure TypeScript: no FharaRuntime,
+ * invalid edit is refused before it is stored). Pure TypeScript: no Convex,
  * Node or DOM APIs. The worker re-exports it from
  * packages/worker/src/orchestrator/planValidator.ts with its own plan types.
  */

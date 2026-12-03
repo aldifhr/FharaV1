@@ -6,8 +6,8 @@
  * The bodies come through loadPromptSkills, so an agent's version pin and the
  * inline size cap (inlineSkillBody) apply exactly as for attached skills.
  */
-import type { Doc } from "@fhara/runtime/data";
-import type { MutationCtx, QueryCtx } from "@fhara/runtime/functions";
+import type { Doc } from "../../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { loadPromptSkills } from "../../skillLibrary";
 import type { PromptSkill } from "../skills";
 import { missingSkillError, normalizeInvokedSkills } from "../invokedSkillsSchema";

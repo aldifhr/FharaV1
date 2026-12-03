@@ -1,8 +1,8 @@
 
 import { useEffect, useMemo, useState } from "react";
-import { useFharaRuntime } from "@fhara/runtime/react";
+import { useConvex } from "convex/react";
 import { ChevronDown, ChevronRight, ChevronUp, Loader2 } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import { clockTime } from "@/lib/format";
 import { mergeRawEvents, oldestSequence, toRawEvent, type RawEvent } from "@/lib/runEvents";
 import { useToast } from "@/components/Toasts";
@@ -13,7 +13,7 @@ import { useToast } from "@/components/Toasts";
  * events through taskEvents.pageEarlier (D12) by the oldest sequence held.
  */
 export default function RawEvents({ taskId, events, truncated }: { taskId: string; events: RawEvent[]; truncated: boolean }) {
-  const runtime = useFharaRuntime();
+  const runtime = useConvex();
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [earlier, setEarlier] = useState<RawEvent[]>([]);

@@ -10,7 +10,7 @@ import { b2Bool } from "./legacyEnv";
 import { resolveRepoPath } from "@/api/functions/lib/workspacePath";
 
 /**
- * E2 parity: the FharaRuntime env readers moved onto @fhara/config/runtime return
+ * E2 parity: the Convex env readers moved onto @fhara/config/runtime return
  * exactly what the pre-E2 code returned (frozen copies below, from 69dd058).
  */
 type Env = Record<string, string | undefined>;
@@ -77,7 +77,7 @@ function withProcessEnv<T>(env: Env, fn: () => T): T {
 
 afterEach(() => setEnvIssueSink(null));
 
-describe("FharaRuntime reader parity (E2)", () => {
+describe("Convex reader parity (E2)", () => {
   it("pure readers equal the pre-E2 copies, explicit raw and from process.env", () => {
     setEnvIssueSink(() => {});
     const cases: Array<[string, (raw?: string) => unknown, (raw: string | undefined) => unknown]> = [

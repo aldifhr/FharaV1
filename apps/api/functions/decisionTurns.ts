@@ -25,10 +25,10 @@
  * question to the CTO. D7 (auto review) reuses the
  * table, the outbox and the worker's runDecisionTurn with their own purpose.
  */
-import { internalMutation, mutation, query, type MutationCtx } from "@fhara/runtime/functions";
-import { v, type Infer } from "@fhara/runtime/values";
-import type { Doc, Id } from "@fhara/runtime/data";
-import { internal } from "@fhara/runtime/api";
+import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import { v, type Infer } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
 import { assertServiceToken, getVisibleTask } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 import { appendTaskEvent } from "./lib/taskEvents";

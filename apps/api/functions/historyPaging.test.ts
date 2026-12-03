@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 import { loadEarlier, mergeHistory, MESSAGE_WINDOW, type EarlierPage } from "./lib/historyPaging";
 
@@ -15,7 +15,7 @@ const modules = import.meta.glob("./**/*.ts");
 const THREAD_SIZE = 3000;
 
 async function seedThread(count = THREAD_SIZE) {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
     const taskId = await ctx.db.insert("tasks", { projectId, title: "T", command: "do", status: "running" });
@@ -111,7 +111,7 @@ describe("history paging (D12)", () => {
   });
 
   test("a conversation scope outline lists that thread's turns only", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const ids = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
       const mine = await ctx.db.insert("conversations", { projectId, kind: "project", status: "active", createdAt: 1 });
@@ -125,7 +125,7 @@ describe("history paging (D12)", () => {
   });
 
   test("task events page by sequence down to the first event", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
       const taskId = await ctx.db.insert("tasks", { projectId, title: "T", command: "do", status: "running" });

@@ -1,8 +1,8 @@
 
 import { useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Plus } from "lucide-react";
-import { useMutation, useQuery } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useMutation, useQuery } from "convex/react";
+import { api } from "../../../api/functions/_generated/api";
 import { projectHref } from "@/lib/threadTree";
 import { useRouter } from "@/lib/spaRouter";
 import ProjectAvatar, { projectTileSurface } from "../shell/ProjectAvatar";

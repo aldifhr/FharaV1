@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { loadPromptSkills } from "./skillLibrary";
 import {
@@ -32,7 +32,7 @@ import { buildRepoToolProtocol } from "./lib/prompts/chat";
 
 const modules = import.meta.glob("./**/*.ts");
 
-type T = ReturnType<typeof runtimeTest>;
+type T = ReturnType<typeof convexTest>;
 
 async function agent(t: T, role: string, extra: Record<string, unknown> = {}) {
   return await t.run((ctx) =>
@@ -46,7 +46,7 @@ async function promptSkills(t: T, agentId: string) {
 
 describe("versions", () => {
   test("create → v1, edit → v2, no-op edit → no version, history newest first", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const skillId = await t.mutation(api.skills.create, { name: "Lint", instructions: "run lint" });
     expect((await t.query(api.skills.get, { skillId }))?.version).toBe(1);
 
@@ -68,7 +68,7 @@ describe("versions", () => {
   });
 
   test("diff between versions and against current", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const skillId = await t.mutation(api.skills.create, { name: "D", instructions: "a\nb\nc" });
     await t.mutation(api.skills.update, { skillId, instructions: "a\nB\nc\nd", description: "new" });
     const diff = await t.query(api.skills.diff, { skillId, from: 1, to: 2 });
@@ -87,7 +87,7 @@ describe("versions", () => {
   });
 
   test("rollback writes a NEW version with the old content and is audited", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const skillId = await t.mutation(api.skills.create, { name: "R", instructions: "v1 text", tags: ["x"] });
     await t.mutation(api.skills.update, { skillId, name: "R2", instructions: "v2 text", tags: [] });
     const { version } = await t.mutation(api.skills.rollback, { skillId, version: 1 });
@@ -106,7 +106,7 @@ describe("versions", () => {
   });
 
   test("a pre-v2 skill gets a baseline version before its first edit; backfill is idempotent", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const legacy = await t.run((ctx) =>
       ctx.db.insert("skills", { name: "Old", description: "", instructions: "old body", createdAt: 1, updatedAt: 1 })
     );
@@ -126,7 +126,7 @@ describe("versions", () => {
   });
 
   test("pin a version: the agent runs it; unpin follows latest; detaching drops the pin", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const fe = await agent(t, "frontend");
     const skillId = await t.mutation(api.skills.create, { name: "P", instructions: "first" });
     await t.mutation(api.agents.setSkills, { agentId: fe, skillIds: [skillId] });
@@ -152,7 +152,7 @@ describe("versions", () => {
   });
 
   test("remove deletes history and pins", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const fe = await agent(t, "frontend");
     const skillId = await t.mutation(api.skills.create, { name: "Gone", instructions: "x" });
     await t.mutation(api.agents.setSkills, { agentId: fe, skillIds: [skillId] });
@@ -181,7 +181,7 @@ describe("dependencies", () => {
   });
 
   test("assigning a skill pulls in what it requires, with a warning", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const fe = await agent(t, "frontend");
     const base = await t.mutation(api.skills.create, { name: "Base", instructions: "base" });
     const mid = await t.mutation(api.skills.create, { name: "Mid", instructions: "mid", requires: [base] });
@@ -203,7 +203,7 @@ describe("dependencies", () => {
   });
 
   test("removing a required skill is allowed but warns; it is not silently re-added", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const fe = await agent(t, "frontend");
     const base = await t.mutation(api.skills.create, { name: "Base", instructions: "base" });
     const top = await t.mutation(api.skills.create, { name: "Top", instructions: "top", requires: [base] });
@@ -216,7 +216,7 @@ describe("dependencies", () => {
   });
 
   test("requires: self, cycles and unknown ids are rejected; new deps reach agents already using it", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const fe = await agent(t, "frontend");
     const a = await t.mutation(api.skills.create, { name: "A", instructions: "a" });
     const b = await t.mutation(api.skills.create, { name: "B", instructions: "b", requires: [a] });
@@ -272,7 +272,7 @@ describe("permissions (advisory only)", () => {
   });
 
   test("assigning a skill that needs run_command to QA warns and grants nothing", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const qa = await agent(t, "qa", { supportedTools: ["read_file"] });
     const backend = await agent(t, "backend", { supportedTools: ["read_file", "write_file", "run_command"] });
     const skillId = await t.mutation(api.skills.create, {
@@ -405,7 +405,7 @@ describe("on-demand loading", () => {
   });
 
   test("chat context: on_demand gets an index, inline stays inline, every agent can load the library", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const skillId = await t.mutation(api.skills.create, { name: "Guide", description: "How we work", instructions: "full guide text" });
     await t.mutation(api.skills.create, { name: "Release", description: "Release steps", instructions: "release body" });
     const cto = await agent(t, "cto", { skillIds: [skillId], skillLoading: "on_demand" });
@@ -430,7 +430,7 @@ describe("on-demand loading", () => {
   });
 
   test("agents.update sets and resets skillLoading", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const id = await agent(t, "designer");
     await t.mutation(api.agents.update, { agentId: id, name: "designer", role: "designer", systemPrompt: "", skillLoading: "on_demand" });
     expect((await t.run((ctx) => ctx.db.get(id)))?.skillLoading).toBe("on_demand");

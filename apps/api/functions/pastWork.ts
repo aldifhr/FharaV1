@@ -8,10 +8,10 @@
  * it, so another project's task or message is never returned; a personal
  * chat message carries no projectId and so never matches either.
  */
-import { v } from "@fhara/runtime/values";
-import { action, internalQuery, type QueryCtx } from "@fhara/runtime/functions";
-import { internal } from "@fhara/runtime/api";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { v } from "convex/values";
+import { action, internalQuery, type QueryCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertServiceToken } from "./lib/authz";
 import {
   clampPastWorkLimit,

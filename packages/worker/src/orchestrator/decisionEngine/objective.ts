@@ -239,12 +239,33 @@ export function reviewQaInFlight(
 }
 
 /**
+ * A planned (not dynamic) subtask other than the settled one has not settled.
+ * The objective describes the whole plan, so a node that finished early in a
+ * multi-node plan is not evidence that the plan's remaining work is missing:
+ * evaluating now would report the pending code_change as unmet and replan the
+ * plan away before its own scheduler could run it.
+ */
+export function plannedWorkPending(
+  plan: DecisionContext["plan"],
+  dynamicKeys: ReadonlySet<string>,
+  completedKeys: ReadonlySet<string>,
+  nodeKey: string
+): boolean {
+  return plan.subtasks.some(
+    (candidate) =>
+      candidate.key !== nodeKey && !dynamicKeys.has(candidate.key) && !completedKeys.has(candidate.key)
+  );
+}
+
+/**
  * The runner's objective override (plan 013 step 5). Only a node that
  * EXECUTED in this run may be judged: a node skipped as "Previously
  * completed" on resume / recovery has no execution this run, and judging it
  * against rebuilt in-memory evidence would fabricate a verdict. While a
  * review or QA loop is in flight its open findings are expected, so the
- * objective is not judgeable either.
+ * objective is not judgeable either. A node that completed while planned
+ * work is still pending is deferred too: the plan's later nodes are the
+ * evidence the evaluation is waiting for, not a missing result.
  */
 export function judgeObjective(input: ObjectiveJudgeInput): ObjectiveJudgment {
   const { context, nodeKey } = input;
@@ -259,7 +280,8 @@ export function judgeObjective(input: ObjectiveJudgeInput): ObjectiveJudgment {
     const missing = [`${nodeKey}: code_change completed with no applied file change`];
     return { source: "empty_code_change", state: { met: false, missing, evidence: [] }, unmet: { missing, evidence: [] } };
   }
-  if (!input.executed || input.inStageLoop || reviewQaInFlight(context.plan, input.dynamicKeys, context.completedKeys)) {
+  const pending = input.completed && plannedWorkPending(context.plan, input.dynamicKeys, context.completedKeys, nodeKey);
+  if (!input.executed || input.inStageLoop || pending || reviewQaInFlight(context.plan, input.dynamicKeys, context.completedKeys)) {
     return {
       source: "deferred",
       state: {

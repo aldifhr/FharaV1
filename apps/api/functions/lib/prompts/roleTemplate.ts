@@ -1,7 +1,7 @@
 /**
  * Role prompt templates as agent instructions: which template a role uses,
  * whether a stored prompt is an unedited seed, and the create-form prefill.
- * Pure — imported by FharaRuntime (sync, reset), the web app and tests.
+ * Pure — imported by Convex (sync, reset), the web app and tests.
  */
 import { LEGACY_ROLE_SUCCESSORS, ROLES, ROLE_KEYS, isRoleKey, normalizeRoleKey, type RoleKey } from "../roles";
 import { AGENT_SEED_PROMPTS, PREVIOUS_SEED_PROMPTS } from "./agents";

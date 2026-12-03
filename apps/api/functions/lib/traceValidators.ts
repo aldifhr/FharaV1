@@ -1,8 +1,8 @@
 /**
- * FharaRuntime validators for plan 025 (requirements traceability, execution
+ * Convex validators for plan 025 (requirements traceability, execution
  * observations). The pure shapes live in requirements.ts / observations.ts.
  */
-import { v } from "@fhara/runtime/values";
+import { v } from "convex/values";
 
 export const requirementValidator = v.object({
   id: v.string(),

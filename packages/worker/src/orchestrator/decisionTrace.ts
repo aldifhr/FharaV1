@@ -14,6 +14,10 @@ const REASON_CODES = [
   // Plan 019: the model proposed a write kind without a capability the agent
   // registry offers, so the read-only fallback stands (fail closed).
   "CAPABILITY_NOT_OFFERED",
+  // The model read the request as one that changes code it then answered
+  // read-only ("ganti aja deh jadi orange"): the write kind stands, so the
+  // task cannot report done with no file changed.
+  "READ_ONLY_DOWNGRADE_REFUSED",
   // Plan 019: the reply held no JSON object (LLM_INVALID), or held one that
   // does not match the classifier schema (LLM_SCHEMA_MISMATCH), so the
   // read-only fallback stands. Two codes, because the fix differs.

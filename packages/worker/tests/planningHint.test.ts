@@ -168,13 +168,18 @@ describe("conversation reply owner", () => {
 
   it("a conversation plan routes the reply node to the hint's role", () => {
     const command = "hello";
-    const plan = heuristicPlan({ command, classification: classifyCommand(command), agents: team, policy, routingHint: { source: "route", role: "frontend" } });
+    // The deterministic layer no longer reads a greeting as a conversation
+    // (the semantic classifier decides); a conversation plan still routes the
+    // reply to the hinted owner.
+    const classification = base({ kind: "conversation", strategy: "direct", suggestedCapabilities: ["documentation-support"] });
+    const plan = heuristicPlan({ command, classification, agents: team, policy, routingHint: { source: "route", role: "frontend" } });
     expect(plan.subtasks.map((s) => s.capability)).toEqual(["frontend-development"]);
   });
 
   it("a conversation plan never hands an unserved reply to the CTO", () => {
     const command = "hello";
-    const plan = heuristicPlan({ command, classification: classifyCommand(command), agents: [cto], policy });
+    const classification = base({ kind: "conversation", strategy: "direct", suggestedCapabilities: ["documentation-support"] });
+    const plan = heuristicPlan({ command, classification, agents: [cto], policy });
     expect(plan.subtasks.map((s) => s.capability)).toEqual([UNROUTED_CONVERSATION_CAPABILITY]);
   });
 });

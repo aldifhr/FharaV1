@@ -1,9 +1,9 @@
 
 import { usePathname, useSearchParams } from "@/lib/spaRouter";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { useQuery } from "@fhara/runtime/react";
+import { useQuery } from "convex/react";
 import { Menu, PanelLeftClose, PanelLeftOpen, Settings as SettingsIcon, X } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../api/functions/_generated/api";
 import CommandMenu from "./CommandMenu";
 import { useNewProject } from "./NewProject";
 import { useSettings } from "./Settings";
@@ -12,7 +12,6 @@ import ProjectRail from "./sidebar/ProjectRail";
 import WorkspaceNav from "./sidebar/WorkspaceNav";
 import { Logo, SearchBox, SidebarHeader, useShellChords } from "./sidebar/SidebarChrome";
 import ThreadList from "./thread/ThreadList";
-import { useOptionalWorkspace } from "@/app/WorkspaceContext";
 import { sidebarScope, sidebarThreadsProject } from "@/lib/sidebarScope";
 import { useUiPref } from "@/lib/uiPrefs";
 
@@ -46,7 +45,6 @@ export default function Sidebar({
   const searchParams = useSearchParams();
   const { openNewProject } = useNewProject();
   const { openSettings } = useSettings();
-  const workspace = useOptionalWorkspace();
   const agents = useQuery(api.agents.list, {}) as { _id: string }[] | undefined;
   const projects = useQuery(api.projects.list, {}) as { _id: string; name: string }[] | undefined;
 

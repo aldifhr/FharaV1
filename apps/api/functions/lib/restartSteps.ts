@@ -1,11 +1,11 @@
 /**
- * G4 restart continuation: the FharaRuntime readers behind it. The run context
+ * G4 restart continuation: the Convex readers behind it. The run context
  * carries the recorded tool steps of every cut-off subtask (and the
  * earlier continuations the loop guard counts). Pure logic lives in
  * `restartContinuation.ts`.
  */
-import type { QueryCtx } from "@fhara/runtime/functions";
-import type { Doc, Id } from "@fhara/runtime/data";
+import type { QueryCtx } from "../_generated/server";
+import type { Doc, Id } from "../_generated/dataModel";
 import {
   SUBTASK_CONTINUED_EVENT,
   SUBTASK_STEP_EVENT_TYPES,

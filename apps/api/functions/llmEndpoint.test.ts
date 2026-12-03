@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import {
   describeEndpoint,
@@ -197,7 +197,7 @@ describe("reviewer fallback model", () => {
   });
 
   test("a primary that 404s falls back to the next model in the global list (retired per-agent fields ignored)", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { messageId } = await t.run(async (ctx) => {
       const now = Date.now();
       const primary = await ctx.db.insert("llmProviders", {
@@ -237,7 +237,7 @@ describe("reviewer fallback model", () => {
 
   test("L4: the Reviewer's project tier goes first only with FHARA_LLM_ROLE_OVERRIDE on", async () => {
     const run = async (override: string | null) => {
-      const t = runtimeTest(schema, modules);
+      const t = convexTest(schema, modules);
       const { messageId } = await t.run(async (ctx) => {
         const now = Date.now();
         const primary = await ctx.db.insert("llmProviders", {
@@ -274,7 +274,7 @@ describe("reviewer fallback model", () => {
   });
 
   test("when every model fails, the stored error names kind and host (no key)", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { messageId } = await t.run(async (ctx) => {
       const now = Date.now();
       const primary = await ctx.db.insert("llmProviders", {

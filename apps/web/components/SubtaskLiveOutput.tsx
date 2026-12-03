@@ -1,7 +1,7 @@
 
 import { useLayoutEffect, useRef } from "react";
-import { useQuery } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useQuery } from "convex/react";
+import { api } from "../../api/functions/_generated/api";
 import { useUiPref } from "@/lib/uiPrefs";
 
 /** Lines kept in the DOM; the box shows about six and scrolls the rest. */

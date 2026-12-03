@@ -7,9 +7,9 @@
  * Theme tokens only, divide-y list, no pills.
  */
 import { useEffect, useMemo, useState } from "react";
-import { useAction, useQuery } from "@fhara/runtime/react";
+import { useAction, useQuery } from "convex/react";
 import { BookOpen, Check, Download, Layers, RefreshCw, Search } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import Modal from "@/components/Modal";
 import { useToast } from "@/components/Toasts";
 import { HEADER_ACTION, PageHeader } from "@/components/ui/page-header";

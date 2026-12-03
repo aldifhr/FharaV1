@@ -8,16 +8,16 @@
  * the role system entirely; the sync no longer disables or retires them.
  * Old stored agents with those roles are simply ignored by the sync.
  */
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { internal } from "@fhara/runtime/api";
+import { internal } from "./_generated/api";
 import schema from "./schema";
 import { syncedTools } from "./agents";
 import { AGENT_SEED_PROMPTS, PREVIOUS_SEED_PROMPTS } from "./lib/prompts/agents";
 import { FIXED_TEAM_SEED_ORDER } from "./lib/roles";
 
 const modules = import.meta.glob("./**/*.ts");
-const makeT = () => runtimeTest(schema, modules);
+const makeT = () => convexTest(schema, modules);
 
 describe("syncedTools", () => {
   test("always returns null — no tool migrations remain after retired-role removal", () => {
@@ -129,7 +129,7 @@ describe("fixed-team sync: unedited seed prompts and fresh seeds", () => {
     expect(tools("qa")).not.toContain("write_file");
     expect(tools("cto")).not.toContain("write_file");
     expect(tools("designer")).toEqual(["read_file"]);
-    expect(tools("growth")).toEqual(["read_file"]);
+    expect(tools("growth")).toEqual(["read_file", "web_reach"]);
     expect(agents.filter((agent) => agent.role === "designer")).toHaveLength(1);
     expect(agents.filter((agent) => agent.role === "growth")).toHaveLength(1);
     expect(agents.map((agent) => agent.role)).toContain("devops");

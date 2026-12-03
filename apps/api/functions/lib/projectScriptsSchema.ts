@@ -1,4 +1,4 @@
-import { v } from "@fhara/runtime/values";
+import { v } from "convex/values";
 
 /**
  * GOAT G9 (+ threadbear T6): one `projects.scripts` field for the project's
@@ -9,7 +9,7 @@ import { v } from "@fhara/runtime/values";
  * script is stored as argv and must equal one of the entries below element
  * for element. No shell, no prefixes, no free-form strings, so a stored
  * script can never become `npm ci && curl …`. Pure (no Node APIs): the
- * FharaRuntime mutation, the worker and the Settings UI all read it.
+ * Convex mutation, the worker and the Settings UI all read it.
  */
 export type ProjectScriptKind = "setup" | "check";
 

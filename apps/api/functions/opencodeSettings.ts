@@ -10,10 +10,10 @@
  * `provider/model` id the CLI resolves with its own credentials. The worker
  * reads it through the run context.
  */
-import { mutation, query } from "@fhara/runtime/functions";
-import type { GenericMutationCtx, GenericQueryCtx } from "@fhara/runtime/server";
-import type { DataModel } from "@fhara/runtime/data";
-import { v } from "@fhara/runtime/values";
+import { mutation, query } from "./_generated/server";
+import type { GenericMutationCtx, GenericQueryCtx } from "convex/server";
+import type { DataModel } from "./_generated/dataModel";
+import { v } from "convex/values";
 import { normalizeOpencodeModel } from "./agents";
 import { isOpencodeConnection } from "./lib/opencodeProvider";
 import { assertRegistryWriteAccess } from "./lib/authz";

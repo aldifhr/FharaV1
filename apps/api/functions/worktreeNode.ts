@@ -1,12 +1,12 @@
 "use node";
 
-import { internalAction, type ActionCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { internalAction, type ActionCtx } from "./_generated/server";
+import { v } from "convex/values";
 import { execFileSync } from "node:child_process";
 import * as os from "node:os";
 import { realpathSync, rmSync, rmdirSync } from "node:fs";
 import * as path from "node:path";
-import { internal } from "@fhara/runtime/api";
+import { internal } from "./_generated/api";
 import { buildChildEnv } from "./lib/childEnv";
 import { gitIdentity, gitIdentityArgs } from "./lib/gitIdentity";
 import { settingFrom } from "./lib/appSettings";
@@ -18,7 +18,7 @@ import { ensureWorktreesExcluded } from "./lib/gitInit";
 import { buildBranchPatch, type GitRun } from "./lib/diffPatch";
 import { deleteTaskCheckpointRefs, removeTaskGitState } from "./lib/checkpointRefs";
 import { captureWorktreeSnapshot, pruneWorktreeSnapshots, type WorktreeSnapshot } from "./lib/checkpointRestore";
-import type { Id } from "@fhara/runtime/data";
+import type { Id } from "./_generated/dataModel";
 
 // execFile, not a shell string: branch names, paths and the identity
 // (`user.name=Some Name`) are passed as argv, never re-split or interpreted.

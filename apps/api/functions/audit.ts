@@ -1,5 +1,5 @@
-import { internalMutation, internalQuery } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { internalMutation, internalQuery } from "./_generated/server";
+import { v } from "convex/values";
 import { getVisibleTask, assertProjectAccess } from "./lib/authz";
 import { insertAudit } from "./lib/auditChain";
 

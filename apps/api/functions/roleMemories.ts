@@ -1,6 +1,6 @@
-import { internalMutation, mutation, query } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { internalMutation, mutation, query } from "./_generated/server";
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertProjectAccess } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 import { validateMemoryInput } from "./lib/memory";

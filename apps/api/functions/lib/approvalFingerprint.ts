@@ -4,7 +4,7 @@
  * Adapted from DiscoClaw/discoclaw@24c8ae6 src/discord/destructive-confirmation.ts
  * (`stableStringify` + `actionFingerprint`, and the 10-minute confirmation
  * TTL). MIT, © 2025 David Marsh (THIRD_PARTY_NOTICES.md). Changed by Fhara:
- * Web Crypto (works in FharaRuntime and the browser), the fingerprint covers the
+ * Web Crypto (works in Convex and the browser), the fingerprint covers the
  * approval's shown fields, and the TTL runs from when the client showed it.
  *
  * A decision that carries a fingerprint is refused when the approval no

@@ -8,7 +8,7 @@
  * only the reading of it — plus the facts a person needs: who has it, what it
  * waits on, what changed and what QA evidence exists.
  *
- * Pure TypeScript (no FharaRuntime, no DOM), so the board query and the web
+ * Pure TypeScript (no Convex, no DOM), so the board query and the web
  * board read one rule and it is unit tested.
  */
 

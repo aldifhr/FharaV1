@@ -22,10 +22,10 @@
  * Firing is the user's standing command, the same as the clock: it creates a
  * task or sends a chat message; chat itself still never starts a task.
  */
-import { action, httpAction, internalMutation, internalQuery, mutation } from "@fhara/runtime/functions";
-import { internal } from "@fhara/runtime/api";
-import { v } from "@fhara/runtime/values";
-import type { Id } from "@fhara/runtime/data";
+import { action, httpAction, internalMutation, internalQuery, mutation } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { assertProjectAccess } from "./lib/authz";
 import { loadAutomationHold } from "./lib/automationHold";
 import { recordAudit } from "./lib/recordAudit";

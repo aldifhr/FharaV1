@@ -3,7 +3,7 @@
  *
  *   npm run skills:builtin
  *
- * FharaRuntime cannot read files at run time, so the built-in skill text is
+ * Convex cannot read files at run time, so the built-in skill text is
  * bundled as a generated module. builtinSkills.test.ts fails when the
  * generated file and the SKILL.md sources drift apart.
  */

@@ -1,9 +1,9 @@
 
 import { Suspense, useMemo, useState } from "react";
 import { Link, useSearchParams } from "@/lib/spaRouter";
-import { useQuery } from "@fhara/runtime/react";
+import { useQuery } from "convex/react";
 import { AlertTriangle, ArrowUpRight, GitMerge, GitPullRequest, Layers, Search } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import AppShell from "@/components/shell/AppShell";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusTag, type StatusTone } from "@/components/ui/status-tag";

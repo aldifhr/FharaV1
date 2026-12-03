@@ -1,7 +1,7 @@
 /**
  * Org chart: the fixed roles as a tree (CTO at the top, every other fixed
  * role under it, in the role registry's display order), plus one node per
- * agent whose stored role is not a fixed role. Pure (no FharaRuntime APIs).
+ * agent whose stored role is not a fixed role. Pure (no Convex APIs).
  *
  * A fixed role with no agent shows as a vacant node. Retired, disabled
  * agents (syncFixedTeam's retired roles) are left out; a retired agent

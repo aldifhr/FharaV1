@@ -1,6 +1,6 @@
 /**
  * Parity: the chat copy of run-request detection
- * (apps/api/functions/lib/chat/runRequest.ts — FharaRuntime cannot import worker code)
+ * (apps/api/functions/lib/chat/runRequest.ts — Convex cannot import worker code)
  * must agree with the worker classifier (detectRunCommands). When this fails,
  * update the api mirror. Plan 024 removed the command allowlist both sides
  * mirrored, so only the wording rules are compared now.

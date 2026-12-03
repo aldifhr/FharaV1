@@ -1,5 +1,5 @@
 /**
- * O4 issue → draft task intake: pure rules (no FharaRuntime functions here).
+ * O4 issue → draft task intake: pure rules (no Convex functions here).
  *
  * The author filter (only issues the connected GitHub user opened) follows
  * VocanicZ/Harness@edcf03d scripts/issuelib.py:492-517 (MIT, © 2026

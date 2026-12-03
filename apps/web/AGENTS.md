@@ -13,7 +13,7 @@ app/              routes: /, /project/[projectId], /tasks,
 app/api/          server-side routes (llm-providers, project-files, …)
 components/       feature components (ChatPanel, TaskBoard, TaskThreadPanel, Settings, …)
 components/ui/    shared primitives
-lib/runtime.tsx    Fhara runtime provider/client bootstrap
+src/main.tsx      ConvexProvider + ConvexReactClient bootstrap
 ```
 
 Every page segment ships a boundary: `app/error.tsx` (route errors),
@@ -24,7 +24,7 @@ nested boundary only when a page needs different copy, not by default.
 ## Data access
 
 - Read with `useQuery(api.<module>.<fn>, args)` and write with
-  `useMutation(api.<module>.<fn>)` from `runtime/react`. Import `api` from the
+  `useMutation(api.<module>.<fn>)` from `convex/react`. Import `api` from the
   generated client — do not build function names from strings.
 - Never call a `internal*` function from the browser; it does not exist there.
 - Provider administration (`llmProviders` create/update/remove) is token-gated
@@ -52,18 +52,19 @@ nested boundary only when a page needs different copy, not by default.
 ## Client/worker boundaries
 
 The UI never executes a task, never runs an agent, and never touches a
-workspace file. It reads Fhara runtime state and writes intent (create task, approve,
+workspace file. It reads Convex state and writes intent (create task, approve,
 cancel, edit agent). Anything that needs a file, a shell, or a provider call
 belongs to `packages/worker`.
 
 `app/api/*` routes have no session; the app is single-user local by design.
-They are served by `packages/runtime/src/http/webApi.ts` on the backend, so
-there is no middleware layer: each handler guards itself with
+They are served by the `fhara-api-routes` plugin in `vite.config.mts` (dev and
+preview), which loads each `app/api/<name>/route.ts`; the filesystem is the
+route list. Each handler guards itself with
 `rejectUnsafeRequest` (`lib/apiGuard.ts`, on top of `lib/requestGuard.ts` —
-allowed Host, same-origin writes). Both servers bind 127.0.0.1
-(`vite.config.mts`, `packages/runtime/src/server.ts`). Every mutating route
-must call `rejectUnsafeRequest` and, if it uses `FHARA_SERVICE_TOKEN`, forward
-a fixed list of fields (`lib/proxyArgs.ts`), never the raw body.
+allowed Host, same-origin writes). Vite binds 127.0.0.1
+(`vite.config.mts`). Every mutating route must call `rejectUnsafeRequest`
+and, if it uses `FHARA_SERVICE_TOKEN`, forward a fixed list of fields
+(`lib/proxyArgs.ts`), never the raw body.
 `app/api/project-files` takes a `projectId` and resolves
 the workspace server-side (`lib/projectFilesPolicy.ts`). There is no
 terminal route; shell work belongs to the worker. Do not present any of

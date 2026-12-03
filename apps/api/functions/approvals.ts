@@ -1,5 +1,5 @@
-import { query, mutation } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { query, mutation } from "./_generated/server";
+import { v } from "convex/values";
 import { assertProjectAccess, canViewProject, getAccessibleConversation, getViewerId, getVisibleTask } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 import { onPlanApproved, onPlanRejected } from "./planReview";

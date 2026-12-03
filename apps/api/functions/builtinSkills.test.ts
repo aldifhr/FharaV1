@@ -4,9 +4,9 @@
  * attaches each role's defaults once per agent; user deletes, detaches and
  * edits are never undone by a later sync.
  */
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { internal } from "@fhara/runtime/api";
+import { internal } from "./_generated/api";
 import schema from "./schema";
 import { BUILTIN_SKILLS, builtinSkillKeysForRole } from "./lib/builtinSkills";
 import { installedIndex, catalogKey, BUILTIN_CATALOG_REPO, builtinCatalogPath } from "./lib/skillCatalog";
@@ -14,7 +14,7 @@ import { formatSkillsSection, SKILLS_PROMPT_BUDGET } from "./lib/skills";
 import { ROLE_KEYS } from "./lib/roles";
 
 const modules = import.meta.glob("./**/*.ts");
-const makeT = () => runtimeTest(schema, modules);
+const makeT = () => convexTest(schema, modules);
 
 async function agentByRole(t: ReturnType<typeof makeT>, role: string) {
   return await t.run(async (ctx) => (await ctx.db.query("agents").collect()).find((a) => a.role === role)!);
@@ -33,9 +33,9 @@ describe("built-in skill metadata", () => {
       expect(skill.roles.length).toBeGreaterThan(0);
       if (skill.upstream) expect(["MIT", "Apache-2.0"]).toContain(skill.upstream.license);
     }
-    // Designer has design guidance in its prompt; the
-    // built-in design skills stay on Frontend, which implements the UI.
-    expect(builtinSkillKeysForRole("designer")).toEqual([]);
+    // Designer carries the motion skills: it decides motion, and the Frontend
+    // budget is already full while QA's leaves no room for a review skill.
+    expect(builtinSkillKeysForRole("designer")).toEqual(["motion-design", "motion-review"]);
     expect(builtinSkillKeysForRole("frontend")).toEqual([
       "design-system-detection",
       "frontend-design",
@@ -52,7 +52,7 @@ describe("built-in skill metadata", () => {
       "web-interface-guidelines",
       "review-checklist",
     ]);
-    expect(builtinSkillKeysForRole("cto")).toEqual(["fhara-mcp"]);
+    expect(builtinSkillKeysForRole("cto")).toEqual([]);
     expect(builtinSkillKeysForRole("frontend").slice(-2)).toEqual(["fhara-discipline", "review-checklist"]);
   });
 
@@ -102,7 +102,7 @@ describe("built-in skill seeding", () => {
       "review-checklist",
     ]);
     expect(await skillNames(t, (await agentByRole(t, "backend")).skillIds)).toEqual(["fhara-discipline", "review-checklist"]);
-    expect(await skillNames(t, (await agentByRole(t, "cto")).skillIds)).toEqual(["fhara-mcp"]);
+    expect(await skillNames(t, (await agentByRole(t, "cto")).skillIds)).toEqual([]);
 
     // The user edits one, deletes another and detaches a third from Frontend.
     const byKey = new Map(seeded.map((s) => [s.builtin!, s._id]));

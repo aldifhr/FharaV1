@@ -1,8 +1,8 @@
 
 import { useMemo, useState } from "react";
-import { useQuery } from "@fhara/runtime/react";
+import { useQuery } from "convex/react";
 import { FileDiff } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../../api/functions/_generated/api";
 import type { ChangesCardData } from "@/api/functions/cardTypes";
 import DiffCard from "../../DiffCard";
 import { CARD_SURFACE, MUTED } from "./primitives";

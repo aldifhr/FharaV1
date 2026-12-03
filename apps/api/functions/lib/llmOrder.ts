@@ -7,7 +7,7 @@
  * existed have no position and keep the old order after the positioned
  * ones: connection priority (lower first), then weight (heavier first).
  *
- * Pure module (no FharaRuntime import): backend chat (lib/chat/llm.ts) and the
+ * Pure module (no Convex import): backend chat (lib/chat/llm.ts) and the
  * worker resolver (packages/worker/src/llm/resolver.ts) both order the
  * pool through `orderPoolPairs`, so a chat reply and a task call walk the
  * same list.

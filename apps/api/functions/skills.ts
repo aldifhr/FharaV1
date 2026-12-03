@@ -7,10 +7,10 @@ import {
   type ActionCtx,
   type MutationCtx,
   type QueryCtx,
-} from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import { internal } from "@fhara/runtime/api";
-import type { Doc, Id } from "@fhara/runtime/data";
+} from "./_generated/server";
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertAgentAccess, assertRegistryWriteAccess, getViewerId } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 import { versionRow } from "./skillLibrary";
@@ -592,7 +592,7 @@ export const rollback = mutation({
 
 /**
  * Snapshot every skill that has no history yet as version 1. Idempotent;
- * the first edit/import does the same lazily. `npx runtime run skills:backfillVersions`.
+ * the first edit/import does the same lazily. `npx convex run skills:backfillVersions`.
  */
 export const backfillVersions = mutation({
   args: {},
@@ -696,7 +696,7 @@ export const setPin = mutation({
 /**
  * Idempotent starter set: inserts the default skills only when the library
  * is empty, so it never resurrects skills the user deleted one by one and
- * never duplicates. `npx runtime run skills:seedDefaults`, or the empty-state
+ * never duplicates. `npx convex run skills:seedDefaults`, or the empty-state
  * button on /library.
  */
 export const seedDefaults = mutation({

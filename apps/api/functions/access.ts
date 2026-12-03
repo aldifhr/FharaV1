@@ -1,5 +1,5 @@
-import { internalQuery } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { internalQuery } from "./_generated/server";
+import { v } from "convex/values";
 import { assertProjectAccess } from "./lib/authz";
 
 /**

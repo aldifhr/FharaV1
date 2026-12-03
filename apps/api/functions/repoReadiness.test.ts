@@ -6,9 +6,9 @@
  * detection never assumes `master`. (Real-git and Windows-path cases:
  * packages/worker/tests/gitInitLane.test.ts.)
  */
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { internal } from "@fhara/runtime/api";
+import { internal } from "./_generated/api";
 import schema from "./schema";
 import { classifyTaskHold, holdNoticeText } from "./lib/providerHold";
 import { checkRepoReadiness, classifyRepoHold, NO_COMMITS_MESSAGE, NOT_GIT_MESSAGE, plainServerError } from "./lib/repoReadiness";
@@ -55,7 +55,7 @@ describe("repo readiness", () => {
   });
 });
 
-async function seedRunning(t: ReturnType<typeof runtimeTest>) {
+async function seedRunning(t: ReturnType<typeof convexTest>) {
   return await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "D:\\CODE\\taskmanagement" });
     const taskId = await ctx.db.insert("tasks", {
@@ -73,7 +73,7 @@ async function seedRunning(t: ReturnType<typeof runtimeTest>) {
 
 describe("repo hold lifecycle", () => {
   test("a non-git root holds the task with the plain line, no auto-resume, no thrown error", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { taskId } = await seedRunning(t);
     const result = await t.mutation(internal.orchestration.completeTask, { taskId, status: "failed", errorMessage: NOT_GIT_MESSAGE, workerId: "w1" });
     expect(result).toMatchObject({ applied: true, status: "paused", held: true });
@@ -85,14 +85,14 @@ describe("repo hold lifecycle", () => {
   });
 
   test("an unborn HEAD holds the same way", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { taskId } = await seedRunning(t);
     await t.mutation(internal.orchestration.completeTask, { taskId, status: "failed", errorMessage: NO_COMMITS_MESSAGE, workerId: "w1" });
     expect((await t.run((ctx) => ctx.db.get(taskId)))?.hold).toMatchObject({ kind: "repo", reason: NO_COMMITS_MESSAGE });
   });
 
   test("after Initialize git the held task and an old raw-error failure are re-queued; others are untouched", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, taskId } = await seedRunning(t);
     await t.mutation(internal.orchestration.completeTask, { taskId, status: "failed", errorMessage: NOT_GIT_MESSAGE, workerId: "w1" });
     const { oldFail, otherFail } = await t.run(async (ctx) => {

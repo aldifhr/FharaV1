@@ -1,14 +1,14 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
 
 describe("search.global agent scoping", () => {
   test("returns only agents that belong to a visible project", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { visibleAgent } = await t.run(async (ctx) => {
       const visibleAgent = await ctx.db.insert("agents", { name: "Alpha dev", role: "developer", status: "idle" });
       const hiddenAgent = await ctx.db.insert("agents", { name: "Alpha secret", role: "developer", status: "idle" });
@@ -32,7 +32,7 @@ describe("search.global agent scoping", () => {
   });
 
   test("an owner sees the agents of their own project", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const agentId = await t.run(async (ctx) => {
       const agentId = await ctx.db.insert("agents", { name: "Beta", role: "qa", status: "idle" });
       await ctx.db.insert("projects", { name: "Mine", workspacePath: "/tmp/m", ownerId: "user-1", agentIds: [agentId] });

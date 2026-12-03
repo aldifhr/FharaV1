@@ -1,10 +1,10 @@
 /**
- * FharaRuntime validators for the plan 022 shapes (subtask contract, gate
+ * Convex validators for the plan 022 shapes (subtask contract, gate
  * results, escalation, model tiers). Kept apart from the pure helpers in
- * subtaskContract.ts / modelTiers.ts so those stay free of FharaRuntime imports
+ * subtaskContract.ts / modelTiers.ts so those stay free of Convex imports
  * and can sit at the worker's foundation layer.
  */
-import { v } from "@fhara/runtime/values";
+import { v } from "convex/values";
 
 // ---------------------------------------------------------------------------
 

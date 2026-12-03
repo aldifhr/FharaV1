@@ -14,9 +14,9 @@
  * MIT License, Copyright (c) 2026 T3 Tools Inc., Copyright (c) 2026 goat-si
  * contributors. No code is copied. See THIRD_PARTY_NOTICES.md (## GOAT).
  */
-import { query } from "@fhara/runtime/functions";
-import { v, type Infer } from "@fhara/runtime/values";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { query } from "./_generated/server";
+import { v, type Infer } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertServiceToken } from "./lib/authz";
 import { taskStatus as taskStatusValidator, subtaskStatus } from "./schema";
 import { searchScope } from "./memories";

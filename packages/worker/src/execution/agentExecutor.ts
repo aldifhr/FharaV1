@@ -1734,10 +1734,8 @@ async function executeCodeChange(
   let scopeWarnings: string[] = [];
   if (draft.files.length > 0 && !signal.aborted) {
     const readCurrent = contentReader(workspacePath, (filePath) => input.getStagedChange?.(filePath) ?? input.fileChanges.find((change) => change.filePath === filePath));
-    const request = command;
     const checkScope = async (files: DraftFile[]) =>
       scopeViolations(
-        request,
         await Promise.all(
           files.slice(0, 5).map(async (file) => {
             const current = await readCurrent(file.filePath);
@@ -2018,7 +2016,7 @@ async function executeReview(
 async function executeQa(
   input: SubtaskExecutionInput
 ): Promise<SubtaskExecutionResult> {
-  const scope = qaScope(input.plan, input.command);
+  const scope = qaScope(input.plan);
   const visualRegression = scope.visual;
   const responsive = scope.responsive;
   const report = await runResponsiveQa(input.workspacePath, {
@@ -2043,39 +2041,31 @@ async function executeQa(
     },
   });
 
-  // Specific, not generic: name the URL that was actually checked, the
-  // checks that ran, and the mode (structural vs visual regression).
+  // One short line on the task: the URL that was actually checked, the
+  // count of checks that ran, and the ones that did not pass. The
+  // "requested" text, the full check list and the "executed checks cover
+  // only" boilerplate repeated into every report without adding a fact.
   // The URL comes from the "application reachable" check's details (the
   // resolved base URL, including qa.ts's own fallback) because the
   // threaded qaBaseUrl may be unset when no project URL is configured.
   // The "QA verdict: <verdict>" prefix is load-bearing — buildStateFromDb
-  // re-reads the verdict from this persisted output on resume.
+  // re-reads the verdict from this persisted output on resume — and
+  // "(deterministic checks only)" keeps a pass from reading as "the
+  // requested behaviour was verified" (QA audit P1-8).
   const passedCount = report.checks.filter((check) => check.status === "passed").length;
   const checked =
     report.checks.find((check) => check.label === "application reachable")?.details ??
     input.qaBaseUrl ??
     "the app";
-  // Name what was asked and be explicit about what the deterministic
-  // check actually covers, so a pass is never read as "the requested
-  // behaviour was verified" (QA audit P1-8).
-  const requested = (input.subtask.description || input.subtask.title || "").trim().slice(0, 400);
-  const assertionCount = input.subtask.qaAssertions?.length ?? 0;
-  const scopeNote = report.verdict === "blocked"
-    ? ""
-    : ` Executed checks cover only: page reachable, rendered with a visible body, no framework overlay, no console/page/network errors${
-        responsive
-          ? ", horizontal overflow at desktop, tablet and mobile widths"
-          : ", one structural pass with no viewport checks"
-      }${
-        visualRegression ? ", screenshot comparison" : ", no screenshot comparison"
-      }${assertionCount > 0 ? `, plus ${assertionCount} requirement-linked exact visible-text assertion(s)` : ". No task-specific criteria were asserted automatically."}`;
-  const summary = `QA verdict: ${report.verdict} — ${
+  const notPassed = report.checks
+    .filter((check) => check.status !== "passed")
+    .map((check) => `${check.label}=${check.status}`);
+  const summary =
     report.verdict === "blocked"
-      ? `QA could not run: ${report.blockedReason ?? "environment problem"}`
-      : `${passedCount}/${report.checks.length} checks ok on ${checked}: ${report.checks
-          .map((check) => `${check.label}=${check.status}`)
-          .join(", ")}`
-  }.${requested ? ` Requested: "${requested}".` : ""}${scopeNote}`;
+      ? `QA verdict: blocked — QA could not run: ${report.blockedReason ?? "environment problem"}.`
+      : `QA verdict: ${report.verdict} — ${passedCount}/${report.checks.length} checks ok on ${checked} (deterministic checks only)${
+          notPassed.length > 0 ? `; ${notPassed.join(", ")}` : ""
+        }.`;
   await input.onMessage(summary);
 
   if (report.verdict === "blocked") {
@@ -2471,6 +2461,14 @@ async function executeShell(
     await onEvent("shell.command_blocked", { command: parsed.command, args: parsed.args, rule: guarded.rule, reason: guarded.reason }, "warn");
     return { status: "failed", error: shellGuardOutput(`$ ${line}`, guarded) };
   }
+  // Plan 040: the role's shell permission (QA: verification commands only).
+  // Checked before the approval channel: a role that may never run this command
+  // must not ask the user to approve it.
+  const shellDenied = shellDenial((input.agent.role ?? "").trim() || "agent", permissionsForAgent(input.agent), parsed.command, parsed.args);
+  if (shellDenied) {
+    await onEvent("agent.permission_denied", { capability: subtask.capability, role: input.agent.role, command: parsed.command, args: parsed.args, reason: shellDenied }, "warn");
+    return { status: "failed", error: `Command blocked: ${shellDenied}: ${parsed.command} ${parsed.args.join(" ")}` };
+  }
   // Plan 024: no hardcoded command list. The approval row below is the only
   // thing that lets a command run, so without an approval channel nothing runs
   // (fail closed); with one, the backend's policy decides auto vs ask.
@@ -2479,12 +2477,6 @@ async function executeShell(
       status: "failed",
       error: `Command blocked (no approval channel for this command): ${parsed.command} ${parsed.args.join(" ")}`,
     };
-  }
-  // Plan 040: the role's shell permission (QA: verification commands only).
-  const shellDenied = shellDenial((input.agent.role ?? "").trim() || "agent", permissionsForAgent(input.agent), parsed.command, parsed.args);
-  if (shellDenied) {
-    await onEvent("agent.permission_denied", { capability: subtask.capability, role: input.agent.role, command: parsed.command, args: parsed.args, reason: shellDenied }, "warn");
-    return { status: "failed", error: `Command blocked: ${shellDenied}: ${parsed.command} ${parsed.args.join(" ")}` };
   }
   // Destructive / push-like commands always ask, and never offer "Always
   // allow". Without an approval channel they never run (already handled above).

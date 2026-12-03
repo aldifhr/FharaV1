@@ -1,6 +1,6 @@
-import { query, mutation, internalMutation, internalQuery, type QueryCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Doc } from "@fhara/runtime/data";
+import { query, mutation, internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
+import { v } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
 import { declineWaitingCommands } from "./commandApprovals";
 import { ensureChatConversation } from "./conversations";
 import { insertChatUserMessage } from "./chatContext";
@@ -12,7 +12,7 @@ import {
   getVisibleTask,
 } from "./lib/authz";
 import { isPersonalConversation } from "./lib/conversationShape";
-import { internal } from "@fhara/runtime/api";
+import { internal } from "./_generated/api";
 import { permissionModeValidator } from "./lib/permissionModes";
 import { invokedSkillsField } from "./lib/invokedSkillsSchema";
 import { assertInvokedSkills } from "./lib/chat/invokedSkills";
@@ -247,7 +247,7 @@ export const cancelMessage = internalMutation({
 
 export const recoverStaleMessages = internalMutation({
   args: { workerId: v.string() },
-  handler: async (ctx, args) => {
+  handler: async (ctx) => {
     const now = Date.now();
     const stale = await ctx.db
       .query("messages")
@@ -582,15 +582,23 @@ async function scopedMessages(ctx: QueryCtx, scope: HistoryScope) {
  * caller that ignores it loses history silently.
  */
 export const pageEarlier = query({
-  args: { scope: historyScope, before: v.number(), floor: v.optional(v.number()), limit: v.optional(v.number()) },
+  args: {
+    scope: historyScope,
+    before: v.number(),
+    floor: v.optional(v.number()),
+    limit: v.optional(v.number()),
+    inclusiveBefore: v.optional(v.boolean()),
+  },
   handler: async (ctx, args) => {
     const scoped = await scopedMessages(ctx, args.scope);
     if (!scoped) return { rows: [], hasMore: false, reachedFloor: true };
     const size = pageSize(args.limit);
     const floor = args.floor;
-    const taken = await scoped((q) =>
-      floor === undefined ? q.lt("_creationTime", args.before) : q.gte("_creationTime", floor).lt("_creationTime", args.before)
-    )
+    const inRange = (q: any) => {
+      const fromFloor = floor === undefined ? q : q.gte("_creationTime", floor);
+      return args.inclusiveBefore ? fromFloor.lte("_creationTime", args.before) : fromFloor.lt("_creationTime", args.before);
+    };
+    const taken = await scoped(inRange)
       .order("desc")
       .take(size + 1);
     const overflow = taken.length > size;

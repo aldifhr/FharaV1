@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 import {
   EMIL_SKILLS_ROLE_MAPPING,
@@ -145,7 +145,7 @@ describe("github skill helpers", () => {
 });
 
 // ---------------------------------------------------------------------------
-// FharaRuntime actions against a mocked GitHub
+// Convex actions against a mocked GitHub
 // ---------------------------------------------------------------------------
 
 type MockFile = { path: string; content: string };
@@ -232,7 +232,7 @@ const FILES: MockFile[] = [
 
 describe("previewGithubImport", () => {
   test("lists skills with front matter, sizes, cap flag, license and sha", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { calls } = mockGithub({ files: FILES, sha: "c0ffee" });
     const preview = await t.action(api.skills.previewGithubImport, { url: `${REPO_URL}/tree/main/skills` });
     expect(preview.repo).toBe("emilkowalski/skills");
@@ -250,7 +250,7 @@ describe("previewGithubImport", () => {
   });
 
   test("uses an existing GitHub integration token for API calls only", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "p", agentIds: [] } as never);
       await ctx.db.insert("integrations", {
@@ -264,7 +264,7 @@ describe("previewGithubImport", () => {
   });
 
   test("reports not found / private, rate limit and no SKILL.md", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     mockGithub({ files: FILES, status: { "repos/emilkowalski/skills": { status: 404 } } });
     await expect(t.action(api.skills.previewGithubImport, { url: REPO_URL })).rejects.toThrow(/not found\. It may be private/);
 
@@ -279,7 +279,7 @@ describe("previewGithubImport", () => {
   });
 
   test("a direct SKILL.md blob URL previews just that skill", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     mockGithub({ files: FILES });
     const preview = await t.action(api.skills.previewGithubImport, {
       url: `${REPO_URL}/blob/main/skills/break-ui/SKILL.md`,
@@ -290,7 +290,7 @@ describe("previewGithubImport", () => {
 
 describe("importFromGithub", () => {
   test("creates skills with source + license, stores long bodies untrimmed (inline fits them at run time), audits", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     mockGithub({ files: FILES, sha: "s1" });
     const result = await t.action(api.skills.importFromGithub, {
       url: REPO_URL,
@@ -340,7 +340,7 @@ describe("importFromGithub", () => {
   });
 
   test("no license → source without license fields", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     mockGithub({ files: FILES, license: null });
     await t.action(api.skills.importFromGithub, { url: REPO_URL, paths: ["skills/break-ui/SKILL.md"] });
     const [row] = await t.query(api.skills.list, {});
@@ -349,7 +349,7 @@ describe("importFromGithub", () => {
   });
 
   test("duplicates: same sha is unchanged, new sha overwrites, name/attachments kept", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     mockGithub({ files: FILES, sha: "s1" });
     const first = await t.action(api.skills.importFromGithub, { url: REPO_URL, paths: ["skills/break-ui/SKILL.md"] });
     const skillId = first.created[0].skillId;
@@ -382,7 +382,7 @@ describe("importFromGithub", () => {
   });
 
   test("name clash with a hand-written skill gets the repo suffix", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(api.skills.create, { name: "break-ui", instructions: "mine" });
     mockGithub({ files: FILES });
     const result = await t.action(api.skills.importFromGithub, { url: REPO_URL, paths: ["skills/break-ui/SKILL.md"] });
@@ -390,7 +390,7 @@ describe("importFromGithub", () => {
   });
 
   test("updateFromSource refuses skills without a GitHub source", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const skillId = await t.mutation(api.skills.create, { name: "Local", instructions: "x" });
     await expect(t.action(api.skills.updateFromSource, { skillId })).rejects.toThrow(/not imported from GitHub/);
   });
@@ -406,7 +406,7 @@ describe("Skill v2 import: dependencies, permissions, versions, update all", () 
   ];
 
   test("front matter requires/allowed-tools resolve; each import is a version; pins survive Update all", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     mockGithub({ files: depFiles("one"), sha: "s1" });
     const preview = await t.action(api.skills.previewGithubImport, { url: REPO_URL });
     expect(preview.skills.find((s) => s.name === "top")).toMatchObject({ requires: ["base", "missing-one"], permissions: ["run_command", "read_file"] });
@@ -458,7 +458,7 @@ describe("Skill v2 import: dependencies, permissions, versions, update all", () 
 
 describe("assignRoles + recommended emilkowalski/skills mapping", () => {
   test("seeds the mapping through import + assignRoles (test DB only)", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const roles = ["designer", "frontend", "qa", "reviewer", "backend"];
     const agentIds = new Map<string, string>();
     for (const role of roles) {

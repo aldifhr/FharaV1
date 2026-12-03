@@ -15,7 +15,7 @@
  *  - chat and every other backend LLM call: OpenCode entries are skipped,
  *    because the backend cannot run the CLI.
  *
- * Pure module (no FharaRuntime import): the backend pool loader, backend chat and
+ * Pure module (no Convex import): the backend pool loader, backend chat and
  * the worker resolver share it.
  */
 

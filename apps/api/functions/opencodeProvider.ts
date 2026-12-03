@@ -18,10 +18,10 @@
  * carried over as the first entry of the list, and from then on the row
  * decides (the run context stops forwarding the legacy switch).
  */
-import { mutation, query } from "@fhara/runtime/functions";
-import type { GenericMutationCtx, GenericQueryCtx } from "@fhara/runtime/server";
-import type { DataModel, Doc } from "@fhara/runtime/data";
-import { v } from "@fhara/runtime/values";
+import { mutation, query } from "./_generated/server";
+import type { GenericMutationCtx, GenericQueryCtx } from "convex/server";
+import type { DataModel, Doc } from "./_generated/dataModel";
+import { v } from "convex/values";
 import { assertServiceToken } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 import { CLI_PROVIDER_NAME, CLI_PROVIDERS, isOpencodeConnection, OPENCODE_PROVIDER, OPENCODE_PROVIDER_NAME, type NativeCli } from "./lib/opencodeProvider";
@@ -125,7 +125,7 @@ export const status = query({
       checkedAt: fresh?.updatedAt ?? 0,
       hostname: fresh?.hostname ?? null,
       pendingCheck: (fresh?.refreshRequestedAt ?? 0) > 0 && (fresh?.refreshRequestedAt ?? 0) >= (fresh?.updatedAt ?? 0),
-      pendingTest: (fresh?.testRequestedAt ?? 0) > 0 && (fresh?.testRequestedAt ?? 0) >= testAt,
+      pendingTest: (fresh?.testRequestedAt ?? 0) > 0 && (fresh?.testRequestedAt ?? 0) > testAt,
       test: fresh?.testResult
         ? {
             ok: fresh.testResult.ok,

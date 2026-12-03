@@ -1,32 +1,28 @@
 import { splitMultiConcernNodes } from "./concernSplit";
-import { createProviderForAgent, type GlobalLLMConfig } from "@/llm";
+import { createProviderForAgent } from "@/llm";
 import { withSnapshotScope } from "@/llm/snapshots";
 import {
   runLlmCallWithFallback,
   usageMetaFor,
   type FallbackHandle,
-  type LlmConcurrencyGate,
 } from "@/effects/llmCall";
-import type { TokenUsageFn } from "@/types/llm";
 import { providerHealth } from "@/llm/health";
-import type { TaskLlmResolver } from "@/llm/resolver";
-import { CAPABILITY, type AgentDefinition, type Classification, type ExecutionPlan, type SharedTaskContext } from "@/types";
+import { CAPABILITY, type AgentDefinition, type Classification, type ExecutionPlan } from "@/types";
 import { capabilitiesOf, describeCapabilities, isAgentEnabled } from "./capabilities";
 import { qaWarranted } from "./qaWarrant";
 import { verificationPlan } from "./verificationPlan";
-export { BROWSER_QA_REQUESTED, qaWarranted } from "./qaWarrant";
+export { qaWarranted } from "./qaWarrant";
 import { validatePlan } from "./planValidator";
 import { extractJson } from "@/utils/json";
-import { parseCtoDecision, type CtoDecision } from "./ctoDecision";
+import { parseCtoDecision } from "./ctoDecision";
 import { planningPrompt, PLAN_NODE_INSTRUCTIONS } from "@/prompts/planner";
 import { ensureRoutable, gateArchitecture, normalizePlannerCapabilities } from "./planRouting";
-import { isBrowserVerificationHint, type RoutingHint } from "./planningHint";
+import { isBrowserVerificationHint } from "./planningHint";
 import { conversationReplyCapability, pickPlannerModelSource, UNROUTED_CONVERSATION_CAPABILITY } from "./plannerAgent";
 import { researchFanoutPlan, researchFanoutRequest } from "@/prompts/research";
 import { qaScope } from "@/execution/qaScope";
 import { defaultGatesForKind } from "@/api/functions/lib/subtaskContract";
 import { isBudgetExhaustedError } from "@/utils/budgetError";
-import type { Requirement } from "@/api/functions/lib/requirements";
 
 // What QA must check comes from the plan (execution/qaScope.ts); the
 // request can only forbid a part of it.
@@ -35,90 +31,8 @@ import type { ExecutionPolicy } from "./policy";
 import { parsePlanDue, withRequirements } from "./plannerResponse";
 export { parsePlanDue, withRequirements } from "./plannerResponse";
 
-export interface PlannerInput {
-  command: string;
-  classification: Classification;
-  agents: AgentDefinition[];
-  /** Inert (plan 029): the planner's only model source is the run's own CTO. */
-  plannerAgent?: AgentDefinition | null;
-  /** Inert, as above. */
-  plannerFallbackReason?: string | null;
-  policy: ExecutionPolicy;
-  feedback?: string;
-  /** Explicit per-task LLM config (resolved by the runner); env is the fallback. */
-  llmConfig?: GlobalLLMConfig;
-  /**
-   * Per-agent resolver (Phase 2): when present, the planner agent's own
-   * assignment/pool resolution decides its provider + model, with in-task
-   * fallback across its chain. Takes precedence over `llmConfig`.
-   */
-  llmResolver?: TaskLlmResolver;
-  onTokenUsage?: TokenUsageFn;
-  /**
-   * Pre-call budget gate (Phase 5): invoked BEFORE the planner's LLM
-   * call. Enforce mode throws BudgetExhaustedError — deliberately NOT
-   * swallowed by createPlan's planner-unavailable catch (a budget stop
-   * is not planner unavailability, and degrading to the heuristic plan
-   * would still be wrong when replans would spend more calls).
-   */
-  assertBudgetForCall?: () => void;
-  /**
-   * Task cancellation/deadline signal (Phase 4 hardening): forwarded to
-   * the planner's LLM call. When it fires, planning ABORTS by throwing —
-   * a cancelled task must never silently degrade to the heuristic plan
-   * and keep executing (see createPlan).
-   */
-  signal?: AbortSignal;
-  /** Per-task LLM gate (Phase 4 hardening), forwarded to the planner's call. */
-  llmTaskGate?: LlmConcurrencyGate;
-  /**
-   * Progressive planning (plan 005 Phase 3): the project has a QA/dev URL
-   * (resolveQaBaseUrl(project) returned a value). Feeds the auto QA hint
-   * in applyPlanningHints. Optional: callers that do not thread project
-   * config behave as if the project had no URL.
-   */
-  hasQaUrl?: boolean;
-  /** Plan 015: durable shared instructions from the project record. */
-  sharedInstructions?: string;
-  /** D4: AGENTS.md chain (root + user-global) and the volatile time line. */
-  projectInstructions?: string;
-  timeLine?: string;
-  /** Real workspace-relative paths (utils/workspaceLayout): allowedPaths are declared against these, not guessed. */
-  workspaceLayout?: string[];
-  /** R7: ranked repository map (execution/repoMap), already within its character budget. */
-  repoMap?: string;
-  /**
-   * Plan 025: the user's own request (without attached file contexts),
-   * the text requirements are extracted from and spans point into.
-   * Defaults to `command`.
-   */
-  request?: string;
-  /** Plan 025: requirements already fixed for this task (replans keep their ids). */
-  requirements?: Requirement[];
-  /** P1a: chat's routing decision (tasks.routingHint), a prior for the plan (orchestrator/planningHint.ts). */
-  routingHint?: RoutingHint | null;
-  sharedContext?: SharedTaskContext;
-}
-export interface PlannerResult {
-  plan: ExecutionPlan;
-  createdBy: "orchestrator" | "fallback";
-  notes: string[];
-  degradedReason?: string;
-  /**
-   * Hints dropped because no enabled agent serves their capability
-   * (plan.hint_dropped). The runner logs one event per key.
-   */
-  droppedHintKeys?: string[];
-  /**
-   * Plan 040: every routing change made to the plan (a helper node dropped,
-   * a work node kept but unrouted = BLOCKED at run time, a code_change on a
-   * read-only role turned into an analysis). Logged as visible events.
-   */
-  routingAdjustments?: RoutingAdjustment[];
-  /** CTO's own answer-vs-delegate and role decision from this planning call. */
-  ctoDecision?: CtoDecision | null;
-}
-
+import type { PlannerInput, PlannerResult } from "./plannerTypes";
+export type { PlannerInput, PlannerResult } from "./plannerTypes";
 import type { RoutingAdjustment } from "./planRouting";
 export type { RoutingAdjustment };
 
@@ -461,7 +375,7 @@ export function applyPlanningHints(
   // qaMode=auto is tightened (QA audit §5): browser QA only when the plan
   // touches UI or the user explicitly asked for browser verification. A QA
   // node the LLM emitted for backend/docs/test-only work is dropped.
-  if (ctx.policy.qaMode !== "always" && !qaWarranted(hinted, ctx.command)) {
+  if (ctx.policy.qaMode !== "always" && !qaWarranted(hinted)) {
     return stripQaNodes(hinted);
   }
   return hinted;
@@ -546,11 +460,11 @@ function applyPlanningHintsInner(
     // URL alone no longer add browser QA.
     const addQa =
       ctx.policy.qaMode === "always" ||
-      (ctx.policy.qaMode !== "never" && qaWarranted({ ...plan, subtasks }, ctx.command));
+      (ctx.policy.qaMode !== "never" && qaWarranted({ ...plan, subtasks }));
     if (addQa) {
       // The plan's own reading decides visual vs responsive; the request may
       // only forbid one of them (qaScope).
-      const scope = qaScope(plan, ctx.command);
+      const scope = qaScope(plan);
       const visualQa = scope.visual;
       const responsiveQa = scope.responsive;
       subtasks.push({
@@ -581,10 +495,10 @@ function applyPlanningHintsInner(
     // can never disagree. The planner's fields are kept; the request only
     // forbids (qaScope).
     visualQa: subtasks.some((subtask) => subtask.kind === "qa")
-      ? qaScope(plan, ctx.command).visual
+      ? qaScope(plan).visual
       : plan.visualQa,
     responsiveQa: subtasks.some((subtask) => subtask.kind === "qa")
-      ? qaScope(plan, ctx.command).responsive
+      ? qaScope(plan).responsive
       : plan.responsiveQa,
     subtasks: subtasks.map((subtask, index) => ({ ...subtask, order: index })),
   };
@@ -628,7 +542,7 @@ function uniqueKey(base: string, subtasks: ExecutionPlan["subtasks"]): string {
 function regateQa(plan: ExecutionPlan, input: Pick<PlannerInput, "command" | "policy">): ExecutionPlan {
   if (input.policy.qaMode === "always") return plan;
   if (!plan.subtasks.some((s) => s.kind === "qa")) return plan;
-  return qaWarranted(plan, input.command) ? plan : stripQaNodes(plan);
+  return qaWarranted(plan) ? plan : stripQaNodes(plan);
 }
 
 /** Shell-only plan for a run-command task (shared with the validator's command lock). */

@@ -311,12 +311,13 @@ describe("processTask QA URL threading", () => {
     expect(passMessage).toBeDefined();
     // No overclaiming: only executed checks are reported, never "assertions".
     expect(passMessage?.content).not.toMatch(/assertions/i);
-    expect(passMessage?.content).toContain("not asserted automatically");
-    // Specific, not generic: the message names the URL checked and the
-    // checks that actually ran.
+    // Specific, not generic: the message names the URL checked, how many
+    // checks ran, and what mode (structural, viewport, visual).
     expect(passMessage?.content).toContain("http://127.0.0.1:9001");
     expect(passMessage?.content).toContain("2/2 checks ok");
-    expect(passMessage?.content).toContain("application reachable");
-    expect(passMessage?.content).toContain("Structural checks only");
+    expect(passMessage?.content).toContain("structural checks only");
+    expect(passMessage?.content).toContain("no screenshot comparison");
+    // One line: the labels and the boilerplate belong to the QA card, not here.
+    expect(passMessage?.content).not.toContain("\n");
   });
 });

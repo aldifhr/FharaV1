@@ -409,38 +409,16 @@ describe("planner", () => {
 });
 
 describe("qaScope", () => {
-  const prohibition = [
-    "Create structure-check-abc.html with a heading and a paragraph.",
-    "Ask @QA to validate only the HTML structure, browser reachability,",
-    "console errors and network errors.",
-    "Do not take screenshots, do not compare baselines or pixels,",
-    "and do not test responsive or desktop/tablet/mobile viewports.",
-  ].join(" ");
-
-  it("takes the scope from the plan, not from the request's words", () => {
-    // The same words: only the plan's fields ask for screenshots.
-    const command = "Run a visual regression check with screenshots of every viewport";
-    expect(qaScope({}, command)).toEqual({ visual: false, responsive: true });
-    expect(qaScope({ visualQa: true }, command)).toEqual({ visual: true, responsive: true });
+  it("takes the scope from the plan's fields", () => {
+    expect(qaScope({})).toEqual({ visual: false, responsive: true });
+    expect(qaScope({ visualQa: true })).toEqual({ visual: true, responsive: true });
+    expect(qaScope({ responsiveQa: false })).toEqual({ visual: false, responsive: false });
   });
 
-  it("lets the request only forbid a part of the plan's scope", () => {
-    expect(qaScope({ visualQa: true, responsiveQa: true }, prohibition)).toEqual({
-      visual: false,
-      responsive: false,
-    });
-  });
-
-  it("defaults responsive checks on and honors an Indonesian viewport prohibition", () => {
-    expect(qaScope({}, "Run QA on the app").responsive).toBe(true);
-    expect(qaScope({}, "Jangan uji viewport responsive").responsive).toBe(false);
-  });
-
-  it("records structural-only intent on the plan and QA node text", () => {
+  it("keeps screenshots off and viewport checks on for a plan that never asked", () => {
     const command = [
-      "Create structure-check-abc.html.",
-      "Ask @QA to validate only HTML structure and browser reachability.",
-      "Do not take screenshots or test viewports.",
+      "Create structure-check-abc.html with a heading and a paragraph.",
+      "Ask @QA to validate the HTML structure and browser reachability.",
     ].join(" ");
     const plan = heuristicPlan({
       command,
@@ -449,12 +427,7 @@ describe("qaScope", () => {
       policy: { ...policy, qaMode: "auto" as const },
       hasQaUrl: true,
     });
-    const qaTask = plan.subtasks.find((subtask) => subtask.kind === "qa");
-    expect(qaTask).toBeDefined();
-    expect(plan.visualQa).toBe(false);
-    expect(plan.responsiveQa).toBe(false);
-    expect(qaTask?.title).toBe("Validate HTML and browser reachability");
-    expect(qaTask?.description.toLowerCase()).not.toContain("screenshot");
+    expect(qaScope(plan)).toEqual({ visual: false, responsive: true });
   });
 });
 

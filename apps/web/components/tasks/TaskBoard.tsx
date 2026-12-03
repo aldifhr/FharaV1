@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useQuery } from "convex/react";
+import { api } from "../../../api/functions/_generated/api";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link } from "@/lib/spaRouter";
 import AgentAvatar from "@/components/AgentAvatar";
@@ -113,7 +113,7 @@ function TaskCard({
 export default function TaskBoard({ projectId }: { projectId: string }) {
   const [view, setView] = useState<BoardView>("board");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const tasks = useQuery(api.taskBoard.board, { projectId }) as BoardTask[] | undefined;
+  const tasks = useQuery(api.taskBoard.board, { projectId: projectId as never }) as BoardTask[] | undefined;
   const groups = useMemo(() => groupBoard(tasks), [tasks]);
   const summary = useMemo(() => boardSummary(tasks), [tasks]);
   const selected = useMemo(

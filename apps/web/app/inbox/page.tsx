@@ -1,7 +1,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { useMutation, useQuery } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useMutation, useQuery } from "convex/react";
+import { api } from "../../../api/functions/_generated/api";
 import { Link, useSearchParams } from "@/lib/spaRouter";
 import {
   AlertTriangle,

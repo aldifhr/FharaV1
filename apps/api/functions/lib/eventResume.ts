@@ -3,7 +3,7 @@
 // threadReplayEncodedBytes). MIT License, Copyright (c) 2026 T3 Tools Inc.
 // See THIRD_PARTY_NOTICES.md.
 //
-// Pure, framework-free: shared by the FharaRuntime `since` queries and the web
+// Pure, framework-free: shared by the Convex `since` queries and the web
 // client's reconnect logic, so both agree on when to replay vs re-snapshot.
 
 /** Replay at most this many events after a gap; beyond it, take a fresh snapshot. */
@@ -49,7 +49,7 @@ export function decideResume(input: {
   return { mode: "replay", afterSequence: input.afterSequence, throughSequence: input.highWater };
 }
 
-/** Anything with an optional per-scope sequence and a FharaRuntime creation time. */
+/** Anything with an optional per-scope sequence and a Convex creation time. */
 export type SequencedRow = { _id: string; sequence?: number | null; _creationTime: number };
 
 /**

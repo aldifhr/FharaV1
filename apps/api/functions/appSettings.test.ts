@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import {
   normalizeChildEnv,
@@ -64,9 +64,9 @@ describe("settings knobs (pure)", () => {
   });
 });
 
-describe("appSettings (FharaRuntime)", () => {
+describe("appSettings (Convex)", () => {
   test("setValue stores, get reads back, an empty value clears", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(api.appSettings.setValue, { key: "FHARA_PR_DRAFT", value: "off" });
     let settings = await t.query(api.appSettings.get, {});
     expect(settings.knobs.FHARA_PR_DRAFT.override).toBe("false");
@@ -83,7 +83,7 @@ describe("appSettings (FharaRuntime)", () => {
   });
 
   test("child env is validated and delivered to the worker", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(api.appSettings.setChildEnv, { entries: [{ name: "FOO", value: "bar" }] });
     expect((await t.query(internal.appSettings.forWorker, {})).childEnv).toEqual({ FOO: "bar" });
     await expect(
@@ -92,7 +92,7 @@ describe("appSettings (FharaRuntime)", () => {
   });
 
   test("new-project defaults apply when projects.create omits the field", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(api.appSettings.setNewProjectDefaults, {
       defaultBaseBranch: "develop",
       planReview: "always",
@@ -124,7 +124,7 @@ describe("appSettings (FharaRuntime)", () => {
   });
 
   test("the snapshot switch in Settings stops recording", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.mutation(api.projects.create, { name: "Snap", workspacePath: "/tmp/snap" });
     const { meta, body } = buildContextSnapshot({
       callRole: "executor",
@@ -138,7 +138,7 @@ describe("appSettings (FharaRuntime)", () => {
   });
 
   test("worker knobs show the worker's reported env, API knobs never take it", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.run((ctx) =>
       ctx.db.insert("workers", { workerId: "w1", capacity: 1, activeTasks: 0, status: "online", lastHeartbeatAt: Date.now() })
     );
@@ -158,7 +158,7 @@ describe("appSettings (FharaRuntime)", () => {
   });
 
   test("offline workers can be forgotten; online ones stay", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.run(async (ctx) => {
       await ctx.db.insert("workers", { workerId: "a", capacity: 1, activeTasks: 0, status: "online", lastHeartbeatAt: Date.now() });
       await ctx.db.insert("workers", { workerId: "b", capacity: 1, activeTasks: 0, status: "offline", lastHeartbeatAt: 1 });
@@ -169,7 +169,7 @@ describe("appSettings (FharaRuntime)", () => {
   });
 
   test("G10: the status line shows the worst host pressure an online worker reports", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const beat = (workerId: string, capabilities: string[]) =>
       t.mutation(internal.orchestration.heartbeat, { workerId, hostname: workerId, capacity: 1, activeTasks: 0, capabilities });
     await beat("a", ["repoTools"]);
@@ -188,7 +188,7 @@ describe("appSettings (FharaRuntime)", () => {
 
 describe("cron wrappers", () => {
   test("a mutation job records its last run; Run now records a manual run", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(internal.cronJobs.sweepStaleChatReplies, {});
     let jobs = await t.query(api.cronJobs.list, {});
     const sweep = jobs.find((j) => j.name === "sweep stale chat replies");
@@ -206,7 +206,7 @@ describe("cron wrappers", () => {
 
 describe("archive", () => {
   test("a closed personal chat can be restored (replacing the active one) and deleted", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const agentId = await t.run((ctx) =>
       ctx.db.insert("agents", { name: "CTO", role: "cto", status: "idle", isEnabled: true })
     );

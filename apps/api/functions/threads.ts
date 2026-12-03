@@ -10,9 +10,9 @@
  * task is `tasks.createFromCommand`, the CTO plans it and the worker runs it.
  * Creating a thread here starts a conversation, never a task.
  */
-import { v } from "@fhara/runtime/values";
-import { internalMutation, mutation, query } from "@fhara/runtime/functions";
-import { internal } from "@fhara/runtime/api";
+import { v } from "convex/values";
+import { internalMutation, mutation, query } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { assertProjectAccess, assertTaskAccess, getAccessibleConversation } from "./lib/authz";
 import { markThreadSeen, normaliseTitle, syncConversationThread, syncTaskThread } from "./lib/threadIndex";
 import { backfillConversationTitles } from "./lib/threadTitle";
@@ -356,7 +356,7 @@ export const rename = mutation({
 /**
  * One-off, capped and idempotent: index existing tasks, then conversations,
  * BACKFILL_BATCH per run, rescheduling itself until both tables are done.
- * Rows it creates count as seen. Run once after deploy: `npx runtime run threads:backfill`.
+ * Rows it creates count as seen. Run once after deploy: `npx convex run threads:backfill`.
  */
 export const backfill = internalMutation({
   args: {

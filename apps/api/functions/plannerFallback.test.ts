@@ -1,16 +1,16 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { internal } from "@fhara/runtime/api";
+import { internal } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
 
-async function agent(t: ReturnType<typeof runtimeTest>, role: string, isEnabled = true) {
+async function agent(t: ReturnType<typeof convexTest>, role: string, isEnabled = true) {
   return await t.run((ctx) => ctx.db.insert("agents", { name: role.toUpperCase(), role, status: "idle", isEnabled }));
 }
 
-async function taskFor(t: ReturnType<typeof runtimeTest>, agentIds: string[]) {
+async function taskFor(t: ReturnType<typeof convexTest>, agentIds: string[]) {
   return await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "p", agentIds } as never);
     return await ctx.db.insert("tasks", { projectId, title: "T", command: "c", status: "queued" } as never);
@@ -19,7 +19,7 @@ async function taskFor(t: ReturnType<typeof runtimeTest>, agentIds: string[]) {
 
 describe("getRunContext has no planner fallback", () => {
   test("a team without the CTO gets no planner agent and no fallback reason", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const fe = await agent(t, "frontend");
     await agent(t, "cto");
     const taskId = await taskFor(t, [fe]);
@@ -30,7 +30,7 @@ describe("getRunContext has no planner fallback", () => {
   });
 
   test("a team with an enabled CTO gets no planner fallback fields either", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const fe = await agent(t, "frontend");
     const cto = await agent(t, "cto");
     const taskId = await taskFor(t, [fe, cto]);

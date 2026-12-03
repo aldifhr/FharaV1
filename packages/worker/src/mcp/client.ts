@@ -20,7 +20,7 @@ import { buildChildEnv } from "@/api/functions/lib/childEnv";
 
 /**
  * Build an MCP child's env on top of the shared allowlist (buildChildEnv).
- * Never forwards the whole `process.env`: the worker holds the FharaRuntime
+ * Never forwards the whole `process.env`: the worker holds the Convex
  * service token and the provider encryption key, and an MCP server (or a
  * malicious config) must not see them.
  */

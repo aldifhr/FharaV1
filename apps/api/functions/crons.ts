@@ -1,5 +1,5 @@
-import { cronJobs } from "@fhara/runtime/server";
-import { internal } from "@fhara/runtime/api";
+import { cronJobs } from "convex/server";
+import { internal } from "./_generated/api";
 
 const crons = cronJobs();
 

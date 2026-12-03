@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
-import type { Id } from "@fhara/runtime/data";
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 
 /**
@@ -24,10 +24,10 @@ import schema from "./schema";
  */
 
 const modules = import.meta.glob("./**/*.ts");
-type T = ReturnType<typeof runtimeTest>;
+type T = ReturnType<typeof convexTest>;
 
 async function world() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
     const otherProjectId = await ctx.db.insert("projects", { name: "Q", workspacePath: "/tmp/q" });
@@ -50,18 +50,14 @@ type MessageFields = {
   conversationId?: Id<"conversations">;
   taskId?: Id<"tasks">;
   authorType?: "user" | "agent";
-  /** Written order, explicit: messages in one millisecond share a timestamp. */
-  at?: number;
 };
 
 function say(t: T, content: string, fields: MessageFields): Promise<Id<"messages">> {
-  const { at, ...rest } = fields;
   return t.run((ctx) =>
     ctx.db.insert("messages", {
       authorType: fields.authorType ?? "user",
       content,
-      ...(at !== undefined ? { _creationTime: at } : {}),
-      ...rest,
+      ...fields,
     } as never)
   ) as Promise<Id<"messages">>;
 }
@@ -151,13 +147,13 @@ describe("thread turn: history comes from its own thread", () => {
     // Thread 1 was started from conversation A, so the chat before the task
     // belongs to the thread (messages.listByTask shows the same merge).
     await w.t.run((ctx) => ctx.db.patch(w.taskId, { conversationId: w.convA }));
-    await say(w.t, "A1 chat before the task", { projectId: w.projectId, conversationId: w.convA, at: 10 });
-    await say(w.t, "B1 secret from conversation B", { projectId: w.projectId, conversationId: w.convB, at: 11 });
-    await say(w.t, "do t1", { projectId: w.projectId, taskId: w.taskId, at: 12 });
-    await say(w.t, "T2 secret from the other thread", { projectId: w.projectId, taskId: w.otherTaskId, at: 13 });
-    await say(w.t, "X1 personal secret", { conversationId: w.personalX, at: 14 });
-    const anchor = await say(w.t, "T1 answered here", { projectId: w.projectId, taskId: w.taskId, at: 15 });
-    await say(w.t, "T1 sent while the reply was queued", { projectId: w.projectId, taskId: w.taskId, at: 16 });
+    await say(w.t, "A1 chat before the task", { projectId: w.projectId, conversationId: w.convA });
+    await say(w.t, "B1 secret from conversation B", { projectId: w.projectId, conversationId: w.convB });
+    await say(w.t, "do t1", { projectId: w.projectId, taskId: w.taskId });
+    await say(w.t, "T2 secret from the other thread", { projectId: w.projectId, taskId: w.otherTaskId });
+    await say(w.t, "X1 personal secret", { conversationId: w.personalX });
+    const anchor = await say(w.t, "T1 answered here", { projectId: w.projectId, taskId: w.taskId });
+    await say(w.t, "T1 sent while the reply was queued", { projectId: w.projectId, taskId: w.taskId });
 
     const ctx = await w.t.query(internal.chatContext.getContext, {
       projectId: w.projectId,
@@ -171,9 +167,9 @@ describe("thread turn: history comes from its own thread", () => {
 
   test("the whole thread transcript reaches the turn, not just the last chat", async () => {
     const w = await world();
-    await say(w.t, "do t2", { projectId: w.projectId, taskId: w.otherTaskId, at: 10 });
-    await say(w.t, "T2 agent reply", { projectId: w.projectId, taskId: w.otherTaskId, authorType: "agent", at: 11 });
-    const anchor = await say(w.t, "T2 follow-up", { projectId: w.projectId, taskId: w.otherTaskId, at: 12 });
+    await say(w.t, "do t2", { projectId: w.projectId, taskId: w.otherTaskId });
+    await say(w.t, "T2 agent reply", { projectId: w.projectId, taskId: w.otherTaskId, authorType: "agent" });
+    const anchor = await say(w.t, "T2 follow-up", { projectId: w.projectId, taskId: w.otherTaskId });
 
     const ctx = await w.t.query(internal.chatContext.getContext, {
       projectId: w.projectId,
@@ -185,8 +181,8 @@ describe("thread turn: history comes from its own thread", () => {
 
   test("a chat turn still keeps a thread's bubbles out of its prompt", async () => {
     const w = await world();
-    await say(w.t, "A1 chat", { projectId: w.projectId, conversationId: w.convA, at: 10 });
-    await say(w.t, "T1 thread reply", { projectId: w.projectId, taskId: w.taskId, at: 11 });
+    await say(w.t, "A1 chat", { projectId: w.projectId, conversationId: w.convA });
+    await say(w.t, "T1 thread reply", { projectId: w.projectId, taskId: w.taskId });
 
     const ctx = await w.t.query(internal.chatContext.getContext, { projectId: w.projectId, conversationId: w.convA });
     expect(texts(ctx.history)).toEqual(["A1 chat"]);

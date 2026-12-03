@@ -1,6 +1,6 @@
-import type { MutationCtx } from "@fhara/runtime/functions";
-import type { Id } from "@fhara/runtime/data";
-import { internal } from "@fhara/runtime/api";
+import type { MutationCtx } from "../../_generated/server";
+import type { Id } from "../../_generated/dataModel";
+import { internal } from "../../_generated/api";
 import { SHADOW_MAX_NOTES_PER_TASK, shadowBudgetLeft } from "./opinion";
 
 /**

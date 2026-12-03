@@ -1,9 +1,9 @@
 
 import { Pencil } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react";
-import { useMutation } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
-import type { Id } from "@fhara/runtime/data";
+import { useMutation } from "convex/react";
+import { api } from "../../api/functions/_generated/api";
+import type { Id } from "../../api/functions/_generated/dataModel";
 import { renameDraft, withRenamedRow, type RenameRef } from "@/lib/threadRename";
 import { useToast } from "./Toasts";
 

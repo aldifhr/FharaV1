@@ -9,6 +9,7 @@ const DOT: Record<ThreadFlowStepState, string> = {
   failed: "text-danger",
   todo: "text-ink-3",
   skipped: "text-ink-3",
+  unreached: "text-ink-3",
 };
 
 function StepDot({ state }: { state: ThreadFlowStepState }) {
@@ -22,7 +23,8 @@ function StepDot({ state }: { state: ThreadFlowStepState }) {
  * The thread's flow, above its timeline: instruction, decision, agents,
  * execution, verification, your approval, completed. Every step comes from the
  * task's own rows (see lib/threadFlow.ts), so it never shows progress the
- * backend did not record, and a parked step says what it waits on.
+ * backend did not record, a parked step says what it waits on, and a failed
+ * step ends the strip instead of letting later steps read as done.
  */
 export default function ThreadFlow({
   status,
@@ -77,6 +79,7 @@ export default function ThreadFlow({
             >
               {step.label}
               {step.state === "skipped" ? " · not needed" : ""}
+              {step.state === "unreached" ? " · not reached" : ""}
             </span>
             {index < steps.length - 1 && <span aria-hidden="true" className="text-ink-3">›</span>}
           </li>

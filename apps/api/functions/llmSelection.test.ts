@@ -1,19 +1,19 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
 
 describe("global LLM selection mode", () => {
   test("defaults to fallback when nothing was ever set", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     expect(await t.query(api.llmSelection.get, {})).toEqual({ mode: "fallback" });
   });
 
   test("set stores the mode and get reads it back", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     expect(await t.mutation(api.llmSelection.set, { mode: "round_robin" })).toEqual({
       mode: "round_robin",
     });
@@ -27,14 +27,14 @@ describe("global LLM selection mode", () => {
   });
 
   test("rejects an unknown mode", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await expect(
       t.mutation(api.llmSelection.set, { mode: "random_please" as never })
     ).rejects.toThrow();
   });
 
   test("refuses an anonymous write once the deployment is owned (local mode still writes)", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     // Local single-user mode: no project carries an owner yet, so the write
     // passes (the guard is conditional by design).
     await t.mutation(api.llmSelection.set, { mode: "round_robin" });
@@ -50,7 +50,7 @@ describe("global LLM selection mode", () => {
   });
 
   test("the run context carries the mode to the worker", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
       return ctx.db.insert("tasks", {

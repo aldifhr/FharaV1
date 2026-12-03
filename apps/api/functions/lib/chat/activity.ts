@@ -11,7 +11,7 @@
  * - `toolStepFor` turns one tool call into the compact row stored on the
  *   message (`messages.toolSteps`).
  *
- * Pure: no FharaRuntime APIs, so it is unit-tested and importable from the web.
+ * Pure: no Convex APIs, so it is unit-tested and importable from the web.
  */
 import { isPromptEchoLine } from "./reasoningDisplay";
 import type { IntentSubtype } from "./intent";
@@ -23,10 +23,15 @@ export interface ChatToolStep {
   lines?: string;
   ok: boolean;
   at: number;
+  /** What the call printed, clipped: the line opens to this, not a log. */
+  output?: string;
 }
 
 /** Steps kept per message (the timeline is a summary, not a log). */
 export const MAX_TOOL_STEPS = 30;
+
+/** Characters of output kept per step: enough for a command's error or a read's start. */
+export const MAX_TOOL_OUTPUT = 1200;
 
 /** A line carrying internal planning shorthand ("— skipped: …", "add when: …"). */
 const INTERNAL_LINE = /(?:^|\s)[—–-]{1,2}\s*skipped:|\bskipped:\s.*\badd when:|\badd when:/i;
@@ -94,7 +99,12 @@ function str(value: unknown): string {
 }
 
 /** Compact timeline row for one tool call (target clipped; read range as "a–b"). */
-export function toolStepFor(call: { tool: string; args?: Record<string, unknown> }, ok: boolean, at: number): ChatToolStep {
+export function toolStepFor(
+  call: { tool: string; args?: Record<string, unknown> },
+  ok: boolean,
+  at: number,
+  output?: string
+): ChatToolStep {
   const a = normalizeRepoToolArgs(call.args ?? {}) as Record<string, unknown>;
   const clip = (s: string) => (s.length > 160 ? `${s.slice(0, 159)}…` : s);
   let target = "";
@@ -124,5 +134,15 @@ export function toolStepFor(call: { tool: string; args?: Record<string, unknown>
     default:
       target = str(a.role) || str(a.target);
   }
-  return { tool: call.tool, ...(target ? { target: clip(target) } : {}), ...(lines ? { lines } : {}), ok, at };
+  const printed = (output ?? "").trim();
+  return {
+    tool: call.tool,
+    ...(target ? { target: clip(target) } : {}),
+    ...(lines ? { lines } : {}),
+    ok,
+    at,
+    ...(printed
+      ? { output: printed.length > MAX_TOOL_OUTPUT ? `${printed.slice(0, MAX_TOOL_OUTPUT - 1)}…` : printed }
+      : {}),
+  };
 }

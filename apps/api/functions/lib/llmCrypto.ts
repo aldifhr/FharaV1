@@ -2,7 +2,7 @@
  * AES-256-GCM encryption for provider API keys at rest (spec §5).
  *
  * The encryption key lives ONLY in environment variables
- * (`PROVIDER_ENCRYPTION_KEY`, base64-encoded 32 bytes) — set on the FharaRuntime
+ * (`PROVIDER_ENCRYPTION_KEY`, base64-encoded 32 bytes) — set on the Convex
  * deployment (this side, encrypting on write) and on the worker (decrypting
  * on use). It is never stored in the database and never returned to clients.
  *

@@ -46,19 +46,6 @@ export function pickConversationalAgent(
   return [notCto[0]];
 }
 
-/** Who answers a bare greeting: the mentioned agents, else Lead (the
- *  guidance role; O3: no CTO default), else Support, else the conversational
- *  fallback. Before plan 016 the Researcher answered "hello"; before O3 the
- *  CTO did. A coding role must not greet by default. */
-export function pickGreetingResponders<T extends ChatAgent>(mentioned: T[], team: T[]): T[] {
-  if (mentioned.length > 0) return mentioned;
-  const lead = team.find((a) => resolveRoleKey(a.role) === "lead");
-  if (lead) return [lead];
-  const support = team.find((a) => resolveRoleKey(a.role) === "backend");
-  if (support) return [support];
-  return pickConversationalAgent(team) as T[];
-}
-
 /** A verification question is answered by the teammate declaring browser
  *  testing, not by the CTO's own guess about a URL. An explicit non-CTO role
  *  from the classifier still wins. */

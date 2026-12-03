@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { internal } from "@fhara/runtime/api";
+import { internal } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -9,7 +9,7 @@ const modules = import.meta.glob("./**/*.ts");
 // fx-ui 2026-11-11 #4: a Done whose QA could not run keeps the caveat on
 // the task row (completionWarning) and in the task.done event.
 describe("completeTask: completionWarning", () => {
-  async function running(t: ReturnType<typeof runtimeTest>) {
+  async function running(t: ReturnType<typeof convexTest>) {
     return await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
       return await ctx.db.insert("tasks", {
@@ -19,7 +19,7 @@ describe("completeTask: completionWarning", () => {
   }
 
   test("done + warning stores it and logs it on task.done", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await running(t);
     await t.mutation(internal.orchestration.completeTask, {
       taskId, status: "done", workerId: "w1", completionWarning: "QA blocked: Chromium is not installed on the worker",
@@ -34,7 +34,7 @@ describe("completeTask: completionWarning", () => {
   });
 
   test("a failed task never keeps a completion warning", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await running(t);
     await t.mutation(internal.orchestration.completeTask, { taskId, status: "failed", workerId: "w1", errorMessage: "boom", completionWarning: "QA blocked: x" });
     const task = await t.run(async (ctx) => ctx.db.get(taskId));

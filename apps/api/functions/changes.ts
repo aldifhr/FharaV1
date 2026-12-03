@@ -9,10 +9,10 @@
  * - `branchPatch` (action): the `main..task branch` patch and exact file
  *   list, read through worktreeNode.getDiff (safe git config, byte budget).
  */
-import { action, query, type QueryCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import { api, internal } from "@fhara/runtime/api";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { action, query, type QueryCtx } from "./_generated/server";
+import { v } from "convex/values";
+import { api, internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
 import { getVisibleTask } from "./lib/authz";
 import { fixInFlight } from "./prFeedback";
 import {

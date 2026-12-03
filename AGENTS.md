@@ -31,11 +31,52 @@ root (git-ignored) so the plan survives context compaction.
 
 - **No regex.** Do not use regular expressions in code, scripts, or config.
   Use literal string operations or explicit parsing instead.
+- **Never decide from the user's words.** No regex, keyword table, phrase
+  list, `includes()`/`startsWith()` match, keyword-to-role map,
+  keyword-to-domain map or per-language list may decide an intent, kind,
+  role, agent, capability, plan shape, QA scope, retry class or scope
+  verdict. A word list only speaks the languages it was written in: a Thai
+  `เปลี่ยนสีหน้า …` or a Chinese `把落地页改成薄荷绿` matched none of
+  them, so the task was answered read-only — or read as chat — instead of
+  run for a request that is unmistakable to a person. The LLM reads the
+  request and the registry names the capabilities; the plan carries the
+  decision, and every surface reads the plan (`qaScope(plan)`,
+  `qaWarranted(plan)`, `scopeViolations(changes)`).
+- **Language-independent signals only.** A path, a file extension, a test
+  structure, a diff, an exit code, a plan field or a registry capability
+  is a fact; the user's prose is not. A guard reads the change it was
+  given, never the sentence that asked for it, and it warns rather than
+  excusing a change because the request seemed to allow it.
+- **A fallback fails closed and says so.** When no model can read the
+  request, it becomes a read-only question put to the user with
+  `uncertain` set, never a guessed kind; a fallback never overrides the
+  model's read, and when it has to decide, it records why in
+  `taskEvents`. A check that only narrows (a stated prohibition, a risky
+  command, a secret) may keep its word list as the last guard, never as
+  the decision.
+- **Never report a result the check did not produce.** A pass line names
+  the URL checked, the checks that ran and the mode; "structural" only
+  when nothing but structure ran, and never a summary a reader could take
+  for the behaviour the request asked to verify.
+- **Removing a word list ships the test that pins it.** The behaviour it
+  decided goes with it: the plan, the model's answer or the change is the
+  new decider, and a test asserts that. Never keep a word list "just in
+  case", and never weaken a test to keep one.
 - **Name a file or folder after what it holds.** `utils/`, `helpers/`, `common/`
   and `misc/` say nothing and turn into dumping grounds; put the module under the
   domain it serves (`boundedTerminalHistory.ts`, `worktreeRetention.ts`). That is
   a ratchet, not a sweep: `scripts/module-naming.baseline.json` records the vague
   names this tree already has, so they can only shrink.
+- **Never hand the model a sentence to copy.** A reply prompt names what
+  the reply must carry from this turn — the plan's own order, the fact it
+  reports — never a template with a role and a status in it: a `Shape
+  (Indonesian): "…"` line reached the chat as `task sudah saya buat dan
+  sedang jalan`, the same words in every thread. A prompt with an example
+  in it gets that example back.
+- **One reply is one message.** A chat reply's draft in its trace is the
+  latest model call's own text, never two drafts side by side, and a system
+  line is posted only for a decision that happened (a handoff, a refusal),
+  never to announce that the speaker simply answered.
 
 ## Three ways to break this machine
 
@@ -46,7 +87,7 @@ cost somebody an afternoon.
    can sit beside other checkouts that run the same command. `pkill -f`,
    `pgrep | kill`, or any kill of a PID you found by name takes down more than you
    meant. Kill only a PID you captured at spawn.
-2. **Writing to the live install.** The root `.env` and the Fhara runtime
+2. **Writing to the live install.** The root `.env` and the Convex
    deployment it points at are the state the developer is using. Read them; never
    run a script that rewrites `.env`, never point a new script at a deployment you
    did not create, and never let a test mutate a real deployment.
@@ -102,29 +143,30 @@ If a change needs one of these rules changed, stop and escalate for an explicit 
 
 ```
 apps/web          Vite + React 19 SPA (Tailwind 4) — @fhara/web
-apps/api/functions   Fhara runtime backend — @fhara/api
+apps/api/functions   Convex backend — @fhara/api
 packages/worker   Task worker: orchestrator, scheduler, LLM, tools — @fhara/worker
 electron/         Optional desktop shell (electron/main.cjs)
-runtime/           Root marker only; real backend code lives in apps/api/functions
 ```
 
-The worker loads `../../.env` relative to its own directory, so the single root
-`.env` serves both the worker and local scripts. Fhara runtime deployment env is separate
-(`npx runtime env set ...`) — the two `PROVIDER_ENCRYPTION_KEY` values must match.
+The worker loads the root `.env`, then `.env.local` (where `npx convex dev`
+writes `CONVEX_URL`), so one root env serves the worker and local scripts. The
+Convex deployment holds its own env (`npx convex env set ...`) —
+`PROVIDER_ENCRYPTION_KEY` must match on both sides.
 
 ## Commands
 
 | Goal | Command |
 | --- | --- |
-| Web UI | `npm run dev` (port 3000) |
-| Fhara runtime dev + worker | `npm run runtime` |
+| Web UI | `npm run dev:web` (port 3000) |
+| Convex backend dev | `npm run dev:api` (`npx convex dev`) |
+| Web UI + backend + worker | `npm run dev` |
 | Worker only | `npm run worker` |
 | Electron shell | `npm run electron:dev` |
 | All workspace typechecks | `npm run typecheck` |
 | Worker tests | `npm test` (or `npm run --workspace=@fhara/worker test`) |
 | Backend tests (in-memory) | `npm run --workspace=@fhara/api test` |
 | Codegen only | `npm run --workspace=@fhara/api codegen` |
-| One backend file of tests | `npx --workspace=@fhara/api vitest run runtime/<file>.test.ts` |
+| One backend file of tests | `npx --workspace=@fhara/api vitest run functions/<file>.test.ts` |
 | One worker file of tests | `npx --workspace=@fhara/worker vitest run tests/<file>.test.ts` |
 | Narrow typecheck | `npm run --workspace=@fhara/api typecheck` / `npm run --workspace=@fhara/web typecheck` / `npm run --workspace=@fhara/worker typecheck` |
 | Unused files / deps | `npm run knip` (`npm run knip:all` also reports unused exports) |
@@ -134,14 +176,14 @@ The worker loads `../../.env` relative to its own directory, so the single root
 | Test hygiene ratchet | `pnpm run check:test-hygiene` (`-- --update` records the current tree) |
 
 `apps/api/functions/_generated/` is gitignored. A fresh clone has no generated
-client, so backend and worker typecheck fail until `npx runtime dev` (or
+client, so backend and worker typecheck fail until `npx convex dev` (or
 `npm run --workspace=@fhara/api codegen`) has run once. That is expected, not a
 code error.
 
 ## Checks
 
 When you are done editing, run the gate once — after this clone has run
-`pnpm run codegen:offline` at least once:
+`npx convex dev` at least once:
 
 ```bash
 pnpm run check:changed            # against HEAD: uncommitted and untracked paths
@@ -159,13 +201,13 @@ While iterating, run the narrowest check that can catch your mistake, then say
 what you left out. Broad runs are expensive and slow the machine:
 
 1. Change in the backend → `npm run --workspace=@fhara/api typecheck` and the
-   relevant `runtime/*.test.ts` file.
+   relevant `functions/*.test.ts` file.
 2. Change in the worker → `npm run --workspace=@fhara/worker typecheck` and the
    relevant `packages/worker/tests/*.test.ts` file (or `npm test` for the whole
    worker suite, which is fast).
 3. Change in the web app → `npm run --workspace=@fhara/web typecheck` and
-   `npm run build` when the change affects routing, bundling, or server
-   components. Do not run `next build` for a pure copy or style change.
+   `npm run build` when the change affects routing or bundling. Do not run it
+   for a pure copy or style change.
 4. Run the root `npm run typecheck` only before handing work off, or when you
    changed a shared type/contract, and state that you ran it.
 5. Never weaken or delete a test to make a check pass. Never silence a type
@@ -231,23 +273,7 @@ Project skills live in `.agents/skills/<name>/SKILL.md` (mirrored in
 - `smoke` — start the stack, drive the real app, prove a change works.
 - `improve` — audit one area, fix findings, report evidence.
 
-The installed `runtime-*` skills come from `runtime/agent-skills`; do not edit
-them by hand. Update `skills-lock.json` through the installer instead.
-
-<!-- runtime-ai-start -->
-
-This project uses [Fhara runtime](https://runtime.dev) as its backend.
-
-When working on Fhara runtime code, **always read
-`functions/_generated/ai/guidelines.md` first** for important guidelines on
-how to correctly use Fhara runtime APIs and patterns. The file contains rules that
-override what you may have learned about Fhara runtime from training data.
-
-If that file is missing, run `npx runtime ai-files install` (or `npx runtime dev`
-once) to generate it. Fhara runtime agent skills for common tasks can be installed by
-running `npx runtime ai-files install`.
-
-<!-- runtime-ai-end -->
+The installed skills come from `.agents/skills`; do not edit them by hand.
 
 ## STRICT ARCHITECTURAL CONSTRAINTS — FHARA
 

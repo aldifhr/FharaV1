@@ -1,13 +1,24 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
+import type { Id } from "./_generated/dataModel";
 
 const modules = import.meta.glob("./**/*.ts");
 
+type Test = Awaited<ReturnType<typeof setup>>["t"];
+type IdentityTest = ReturnType<Test["withIdentity"]>;
+
+async function liveView(t: Test | IdentityTest, taskId: Id<"tasks">) {
+  const live = await t.query(api.executionView.liveSteps, { taskId });
+  if (!live) throw new Error("expected the task's live execution view");
+  return live;
+}
+
+
 async function setup() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p", mainBranch: "main" });
     const taskId = await ctx.db.insert("tasks", {
@@ -28,7 +39,7 @@ async function setup() {
       dependencies: [],
       attempts: 0,
     };
-    const agentId = await ctx.db.insert("agents", { projectId, name: "Frontend Developer", role: "frontend" });
+    const agentId = await ctx.db.insert("agents", { name: "Frontend Developer", role: "frontend", status: "idle" });
     await ctx.db.insert("subtasks", { ...base, key: "ui", order: 0, status: "completed", startedAt: 10, completedAt: 20 });
     await ctx.db.insert("subtasks", {
       ...base,
@@ -68,7 +79,7 @@ async function setup() {
 describe("executionView.liveSteps", () => {
   test("the running node, the plan's progress and its newest steps", async () => {
     const { t, taskId, agentId } = await setup();
-    const live = await t.query(api.executionView.liveSteps, { taskId });
+    const live = await liveView(t, taskId);
     expect(live.progress).toEqual({ done: 1, total: 2 });
     expect(live.active).toEqual([
       {
@@ -98,7 +109,7 @@ describe("executionView.liveSteps", () => {
       const rows = await ctx.db.query("subtasks").collect();
       for (const row of rows) await ctx.db.patch(row._id, { status: "completed" });
     });
-    const live = await t.query(api.executionView.liveSteps, { taskId });
+    const live = await liveView(t, taskId);
     expect(live.active).toEqual([]);
     expect(live.progress).toEqual({ done: 2, total: 2 });
     await t.run(async (ctx) => ctx.db.delete(taskId));
@@ -110,7 +121,7 @@ describe("executionView.liveSteps", () => {
     await t.run(async (ctx) => ctx.db.patch(projectId, { ownerId: "owner-1" }));
     await expect(t.query(api.executionView.liveSteps, { taskId })).rejects.toThrow();
     const owner = t.withIdentity({ subject: "owner-1" });
-    expect((await owner.query(api.executionView.liveSteps, { taskId })).active).toHaveLength(1);
+    expect((await liveView(owner, taskId)).active).toHaveLength(1);
   });
 
   test("a long run keeps the newest steps, bounded", async () => {
@@ -127,7 +138,7 @@ describe("executionView.liveSteps", () => {
         });
       }
     });
-    const live = await t.query(api.executionView.liveSteps, { taskId });
+    const live = await liveView(t, taskId);
     expect(live.events.length).toBe(24);
     expect(live.events[live.events.length - 1].payload).toMatchObject({ target: "file-59" });
   });

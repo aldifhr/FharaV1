@@ -1,8 +1,8 @@
-import { mutation, query } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Doc } from "@fhara/runtime/data";
+import { mutation, query } from "./_generated/server";
+import { v } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
 import { assertProjectAccess, assertRegistryWriteAccess, getViewerId, visibleProjectIds } from "./lib/authz";
-import type { MutationCtx } from "@fhara/runtime/functions";
+import type { MutationCtx } from "./_generated/server";
 import { insertAudit } from "./lib/auditChain";
 import { AUDIT_DELETE_ACTION, verifyAuditChain, type ChainVerdict } from "./lib/auditHash";
 
@@ -188,7 +188,7 @@ async function recordDeletion(ctx: MutationCtx, rows: Doc<"audit">[]): Promise<v
   });
 }
 
-/** Newest chained rows verified per call (FharaRuntime read limits). */
+/** Newest chained rows verified per call (Convex read limits). */
 const VERIFY_CAP = 4000;
 
 /**

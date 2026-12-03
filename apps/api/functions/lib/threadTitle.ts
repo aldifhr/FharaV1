@@ -11,8 +11,8 @@
  * The title comes from the first message, never from the agent's reply: a reply
  * says what an agent did about the request, not what was asked.
  */
-import type { MutationCtx } from "@fhara/runtime/functions";
-import type { Id } from "@fhara/runtime/data";
+import type { MutationCtx } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
 import { syncConversationThread } from "./threadIndex";
 
 /** Most characters a title carries; a longer request is cut on a word. */

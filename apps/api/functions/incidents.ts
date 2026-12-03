@@ -3,10 +3,10 @@
  * lib/incidents.openIncident writes when a run fails or a subtask
  * escalates / blocks.
  */
-import { mutation, query } from "@fhara/runtime/functions";
-import type { QueryCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { mutation, query } from "./_generated/server";
+import type { QueryCtx } from "./_generated/server";
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertProjectAccess, visibleProjectIds } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 

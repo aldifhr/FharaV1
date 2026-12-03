@@ -8,8 +8,8 @@
  *   Nothing runs until the user starts it (taskDrafts.start), the same rule
  *   as a chat Create task offer: chat and MCP never auto-start a task.
  */
-import { defineTable } from "@fhara/runtime/server";
-import { v } from "@fhara/runtime/values";
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
 import { permissionModeValidator } from "./permissionModes";
 
 export const mcpWriteToolValidator = v.union(

@@ -5,8 +5,8 @@
  * (deterministically, no LLM); the user can edit it on the task page. No
  * event is emitted on edit: the brief is a summary, not a message.
  *
- * Pure helpers shared by the FharaRuntime functions (briefs.ts), the worker
- * (services/runner/brief.ts) and the web task page. No FharaRuntime functions here.
+ * Pure helpers shared by the Convex functions (briefs.ts), the worker
+ * (services/runner/brief.ts) and the web task page. No Convex functions here.
  *
  * Adapted from openagents `workspace/backend/app/routers/briefs.py`
  * (https://github.com/openagents-org/openagents, commit 96d18e8),

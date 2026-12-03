@@ -1,4 +1,4 @@
-import type { Doc, Id } from "@fhara/runtime/data";
+import type { Doc, Id } from "../_generated/dataModel";
 
 /**
  * Single input guard for running tasks.
@@ -8,7 +8,7 @@ import type { Doc, Id } from "@fhara/runtime/data";
  * re-reads the task, its pending approvals and its open question inside the
  * caller's mutation and refuses fail-closed, so a steer can never be read as
  * the answer to a permission prompt and an answer only lands on the question
- * it was written for. FharaRuntime mutations are serializable, so the check and
+ * it was written for. Convex mutations are serializable, so the check and
  * the write that follows it cannot interleave with another writer (the role
  * the input lease plays in the reference design).
  *

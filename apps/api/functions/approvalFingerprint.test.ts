@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 import { APPROVAL_SHOWN_TTL_MS, approvalFingerprint, checkShown, stableStringify } from "./lib/approvalFingerprint";
 
@@ -10,7 +10,7 @@ import { APPROVAL_SHOWN_TTL_MS, approvalFingerprint, checkShown, stableStringify
 const modules = import.meta.glob("./**/*.ts");
 
 async function setup(kind: "git_push" | "run_command" = "git_push") {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
     const taskId = await ctx.db.insert("tasks", { projectId, title: "T", command: "do", status: "needs_approval" });

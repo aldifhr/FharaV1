@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useFharaRuntime, useMutation, useQuery } from "@fhara/runtime/react";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import { motion } from "framer-motion";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../api/functions/_generated/api";
 import MessageText from "./chat/MessageText";
 import { roleLabel } from "@/lib/agentRoles";
 import { failureKindLabel, latestFailureKind } from "@/lib/failureKind";
@@ -34,6 +34,7 @@ import { projectMembers } from "@/lib/projectMembers";
 import { reviewRequired as reviewPassRequired } from "@/api/functions/lib/threadLifecycle";
 import { useDraftMentions } from "./chat/useDraftMentions";
 import HistoryBar from "./chat/HistoryBar";
+import { qaRowsLast } from "@/lib/threadStageOrder";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : "Please try again.");
 const timeOf = (ms?: number) => (ms ? clockTime(ms) : "");
@@ -76,7 +77,7 @@ export default function TaskThreadPanel({
   // Canonical event stream (plan 016): the UI reads this instead of the raw
   // worker/provider vocabulary.
   // Newest window, merged by sequence; a reconnect gap replays or re-snapshots.
-  const runtime = useFharaRuntime();
+  const runtime = useConvex();
   const agentEventsWindow = useQuery(api.orchestration.listAgentEvents, taskExists ? { taskId: taskId as any } : "skip");
   const agentEvents = useSequencedEvents(taskExists ? taskId : null, agentEventsWindow as any[] | undefined, (afterSequence) =>
     runtime.query(api.orchestration.agentEventsSince, { taskId: taskId as any, afterSequence }) as any
@@ -357,10 +358,6 @@ export default function TaskThreadPanel({
       (m.authorType === "agent" && !ctoMessages.includes(m) && !isDelegationHandoff(m)) ||
       (m.authorType === "user" && m._id !== commandMessageId),
   );
-  const lastQaReplyIndex = threadReplies.reduce((last: number, message: any, index: number) => {
-    const agent = message.authorType === "agent" ? agentById(message.agentId) : null;
-    return String(agent?.role ?? "").toLowerCase() === "qa" ? index : last;
-  }, -1);
   // The timeline reads as turns, not as a record dump: a speaker is named once
   // per run, a run of activity cards (changed files, checks, QA) folds behind
   // one summary line, and a row with nothing to show is left out. A collapsed
@@ -375,7 +372,8 @@ export default function TaskThreadPanel({
   const latestGroupId = activityGroups.length > 0 ? activityGroups[activityGroups.length - 1].id : null;
   const replyEntries: Array<{
     message: any;
-    index: number;
+    speaker: string;
+    qa: boolean;
     showSpeaker: boolean;
     group: ActivityGroup | null;
     open: boolean;
@@ -386,6 +384,7 @@ export default function TaskThreadPanel({
   threadReplies.forEach((m: any, index: number) => {
     if (systemLineText(m, (name) => roleLabelForName(agents as any[], name)) !== null) return;
     const isUser = m.authorType === "user";
+    const qa = !isUser && String(agentById(m.agentId)?.role ?? "").toLowerCase() === "qa";
     const group = groupOf.get(index) ?? null;
     const open = group
       ? groupOpen[group.id] ?? (group.expandedByDefault || group.id === latestGroupId)
@@ -397,7 +396,8 @@ export default function TaskThreadPanel({
       Boolean(m.card) ||
       Boolean(m.quotedMessageId) ||
       Boolean(group) ||
-      (checks.length > 0 && index === lastQaReplyIndex);
+      // The last QA row carries the checks list even when it says nothing.
+      (checks.length > 0 && qa);
     // Nothing said, nothing attached: worker residue, not a turn.
     if (!hasBody) return;
     const text = (m.content ?? "").trim();
@@ -421,7 +421,8 @@ export default function TaskThreadPanel({
     const speaker = isUser ? "user" : `agent:${String(m.agentId ?? "")}`;
     replyEntries.push({
       message: m,
-      index,
+      speaker,
+      qa,
       showSpeaker: speaker !== lastSpeaker,
       group: group && index === group.start ? group : null,
       open,
@@ -429,7 +430,9 @@ export default function TaskThreadPanel({
     });
     lastSpeaker = speaker;
   });
-  const replyCount = replyEntries.length;
+  const replies = qaRowsLast(replyEntries);
+  const lastQaReplyId = replies.reduce<string | null>((last, entry) => (entry.qa ? String(entry.message._id) : last), null);
+  const replyCount = replies.length;
   const needsYou = taskStatus === "needs_approval" || taskStatus === "waiting_input" || pendingApprovals.length > 0;
   const placeholder =
     taskStatus === "waiting_input"
@@ -629,7 +632,7 @@ export default function TaskThreadPanel({
             </div>
           )}
           <HistoryBar history={history} />
-          {replyEntries.map(({ message: m, index, showSpeaker, group, open, repeat }) => {
+          {replies.map(({ message: m, showSpeaker, group, open, repeat }) => {
             const isUser = m.authorType === "user";
             const msgAgent = isUser ? null : agentById(m.agentId);
             return (
@@ -670,7 +673,7 @@ export default function TaskThreadPanel({
                           </CardSurfaceProvider>
                         </div>
                       )}
-                      {index === lastQaReplyIndex && checksList}
+                      {String(m._id) === lastQaReplyId && checksList}
                       {repeat > 1 && (
                         <p className="mt-1 text-[12px] text-ink-3">Repeated {repeat} times</p>
                       )}
@@ -680,7 +683,7 @@ export default function TaskThreadPanel({
               </div>
             );
           })}
-          {checks.length > 0 && lastQaReplyIndex < 0 && (
+          {checks.length > 0 && lastQaReplyId === null && (
             <section>
               <div className="flex items-center gap-3 text-[13px] text-ink-3">
                 <span>Checks</span>

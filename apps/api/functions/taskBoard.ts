@@ -1,6 +1,6 @@
-import { mutation, query } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Id } from "@fhara/runtime/data";
+import { mutation, query } from "./_generated/server";
+import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { assertProjectAccess, assertTaskAccess } from "./lib/authz";
 import { projectTeamIds } from "./lib/projectTeam";
 import { boardEvidence, boardProgress, taskBoardColumn } from "./lib/taskBoard";

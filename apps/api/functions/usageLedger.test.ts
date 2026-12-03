@@ -1,12 +1,12 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { internal } from "@fhara/runtime/api";
+import { internal } from "./_generated/api";
 import schema from "./schema";
 import { estimateCostFromPricing, mergeRawUsage, normalizeAnthropicUsage, normalizeOpenAiUsage } from "./lib/usageLedger";
 import { completeWithAgent } from "./lib/chat/llm";
 import { chatUsageArgs } from "./lib/chat/usage";
-import type { Id } from "@fhara/runtime/data";
+import type { Id } from "./_generated/dataModel";
 
 const modules = import.meta.glob("./**/*.ts");
 
@@ -142,7 +142,7 @@ describe("chat usage rows", () => {
   });
 
   test("recordChatTokenUsage writes a chat row with the agent's name and ledger fields", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const ids = await t.run(async (ctx) => {
       const agent = await ctx.db.insert("agents", { name: "CTO", role: "orchestrator", status: "idle" });
       const project = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p", agentIds: [agent] });

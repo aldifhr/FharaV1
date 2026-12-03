@@ -1,8 +1,9 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
+import { STRUCTURED_REPLY_SYSTEM } from "./lib/prompts/chat";
 
 /**
  * Write requests in chat (live transcripts 2026-11-11): "@Frontend tolong
@@ -30,6 +31,17 @@ vi.mock("./lib/chat/llm", () => ({
   ) => {
     const call = { system, msgs: msgs.map((m) => ({ ...m })) };
     calls.push(call);
+    if (system.includes(STRUCTURED_REPLY_SYSTEM.slice(0, 40))) {
+      const previous = [...calls].reverse().find((c) => !c.system.includes(STRUCTURED_REPLY_SYSTEM.slice(0, 40)));
+      const prose = previous ? reply(previous) : "";
+      const roles = ["frontend", "backend", "qa", "designer", "devops", "lead"];
+      const handoff = roles
+        .filter((role) => prose.toLowerCase().includes(`@${role}`))
+        .map((role) => ({ role, instruction: prose.slice(0, 120) }));
+      const content = JSON.stringify({ message: prose, handoff });
+      onChunk?.({ content, reasoning: "" });
+      return { content, reasoning: "", reasoningDurationMs: 0 };
+    }
     const content = reply(call);
     onChunk?.({ content, reasoning: "" });
     return { content, reasoning: "", reasoningDurationMs: 0 };
@@ -63,8 +75,8 @@ vi.mock("./lib/chat/repoSnapshot", () => ({ readRepoSnapshot: async () => "" }))
 // A stand-in worker: every queued repo tool call is answered at once.
 vi.mock("./repoTools", async (importOriginal) => {
   const original = await importOriginal<typeof import("./repoTools")>();
-  const { internalQuery, internalMutation } = await import("@fhara/runtime/functions");
-  const { v } = await import("@fhara/runtime/values");
+  const { internalQuery, internalMutation } = await import("./_generated/server");
+  const { v } = await import("convex/values");
   return {
     ...original,
     enqueue: internalMutation({
@@ -92,7 +104,7 @@ const modules = import.meta.glob("./**/*.ts");
 
 
 async function setup(opts: { worker: "none" | "new" }) {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const mk = (name: string, role: string) => ctx.db.insert("agents", { name, role, status: "idle", isEnabled: true });
     const ctoId = await mk("CTO", "cto");
@@ -165,9 +177,9 @@ describe("write requests in chat get a short reply and a routed Create task offe
       kind: "implementation",
       assigneeAgentId: String(frontendId),
       brief:
-        "Add a plain HTML bold.html at the repo root.\n\nRequest: @Frontend tolong buatkan bold.html dengan teks 'Hello World' dengan menggunakan css dan js serta teksnya bold",
+        "@Frontend tolong buatkan bold.html dengan teks 'Hello World' dengan menggunakan css dan js serta teksnya bold",
       // The user @mentioned Frontend: the only binding hint.
-      hint: { source: "mention", role: "frontend", kind: "implementation", brief: "I'll add a plain HTML bold.html at the repo root.", files: ["bold.html"], hard: true },
+      hint: { source: "mention", role: "frontend", kind: "implementation", files: ["bold.html"], hard: true },
     });
     expect(replies[0].unverifiedRefs).toBeUndefined();
     expect(await t.run(async (ctx) => ctx.db.query("tasks").collect())).toHaveLength(0);
@@ -199,16 +211,17 @@ describe("write requests in chat get a short reply and a routed Create task offe
     const all = await ask(t, projectId, "buatkan file ultimate.html dengan teks 'Ultimate is a new vision' dengan background yang menarik");
     const system = all.filter((r) => r.voice === "system");
     const replies = all.filter((r) => r.voice !== "system");
-    expect(system.map((r) => r.content)).toEqual(["Sent to CTO"]);
+    expect(system[0].content).toBe("Sent to CTO");
     expect(system[0].agentId).toBeUndefined();
-    expect(replies.map((r) => r.agentId)).toEqual([ctoId, frontendId]);
+    expect(system[1].content).toMatch(/^CTO decision: Frontend — /);
+    expect(replies.map((r) => r.agentId)).toEqual([ctoId]);
     const prompt = calls.find((c) => speaker(c) === "CTO")!.system;
     expect(prompt).toContain("pressing the Create task button under this reply starts it");
     expect(replies[0].taskOffer).toMatchObject({
       kind: "implementation",
       assigneeAgentId: String(frontendId),
       brief:
-        "Add a plain HTML ultimate.html at the repo root.\n\nRequest: buatkan file ultimate.html dengan teks 'Ultimate is a new vision' dengan background yang menarik",
+        "buatkan file ultimate.html dengan teks 'Ultimate is a new vision' dengan background yang menarik",
       hint: { source: "offer", role: "frontend", kind: "implementation", files: ["ultimate.html"] },
     });
     expect(replies[0].taskOffer?.hint?.hard).toBeUndefined();

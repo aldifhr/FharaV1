@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { internal } from "@fhara/runtime/api";
+import { internal } from "./_generated/api";
 import schema from "./schema";
 import {
   checkScenario,
@@ -39,10 +39,10 @@ afterEach(() => {
 
 function allowed() {
   vi.stubEnv("FHARA_FIXTURES", "1");
-  return runtimeTest(schema, modules);
+  return convexTest(schema, modules);
 }
 
-async function dump(t: ReturnType<typeof runtimeTest>) {
+async function dump(t: ReturnType<typeof convexTest>) {
   return t.run(async (ctx) => {
     const out: Record<string, Array<Record<string, unknown>>> = {};
     for (const table of ALL_TABLES) out[table] = (await ctx.db.query(table).collect()) as Array<Record<string, unknown>>;
@@ -154,10 +154,10 @@ describe("seed and wipe", () => {
 });
 
 describe("guard", () => {
-  test("refuses a FharaRuntime cloud deployment without FHARA_FIXTURES", async () => {
+  test("refuses a Convex cloud deployment without FHARA_FIXTURES", async () => {
     vi.stubEnv("FHARA_FIXTURES", "");
-    vi.stubEnv("FHARA_BACKEND_URL", "https://happy-otter-123.runtime.cloud");
-    const t = runtimeTest(schema, modules);
+    vi.stubEnv("CONVEX_URL", "https://happy-otter-123.convex.cloud");
+    const t = convexTest(schema, modules);
     const f = byId("personal-chat");
     await expect(t.mutation(internal.devFixtures.seed, { scenario: f.scenario, events: f.events })).rejects.toThrow(/refused/);
     await expect(t.mutation(internal.devFixtures.wipe, {})).rejects.toThrow(/refused/);
@@ -165,8 +165,8 @@ describe("guard", () => {
 
   test("allows a local backend without the flag", async () => {
     vi.stubEnv("FHARA_FIXTURES", "");
-    vi.stubEnv("FHARA_BACKEND_URL", "http://127.0.0.1:3299");
-    const t = runtimeTest(schema, modules);
+    vi.stubEnv("CONVEX_URL", "http://127.0.0.1:3299");
+    const t = convexTest(schema, modules);
     const f = byId("personal-chat");
     await expect(t.mutation(internal.devFixtures.seed, { scenario: f.scenario, events: f.events })).resolves.toMatchObject({ fixture: "personal-chat" });
   });
@@ -177,8 +177,10 @@ describe("guard", () => {
     expect(at("http://localhost:3299")).toBe(true);
     expect(at("http://[::1]:3210")).toBe(true);
     expect(at("https://runtime.example.internal")).toBe(true); // self-hosted
+    expect(at("https://happy-otter-123.convex.cloud")).toBe(false);
+    expect(at("https://happy-otter-123.convex.site")).toBe(false);
+    expect(at("https://happy-otter-123.convex.cloud", true)).toBe(true);
     expect(at("https://happy-otter-123.runtime.cloud")).toBe(false);
-    expect(at("https://happy-otter-123.runtime.cloud", true)).toBe(true);
     expect(at(undefined)).toBe(false);
     expect(at("not a url")).toBe(false);
   });

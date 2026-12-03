@@ -175,9 +175,24 @@ describe("reportSummary: review, QA and unfinished evidence", () => {
       { label: "page-loads", status: "passed" },
       { label: "no-console-errors", status: "failed" },
     ];
-    expect(buildQaLine(state({ qaVerdicts: { qa: "passed" }, qaChecks: { qa: [{ label: "page-loads", status: "passed" }] } })).line).toBe(
-      "QA: structural browser checks passed. Tested 1 check: page-loads."
+    expect(buildQaLine(state({ qaVerdicts: { qa: "passed" }, qaChecks: { qa: [{ label: "structural check", status: "passed" }] } })).line).toBe(
+      "QA: structural browser checks passed. Tested 1 check: structural check."
     );
+    // Viewport checks are not a structural pass: the line never says both.
+    expect(
+      buildQaLine(
+        state({
+          qaVerdicts: { qa: "passed" },
+          qaChecks: {
+            qa: [
+              { label: "application reachable", status: "passed" },
+              { label: "desktop viewport", status: "passed" },
+              { label: "mobile viewport", status: "passed" },
+            ],
+          },
+        })
+      ).line
+    ).toBe("QA: browser checks passed. Tested 3 checks: application reachable, desktop viewport, mobile viewport.");
     expect(buildQaLine(state({ qaVerdicts: { qa: "passed" } })).line).toBe("QA: structural browser checks passed.");
     expect(buildQaLine(state({ qaVerdicts: { qa: "failed" }, qaChecks: { qa: checks } })).line).toBe("QA: failed (no-console-errors).");
     expect(
@@ -251,7 +266,7 @@ describe("finalize: the report carries the cross-role summary", () => {
       state: {
         ...state({
           qaVerdicts: { qa: "passed" },
-          qaChecks: { qa: [{ label: "page-loads", status: "passed" }] },
+          qaChecks: { qa: [{ label: "structural check", status: "passed" }] },
           appliedFilesBySubtask: new Map([["ui", ["index.html"]]]),
         }),
         priorOutputs: new Map(),
@@ -264,14 +279,14 @@ describe("finalize: the report carries the cross-role summary", () => {
       [
         "Done.",
         "Frontend: 1 subtask done, 1 file changed (index.html).\nBackend: 1 subtask done.",
-        "QA: structural browser checks passed. Tested 1 check: page-loads.",
+        "QA: structural browser checks passed. Tested 1 check: structural check.",
         "Checks: passed (subtasks, qa).",
       ].join("\n\n")
     );
     expect(messages[0].content).not.toContain("@");
     expect(events.find((e) => e.type === "task.summary")?.payload).toEqual({
       roles: ["Frontend: 1 subtask done, 1 file changed (index.html).", "Backend: 1 subtask done."],
-      qa: "QA: structural browser checks passed. Tested 1 check: page-loads.",
+      qa: "QA: structural browser checks passed. Tested 1 check: structural check.",
     });
   });
 

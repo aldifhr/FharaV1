@@ -1,7 +1,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useFharaRuntime, useQuery } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useConvex, useQuery } from "convex/react";
+import { api } from "../../api/functions/_generated/api";
 import { loadEarlier, mergeHistory, MESSAGE_WINDOW, type EarlierPage, type HistoryRow } from "@/api/functions/lib/historyPaging";
 
 export type MessageHistoryScope =
@@ -39,7 +39,7 @@ export function useMessageHistory<T extends HistoryRow>(
   scope: MessageHistoryScope | null,
   live: T[] | undefined
 ): { rows: T[] | undefined; history: MessageHistory } {
-  const runtime = useFharaRuntime();
+  const runtime = useConvex();
   const key = scopeKey(scope);
   const [state, setState] = useState<{ key: string | null; earlier: T[]; hasMore?: boolean }>({ key, earlier: [] });
   const [loading, setLoading] = useState(false);

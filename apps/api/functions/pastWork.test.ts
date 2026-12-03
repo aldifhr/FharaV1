@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { internal } from "@fhara/runtime/api";
+import { internal } from "./_generated/api";
 import schema from "./schema";
 import {
   PAST_WORK_MAX_LIMIT,
@@ -18,7 +18,7 @@ import { TOOL_BUDGET_EXHAUSTED, runRepoToolLoop } from "./lib/chat/repoTools";
 
 const modules = import.meta.glob("./**/*.ts");
 
-async function seed(t: ReturnType<typeof runtimeTest>) {
+async function seed(t: ReturnType<typeof convexTest>) {
   return await t.run(async (ctx) => {
     const now = Date.now();
     const p1 = await ctx.db.insert("projects", { name: "P1", workspacePath: "/tmp/p1" });
@@ -37,9 +37,9 @@ async function seed(t: ReturnType<typeof runtimeTest>) {
   });
 }
 
-describe("past-work search over FharaRuntime (D11)", () => {
+describe("past-work search over Convex (D11)", () => {
   test("project scoping: another project's task, result or message is never returned", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { p1, p2, mine, theirs } = await seed(t);
     const result = await t.query(internal.pastWork.search, { projectId: p1, query: "login redirect" });
     expect(result.hits.length).toBeGreaterThan(0);
@@ -55,7 +55,7 @@ describe("past-work search over FharaRuntime (D11)", () => {
   });
 
   test("the asking task's own rows are excluded; an empty query searches nothing", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { p1, mine } = await seed(t);
     const result = await t.query(internal.pastWork.search, { projectId: p1, query: "login redirect", excludeTaskId: mine });
     expect(result.hits.every((hit) => hit.taskId !== mine)).toBe(true);
@@ -64,7 +64,7 @@ describe("past-work search over FharaRuntime (D11)", () => {
   });
 
   test("the cap note appears when the limit is hit", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const p1 = await t.run(async (ctx) => {
       const id = await ctx.db.insert("projects", { name: "P1", workspacePath: "/tmp/p1" });
       for (let i = 0; i < 6; i += 1) await ctx.db.insert("messages", { projectId: id, authorType: "user", content: `flaky checkout test run ${i}` });

@@ -1,5 +1,5 @@
-import type { MutationCtx } from "@fhara/runtime/functions";
-import type { Id } from "@fhara/runtime/data";
+import type { MutationCtx } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
 import { getViewerId } from "./authz";
 import { insertAudit } from "./auditChain";
 

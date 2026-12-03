@@ -6,7 +6,7 @@
  * servers, verification commands, MCP stdio servers, git) used to inherit
  * the parent's full `process.env`. A prompt-injected task could then
  * `printenv` and read FHARA_SERVICE_TOKEN, PROVIDER_ENCRYPTION_KEY, the
- * FharaRuntime admin key, GitHub OAuth secrets and LLM provider keys.
+ * Convex admin key, GitHub OAuth secrets and LLM provider keys.
  *
  * `buildChildEnv` starts from an empty env and copies only:
  *   1. an allowlist of harmless, non-secret vars (PATH, HOME, locale,

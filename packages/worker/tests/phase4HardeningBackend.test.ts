@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 /**
  * The backend handlers are loaded with dynamic imports by file path
  * (in beforeAll below), not with static imports: the worker package's
- * tsconfig program must not absorb the whole FharaRuntime module graph
+ * tsconfig program must not absorb the whole Convex module graph
  * (its lib set lacks the DOM WebCrypto types the API workspace's own
  * tsconfig provides, which would surface as phantom errors in
  * unrelated API files). Vitest resolves and transforms the modules
@@ -46,12 +46,12 @@ beforeAll(async () => {
  *
  * local-test is not available in this workspace, so the REAL mutation
  * handlers are invoked directly (their `_handler` functions) against
- * an in-memory FakeDb that implements the subset of the FharaRuntime data
+ * an in-memory FakeDb that implements the subset of the Convex data
  * API these handlers use (insert/get/patch/delete, indexed queries
  * with eq/lt/gt predicates, order/take/unique/collect), including
- * FharaRuntime's "patch with undefined deletes the field" rule.
+ * Convex's "patch with undefined deletes the field" rule.
  *
- * FharaRuntime executes mutations serially (optimistic concurrency with
+ * Convex executes mutations serially (optimistic concurrency with
  * retries at the platform level), so concurrent handler invocations
  * in these tests are funneled through `serialized(...)` — a promise
  * chain that reproduces that execution order — while still being
@@ -133,7 +133,7 @@ class FakeQuery {
   ) {}
   withIndex(
     _name: string,
-    // Optional, as in FharaRuntime: withIndex("by_seq") with no range (O5 audit chain).
+    // Optional, as in Convex: withIndex("by_seq") with no range (O5 audit chain).
     build?: (q: PredicateBuilder) => unknown
   ): this {
     const builder = new PredicateBuilder();
@@ -151,7 +151,7 @@ class FakeQuery {
       .filter((row) => this.predicates.every((p) => matches(row, p)));
     filtered.sort((a, b) => a._creationTime - b._creationTime);
     if (this.descending) filtered.reverse();
-    // FharaRuntime returns snapshot copies, never live references: a row a
+    // Convex returns snapshot copies, never live references: a row a
     // handler fetched must not change when a later patch lands.
     return filtered.map((row) => ({ ...row }));
   }
@@ -274,7 +274,7 @@ function callHandler(
 const TEST_WORKER = "test-worker";
 
 /**
- * FharaRuntime runs mutations one at a time; this chain reproduces that
+ * Convex runs mutations one at a time; this chain reproduces that
  * serialization for calls the test issues concurrently.
  */
 let mutationChain: Promise<unknown> = Promise.resolve();
@@ -394,7 +394,7 @@ describe("backend terminal guards (Phase 4 hardening)", () => {
     const ctx = makeCtx(db);
     const { taskId } = await seedTask(db, { status: "running" });
 
-    // Issued concurrently; executed serially, as FharaRuntime runs
+    // Issued concurrently; executed serially, as Convex runs
     // mutations. Whichever lands first wins, the other is refused.
     const [first, second] = (await Promise.all([
       serialized(() =>
@@ -456,13 +456,16 @@ describe("backend terminal guards (Phase 4 hardening)", () => {
 
     // Control: a running task can still request approval.
     const live = await seedTask(db, { status: "running" });
-    const approvalId = await callHandler(requestApproval, ctx, {
+    // requestApproval returns { approvalId, reused } so a retried request can
+    // report whether it created the row or adopted a prior one.
+    const created = (await callHandler(requestApproval, ctx, {
       taskId: live.taskId,
       projectId: live.projectId,
       kind: "apply_changes",
       summary: "apply?",
-    });
-    expect(typeof approvalId).toBe("string");
+    })) as { approvalId: string; reused: boolean };
+    expect(typeof created.approvalId).toBe("string");
+    expect(created.reused).toBe(false);
     expect((await db.get(live.taskId))?.status).toBe("needs_approval");
   });
 });
@@ -665,10 +668,8 @@ describe("manual retry semantics (mandatory test 11)", () => {
     const retriedEvent = db
       .rowsOf("taskEvents")
       .find((e) => e.type === "task.retried");
-    expect(
-      (retriedEvent?.payload as { previousRecoveryCount: number })
-        .previousRecoveryCount
-    ).toBe(2);
+    const retriedPayload = retriedEvent?.payload as { previousRecoveryCount: number } | undefined;
+    expect(retriedPayload?.previousRecoveryCount).toBe(2);
   });
 
   it("recoverStale increments recoveryCount (never resets) and fails the task at the bound", async () => {

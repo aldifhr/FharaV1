@@ -6,9 +6,9 @@
  * user-facing and checks project access; the MCP side writes drafts
  * through mcpWrite.taskCreate only.
  */
-import { mutation, query, type MutationCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { mutation, query, type MutationCtx } from "./_generated/server";
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertProjectAccess, visibleProjects } from "./lib/authz";
 import type { PermissionMode } from "./lib/permissionModes";
 import { appendTaskEvent } from "./lib/taskEvents";

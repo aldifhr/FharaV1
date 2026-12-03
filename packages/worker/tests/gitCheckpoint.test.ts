@@ -7,7 +7,7 @@
  * - the N..M diff reuses lib/diffPatch.ts (buildBranchPatch) on checkpoint commits.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
@@ -46,7 +46,7 @@ function state(cwd = repo) {
 }
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "fhara-ckpt-"));
+  root = realpathSync(mkdtempSync(join(tmpdir(), "fhara-ckpt-")));
   repo = join(root, "repo");
   execFileSync("git", ["init", "-q", "-b", "main", repo]);
   writeFileSync(join(repo, ".gitignore"), "ignored/\n*.log\n");

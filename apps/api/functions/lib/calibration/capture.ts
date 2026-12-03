@@ -7,7 +7,7 @@
  * recordDelegation, plan.created) and the backfill, so a decision row is
  * identified by its `dedupeKey` and recording it twice is a no-op.
  *
- * Pure: no FharaRuntime APIs. Payloads are `v.any()`; nothing here may throw.
+ * Pure: no Convex APIs. Payloads are `v.any()`; nothing here may throw.
  */
 
 export const DECISION_TYPES = [

@@ -1,9 +1,9 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
-import type { Id } from "@fhara/runtime/data";
+import type { Id } from "./_generated/dataModel";
 import { signGithubPayload } from "./lib/githubWebhook";
 import { autoMergePolicy, humanGate, matchGlob, mergeVerdict, MAX_PR_FILES, type MergeFacts } from "./lib/autoMerge";
 import { desiredNotifications } from "./lib/prFeedback";
@@ -126,7 +126,7 @@ describe("pure rules", () => {
 // ---------------------------------------------------------------------------
 
 async function setup(opts: { autoMerge?: boolean; headSha?: string } = {}) {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", {
       name: "P",

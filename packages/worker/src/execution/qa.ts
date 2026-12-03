@@ -1,6 +1,5 @@
 import { wenv } from "@fhara/config/worker";
 import * as fs from "node:fs/promises";
-import { existsSync } from "node:fs";
 import * as path from "node:path";
 import * as net from "node:net";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -13,6 +12,7 @@ import { PNG } from "pngjs";
 import type { QaCheck, QaReport } from "@/types/qa";
 import { settingEnv } from "@/api/functions/lib/appSettings";
 import { runQaAssertions } from "./qaAssertions";
+import { browserInstalled, chromiumLaunchOptions } from "./qaBrowserLaunch";
 export type { QaCheck, QaReport } from "@/types/qa";
 /** Thrown internally for environment problems; mapped to verdict "blocked". */
 class QaEnvironmentError extends Error {}
@@ -77,7 +77,7 @@ export function isHydrationMismatch(text: string): boolean {
 }
 
 const SOURCE_PATH_RE =
-  /(?:^|[\s(@"'`])\.?\/?((?:[\w@.\-\[\]()]+\/)+[\w@.\-\[\]]+\.(?:tsx|ts|jsx|js|mjs|cjs|vue|svelte|astro))(?=[:\s)"'`?]|$)/g;
+  /(?:^|[\s(@"'`])\.?\/?((?:[\w@.\-[\]()]+\/)+[\w@.\-[\]]+\.(?:tsx|ts|jsx|js|mjs|cjs|vue|svelte|astro))(?=[:\s)"'`?]|$)/g;
 
 function normalizeRel(filePath: string): string {
   return filePath
@@ -94,7 +94,7 @@ function normalizeRel(filePath: string): string {
 export function sourcePathsIn(text: string): string[] {
   const cleaned = text
     // Next/webpack dev frames: webpack-internal:///(app-pages-browser)/./components/x.tsx
-    .replace(/webpack-internal:\/\/\/(?:\([^)\/]*\)\/)?/g, " ")
+    .replace(/webpack-internal:\/\/\/(?:\([^)/]*\)\/)?/g, " ")
     // http://127.0.0.1:3000/src/x.tsx (Vite serves sources by path)
     .replace(/https?:\/\/[^/\s]+/g, " ")
     .replace(/file:\/\//g, " ");
@@ -289,43 +289,10 @@ async function startStaticServer(root: string, port: number): Promise<import("no
   return server;
 }
 
-/**
- * Browser launch options. QA_CHROMIUM_PATH (fallback
- * PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) points at a system Chromium, e.g.
- * on linux-arm64 where Playwright's CDN has no build. --no-sandbox is added
- * when QA_CHROMIUM_NO_SANDBOX=1, when running as root, or inside a
- * container (/.dockerenv), where Chromium's sandbox cannot start.
- */
-export function chromiumLaunchOptions(): { headless: true; executablePath?: string; args?: string[] } {
-  const executablePath =
-    wenv("QA_CHROMIUM_PATH", settingEnv) || process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim() || undefined;
-  // undefined = auto (root or container), false = off, true = on.
-  const flag = wenv("QA_CHROMIUM_NO_SANDBOX", settingEnv);
-  const isRoot = typeof process.getuid === "function" && process.getuid() === 0;
-  let inContainer = false;
-  try {
-    inContainer = existsSync("/.dockerenv");
-  } catch {
-    inContainer = false;
-  }
-  const noSandbox = flag === false ? false : flag === true || isRoot || inContainer;
-  return {
-    headless: true,
-    ...(executablePath ? { executablePath } : {}),
-    ...(noSandbox ? { args: ["--no-sandbox"] } : {}),
-  };
-}
-
-async function browserInstalled(): Promise<boolean> {
-  try {
-    const executable = chromiumLaunchOptions().executablePath ?? chromium.executablePath();
-    if (!executable) return false;
-    await fs.access(executable);
-    return true;
-  } catch {
-    return false;
-  }
-}
+// Launch options and the browser preflight live in one module shared with the
+// QA agent (`execution/qaAgent/`), which also drives Firefox and WebKit.
+// Chromium stays the default engine here.
+export { chromiumLaunchOptions };
 
 export const QA_VIEWPORTS = [
   { label: "desktop", width: 1440, height: 900 },

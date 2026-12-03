@@ -7,7 +7,7 @@
 //        [--base http://127.0.0.1:3000] [--runtime http://127.0.0.1:3210] [--shots DIR]
 //        [--mock-port 3397] [--reset-repo]
 //
-// Needs, already running: the local Fhara runtime backend, the web app, and a worker
+// Needs, already running: the local Convex backend, the web app, and a worker
 // whose ONLY active model is an `openai-compatible` provider row pointing at
 // http://127.0.0.1:<mock-port>/v1 (any dummy key; the mock runs --no-token).
 // This script starts and stops the mock itself, with
@@ -23,8 +23,8 @@ import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { Fhara runtimeHttpClient } from "runtime/browser";
-import { anyApi } from "runtime/server";
+import { ConvexHttpClient } from "convex/browser";
+import { api } from "../../apps/api/functions/_generated/api.js";
 import { chromium } from "playwright-core";
 import { allowedPathsOfScript, changesOutside, snapshotTree } from "./world.mjs";
 
@@ -32,7 +32,7 @@ const repo = path.resolve(import.meta.dirname, "../..");
 const args = process.argv.slice(2);
 const opt = (n, d) => (args.includes(n) ? args[args.indexOf(n) + 1] : d);
 const base = opt("--base", process.env.FHARA_WEB_URL ?? "http://127.0.0.1:3000").replace(/\/$/, "");
-const runtimeUrl = opt("--runtime", process.env.FHARA_BACKEND_URL ?? process.env.FHARA_BACKEND_URL ?? "http://127.0.0.1:3210");
+const runtimeUrl = opt("--runtime", process.env.CONVEX_URL ?? process.env.FHARA_BACKEND_URL ?? "http://127.0.0.1:3210");
 const project = opt("--project");
 const mockPort = Number(opt("--mock-port", "3397"));
 const shots = path.resolve(opt("--shots", fs.mkdtempSync(path.join(os.tmpdir(), "worker-flows-"))));
@@ -40,8 +40,8 @@ if (!project) throw new Error("--project <projectId> is required");
 fs.mkdirSync(shots, { recursive: true });
 process.env.NO_PROXY = process.env.no_proxy = "127.0.0.1,localhost";
 
-const runtime = new Fhara runtimeHttpClient(runtimeUrl);
-const q = (name, a) => runtime.query(name, a);
+const runtime = new ConvexHttpClient(runtimeUrl);
+const q = (ref, a) => runtime.query(ref, a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── results ────────────────────────────────────────────────────────────
@@ -140,8 +140,8 @@ async function sendInChat(text) {
 }
 
 // ── task state ───────────────────────────────────────────────────────────
-const tasks = () => q(anyApi.tasks.listByProject, { projectId: project, limit: 50 });
-const events = (taskId) => q(anyApi.taskEvents.listByTask, { taskId, limit: 1000 });
+const tasks = () => q(api.tasks.listByProject, { projectId: project, limit: 50 });
+const events = (taskId) => q(api.taskEvents.listByTask, { taskId, limit: 1000 });
 async function newTaskSince(known, timeoutMs = 60_000) {
   const t0 = Date.now();
   while (Date.now() - t0 < timeoutMs) {
@@ -157,7 +157,7 @@ async function waitTask(taskId, until, timeoutMs, timeline) {
   const t0 = Date.now();
   let last = "", task = null;
   while (Date.now() - t0 < timeoutMs) {
-    task = await q(anyApi.tasks.get, { taskId });
+    task = await q(api.tasks.get, { taskId });
     const s = stateOf(task) + (task?.errorMessage ? ` err=${String(task.errorMessage).slice(0, 140)}` : "");
     if (s !== last) {
       timeline.push(`${Math.round((Date.now() - t0) / 1000)}s ${s}`);
@@ -172,7 +172,7 @@ async function waitTask(taskId, until, timeoutMs, timeline) {
 const TERMINAL = new Set(["done", "failed", "cancelled"]);
 
 /** Approve a plan/apply approval from the project chat when the task parks on one. */
-async function approveFromChat(taskId) {
+async function approveFromChat(_taskId) {
   await open(`/workspace/${project}`);
   // Enabled only: a disabled "Approve & push" (no GitHub on the throwaway repo) can sit above it.
   const approve = page.getByRole("button", { name: /^Approve\b/ }).and(page.locator(":enabled"));
@@ -262,7 +262,7 @@ const flows = {
     while (Date.now() - t0 < 120_000) {
       const evs = await events(t._id);
       pending = evs.find((e) => /command[._]approval|approval\.requested/.test(e.type) && /npm/.test(JSON.stringify(e.payload ?? {})));
-      const task = await q(anyApi.tasks.get, { taskId: t._id });
+      const task = await q(api.tasks.get, { taskId: t._id });
       if (pending || TERMINAL.has(task?.status)) break;
       await sleep(2000);
     }
@@ -346,7 +346,7 @@ const flows = {
     r.taskId = t._id;
     const end = await runToEnd(t._id, r.timeline, { timeoutMs: 360_000 });
     const evs = await events(t._id);
-    const checks = evs.filter((e) => e.type === "task.check" && /^verify:/.test(e.payload?.label ?? ""));
+    const checks = evs.filter((e) => e.type === "task.check" && (e.payload?.label ?? "").startsWith("verify:"));
     note(`verify checks: ${checks.map((e) => `${e.payload.label}=${e.payload.status}`).join(" ")}`);
     check("a verification check failed first", checks.some((e) => e.payload.status === "failed"));
     const calls = await mockCalls();
@@ -391,14 +391,14 @@ const flows = {
     check("task Cancelled", end?.status === "cancelled", stateOf(end) + " " + (end?.errorMessage ?? ""));
     // The worker must let go: no further executor call after the cancel.
     await sleep(8000);
-    const after = await q(anyApi.tasks.get, { taskId: t._id });
+    const after = await q(api.tasks.get, { taskId: t._id });
     check("still cancelled a few seconds later (not resurrected)", after?.status === "cancelled", stateOf(after));
     await finishShots(t._id);
   },
 
   /** g. A personal chat reply from the mock (no project). */
   async "g-personal-chat"() {
-    const agents = await q(anyApi.agents.list, {});
+    const agents = await q(api.agents.list, {});
     const cto = agents.find((a) => a.role === "cto");
     if (!check("CTO agent found", !!cto)) return;
     await open(`/message/${cto._id}`);
@@ -435,7 +435,7 @@ const flows = {
     if (!check("task created from /research", !!t)) return;
     r.taskId = t._id;
     const end = await runToEnd(t._id, r.timeline, { timeoutMs: 300_000 });
-    const subs = ((await q(anyApi.workspace.listSubtasksByProject, { projectId: project })).find((x) => x.taskId === t._id)?.subtasks) ?? [];
+    const subs = ((await q(api.workspace.listSubtasksByProject, { projectId: project })).find((x) => x.taskId === t._id)?.subtasks) ?? [];
     note(`subtasks: ${subs.map((s) => `${s.key}=${s.status}`).join(" ")}`);
     const ra2 = subs.find((s) => s.key === "ra-2");
     const synth = subs.find((s) => s.key === "synthesis");
@@ -450,7 +450,7 @@ const flows = {
 
 // --reset-repo: the throwaway repo goes back to its starting commit before each flow.
 const resetRepo = args.includes("--reset-repo");
-const repoPath = resetRepo ? (await q(anyApi.projects.get, { projectId: project }))?.workspacePath : null;
+const repoPath = resetRepo ? (await q(api.projects.get, { projectId: project }))?.workspacePath : null;
 if (resetRepo && !repoPath) throw new Error("--reset-repo: project has no workspacePath");
 const git = (...a) => execFileSync("git", ["-C", repoPath, ...a], { encoding: "utf8" }).trim();
 if (resetRepo && git("remote")) throw new Error(`--reset-repo refuses a repo with a remote (${repoPath})`);
@@ -471,7 +471,7 @@ for (const name of wanted) {
   try {
     // A clean slate: no open task of an earlier flow competes for the chat's cards.
     for (const t of await tasks()) {
-      if (!TERMINAL.has(t.status)) await runtime.mutation(anyApi.tasks.cancel, { taskId: t._id }).catch(() => {});
+      if (!TERMINAL.has(t.status)) await runtime.mutation(api.tasks.cancel, { taskId: t._id }).catch(() => {});
     }
     resetTheRepo();
     const world = repoPath ? snapshotTree(repoPath) : null;

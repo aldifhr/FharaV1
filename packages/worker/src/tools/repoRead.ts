@@ -2,7 +2,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { REPO_TOOL_CAPS, capToolOutput, normalizeRepoToolArgs, type RepoToolResult } from "@/api/functions/lib/chat/repoTools";
 import { maskStringSecrets, validateFilePath } from "@/governance/tools";
-import { resolveSandboxPathAsync } from "./sandbox";
+import { realpathOrCurrent, resolveSandboxPathAsync } from "./sandbox";
 import { listIndexedFiles } from "./workspaceIndex";
 
 /**
@@ -60,13 +60,14 @@ export async function guardRepoPath(
       throw new RepoPathError(`Path not allowed: ${normalized}`);
     }
   }
+  const realRoot = await realpathOrCurrent(path.resolve(workspaceRoot));
   let absolute: string;
   try {
-    absolute = normalized ? await resolveSandboxPathAsync(workspaceRoot, normalized) : path.resolve(workspaceRoot);
+    absolute = normalized ? await resolveSandboxPathAsync(workspaceRoot, normalized) : realRoot;
   } catch {
     throw new RepoPathError(`Path is outside the repository: ${raw}`);
   }
-  const relative = path.relative(path.resolve(workspaceRoot), absolute).replace(/\\/g, "/");
+  const relative = path.relative(realRoot, absolute).replace(/\\/g, "/");
   return { absolute, relative };
 }
 

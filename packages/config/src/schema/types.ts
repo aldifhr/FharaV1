@@ -95,7 +95,7 @@ interface VarBase {
   /** "startup": read once at module load today (D14). */
   readAt?: "startup" | "call";
   knob?: KnobMeta;
-  /** FHARA_SITE_URL: provided by FharaRuntime itself, never synced. */
+  /** FHARA_SITE_URL: provided by Convex itself, never synced. */
   runtimeSystem?: boolean;
   deprecated?: string;
   /** Known quirk kept on purpose in E1, with the behaviour PR that fixes it. */

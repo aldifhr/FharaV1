@@ -1,14 +1,14 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { FIXED_TEAM_SEED_ORDER } from "./lib/roles";
 
 const modules = import.meta.glob("./**/*.ts");
 
 async function seedTeam() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   await t.mutation(internal.agents.syncFixedTeamInternal, {});
   const agents = await t.run((ctx) => ctx.db.query("agents").collect());
   return { t, agents };

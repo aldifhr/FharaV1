@@ -8,9 +8,9 @@
  * wins. Fix-task rows carry `ownerTaskId`; the listed `taskId` is the task
  * that owns the PR, so the page can deep-link the thread that opened it.
  */
-import { query } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Doc } from "@fhara/runtime/data";
+import { query } from "./_generated/server";
+import { v } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
 import { visibleProjects } from "./lib/authz";
 
 /** taskPushes rows read per project (bounded; a project has a handful per task). */

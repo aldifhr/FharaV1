@@ -1,14 +1,14 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
 
 describe("validation-backend: security invariants", () => {
   test("checkAlreadyReplied prevents duplicate reply (duplicate command guard)", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, conversationId, userMessageId } = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
       const conversationId = await ctx.db.insert("conversations", { projectId, status: "active", createdAt: 1 });
@@ -27,7 +27,7 @@ describe("validation-backend: security invariants", () => {
   test("search.global / inbox.list must not leak plaintext keys", async () => {
     // We assert the *shape* contract: after fix, raw agents must be projected.
     // This test documents the intended invariant; it will fail until the fix lands.
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId } = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
       await ctx.db.insert("agents", { name: "A", role: "x", status: "idle", llmApiKey: "sk-plaintext-leak" });
@@ -41,7 +41,7 @@ describe("validation-backend: security invariants", () => {
   });
 
   test("integrations.get must not leak refreshToken / webhookSecret / config", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, integrationId } = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
       const integrationId = await ctx.db.insert("integrations", {

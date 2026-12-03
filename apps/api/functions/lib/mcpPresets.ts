@@ -1,7 +1,7 @@
 /**
  * Curated MCP server presets for the /integrations page.
  *
- * Pure TypeScript (no FharaRuntime, Node or DOM APIs): imported by the FharaRuntime
+ * Pure TypeScript (no Convex, Node or DOM APIs): imported by the Convex
  * backend (create-from-preset), the web app (preset tiles and modal fields,
  * via `@/api/functions/lib/mcpPresets`) and the worker (tool → action policy).
  *

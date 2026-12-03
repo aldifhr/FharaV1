@@ -10,7 +10,7 @@ export const ROUTES = [
 ] as const;
 
 /**
- * Navigate and wait until the app shell has rendered. FharaRuntime queries resolve
+ * Navigate and wait until the app shell has rendered. Convex queries resolve
  * against the local deployment, so pages that gate on data need a real wait.
  */
 export async function gotoApp(page: Page, path: string): Promise<void> {
@@ -39,7 +39,7 @@ export async function expectNoRuntimeError(page: Page): Promise<void> {
   await expect(page.getByText("This page couldn't load")).toHaveCount(0);
 }
 
-/** Wait for a FharaRuntime-backed page to finish its loading skeleton. */
+/** Wait for a Convex-backed page to finish its loading skeleton. */
 export async function waitForData(page: Page, text: string | RegExp): Promise<void> {
   await expect(page.getByText(text).first()).toBeVisible({ timeout: 20_000 });
 }

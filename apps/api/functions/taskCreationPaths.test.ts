@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 
 /**
@@ -63,8 +63,8 @@ vi.mock("./lib/chat/repoSnapshot", () => ({ readRepoSnapshot: async () => "" }))
 // A stand-in worker: every queued repo tool call is answered at once.
 vi.mock("./repoTools", async (importOriginal) => {
   const original = await importOriginal<typeof import("./repoTools")>();
-  const { internalQuery, internalMutation } = await import("@fhara/runtime/functions");
-  const { v } = await import("@fhara/runtime/values");
+  const { internalQuery, internalMutation } = await import("./_generated/server");
+  const { v } = await import("convex/values");
   return {
     ...original,
     enqueue: internalMutation({
@@ -91,7 +91,7 @@ vi.mock("./repoTools", async (importOriginal) => {
 const modules = import.meta.glob("./**/*.ts");
 
 async function setup() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const mk = (name: string, role: string) => ctx.db.insert("agents", { name, role, status: "idle", isEnabled: true });
     const ctoId = await mk("CTO", "cto");

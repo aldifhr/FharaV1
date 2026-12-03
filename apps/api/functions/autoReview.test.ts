@@ -1,9 +1,9 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
-import type { Id } from "@fhara/runtime/data";
+import type { Id } from "./_generated/dataModel";
 import { autoReviewFloor, autoReviewPrompt, parseAutoReviewOutput, REVIEW_POLICY } from "./lib/autoReview";
 import { autoReviewApplies, PERMISSION_MODE_HINTS, type PermissionMode } from "./lib/permissionModes";
 
@@ -24,7 +24,7 @@ afterEach(() => {
 const LOW_ALLOW = '{"risk":"low","decision":"allow"}';
 
 async function setup(mode: PermissionMode = "full_access", withReviewer = true) {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const reviewer = await ctx.db.insert("agents", { name: "Reviewer", role: "reviewer", status: "idle", isEnabled: true });
     const backend = await ctx.db.insert("agents", { name: "Backend", role: "backend", status: "idle", isEnabled: true });

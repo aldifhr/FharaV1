@@ -1,6 +1,6 @@
-import { action, internalQuery } from "@fhara/runtime/functions";
-import { internal } from "@fhara/runtime/api";
-import { v } from "@fhara/runtime/values";
+import { action, internalQuery } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { v } from "convex/values";
 import { assertServiceToken } from "./lib/authz";
 
 /**

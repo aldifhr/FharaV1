@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
-import { internal } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
+import { internal } from "./_generated/api";
 import schema from "./schema";
 import { normalizeCatalogModels } from "./opencodeModels";
 
@@ -10,7 +10,7 @@ const modules = import.meta.glob("./**/*.ts");
 
 describe("opencode model catalog", () => {
   test("the report upserts per worker and the list returns the freshest one", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(internal.opencodeModels.report, {
       workerId: "w1",
       hostname: "alpha",
@@ -45,7 +45,7 @@ describe("opencode model catalog", () => {
   });
 
   test("a refresh request is visible to the worker and cleared by the next report", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(internal.opencodeModels.report, {
       workerId: "w1",
       models: ["opencode/beam-free"],
@@ -74,7 +74,7 @@ describe("opencode model catalog", () => {
   });
 
   test("an unavailable CLI is reported with its error, not as an empty list", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(internal.opencodeModels.report, {
       workerId: "w1",
       models: [],
@@ -88,7 +88,7 @@ describe("opencode model catalog", () => {
   });
 
   test("no report yet is an empty catalog, not a crash", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const listed = await t.query(api.opencodeModels.list, {});
     expect(listed.reportedWorkers).toBe(0);
     expect(listed.models).toEqual([]);

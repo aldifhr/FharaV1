@@ -5,7 +5,7 @@
  * seen is reported back as "Unverified: …" under the bubble, so an invented
  * `roleRegistry.ts:58` is visible as such instead of reading like a fact.
  *
- * Pure: no FharaRuntime or Node APIs.
+ * Pure: no Convex or Node APIs.
  */
 
 /** What the tool results of one reply showed. */

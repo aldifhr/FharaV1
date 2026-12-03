@@ -84,7 +84,7 @@ export async function requestApplyApproval(
   // invocation recorded a real result.
   const { build: buildMetric, tests: testMetric } = verificationMetrics(state.verification?.checks);
   // What QA will check, from the plan (the request can only forbid a part).
-  const qaPlanned = qaScope(plan, input.task.command);
+  const qaPlanned = qaScope(plan);
   const requested = await deps.api.requestApproval({
     taskId,
     projectId: project._id,

@@ -1,12 +1,12 @@
 "use node";
 
-import { action, type ActionCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { action, type ActionCtx } from "./_generated/server";
+import { v } from "convex/values";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { internal } from "@fhara/runtime/api";
-import type { Id } from "@fhara/runtime/data";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { gitExec } from "./worktreeNode";
 import { gitIdentity, gitIdentityArgs } from "./lib/gitIdentity";
 import { settingFrom } from "./lib/appSettings";

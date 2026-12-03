@@ -2,10 +2,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@/lib/spaRouter";
 import { useParams } from "@/lib/spaRouter";
-import { useQuery } from "@fhara/runtime/react";
-import type { FunctionReturnType } from "@fhara/runtime/server";
+import { useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight, Copy, Download, FileJson, FileText } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../../api/functions/_generated/api";
 import Sidebar from "@/components/Sidebar";
 import { PageHeader } from "@/components/ui/page-header";
 import SubtaskLiveOutput from "@/components/SubtaskLiveOutput";

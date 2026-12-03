@@ -3,16 +3,16 @@
  *
  *  - record (internal): one meta row + one body row. Re-applies redaction
  *    and caps (defense in depth: the worker already did) and honors the
- *    global kill switch CONTEXT_SNAPSHOTS=0 in the FharaRuntime env.
+ *    global kill switch CONTEXT_SNAPSHOTS=0 in the Convex env.
  *  - forTask / forMessage / get: read-side for the Context Inspector.
  *  - replay / compareSide: the Replay Session timeline and the run diff.
  *  - prune (cron): deletes rows older than the project's retention
  *    (contextSnapshotRetentionDays, default 14) in bounded batches.
  */
-import { internalMutation, mutation, query, type QueryCtx } from "@fhara/runtime/functions";
-import { internal } from "@fhara/runtime/api";
-import { v } from "@fhara/runtime/values";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertProjectAccess, getVisibleTask, visibleProjects } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 import {

@@ -13,7 +13,7 @@
  *
  * The hard categories are checked first and on every text the question
  * carries (question, reason, detail, options), so a technical kind never
- * smuggles a push or a secret past the user. Pure: the FharaRuntime side
+ * smuggles a push or a secret past the user. Pure: the Convex side
  * (decisionTurns.ts) and the worker run the same function.
  */
 

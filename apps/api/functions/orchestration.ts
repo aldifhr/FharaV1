@@ -2,10 +2,10 @@ import { loadSelectionMode } from "./llmSelection";
 import { effectiveLegacyOpencode } from "./opencodeProvider";
 import { loadOpencodeSettings } from "./opencodeSettings";
 import type { LlmSelectionMode } from "./lib/llmSelection";
-import { internalMutation, internalQuery, query } from "@fhara/runtime/functions";
-import type { MutationCtx } from "@fhara/runtime/functions";
-import type { Doc, Id } from "@fhara/runtime/data";
-import { v } from "@fhara/runtime/values";
+import { internalMutation, internalQuery, query } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { v } from "convex/values";
 import { usageLedgerFields } from "./lib/usageLedger";
 import {
   recordDecisionForEvent,
@@ -27,6 +27,7 @@ import { touchBriefQuestion } from "./briefs";
 import { contractDefinition, writePlanVersion } from "./lib/planStore";
 import { decidePermissionCore, permissionArgs } from "./permissionBroker";
 import { clearSubtaskLive } from "./subtaskLive";
+import { storedAgentReply } from "./lib/chat/strip";
 import { recordAudit } from "./lib/recordAudit";
 import { FINISHED_TASK_STATUSES, worktreeCleanupBlocker } from "./lib/worktreeRetention";
 import { onTaskSettled } from "./prFeedback";
@@ -289,7 +290,7 @@ export const getRunContext = internalQuery({
             return section ? { memorySection: section } : {};
           })()),
           // Plan L4: unpinned memories recalled for this task's request
-          // (FharaRuntime full-text search, top-k), appended after the pinned one.
+          // (Convex full-text search, top-k), appended after the pinned one.
           ...(await (async () => {
             const recalled = await loadRecalledSection(
               ctx,
@@ -878,7 +879,7 @@ export const savePlan = internalMutation({
  *     existing row is NEVER patched here, so a late persist can never
  *     resurrect or downgrade a row that has already started or
  *     completed (monotonic status, see monotonicSubtaskStatus).
- * FharaRuntime mutations execute serially, so the check-then-insert cannot
+ * Convex mutations execute serially, so the check-then-insert cannot
  * interleave with another mutation; combined with the key-stable
  * upsert this makes the whole operation safe to call twice, or from
  * two outcomes settling at the same moment.
@@ -2288,13 +2289,14 @@ export const appendAgentMessage = internalMutation({
     executionId: v.optional(v.id("executions")),
   },
   handler: async (ctx, args) => {
-    if (!args.content.trim()) return null;
+    const content = storedAgentReply(args.content);
+    if (!content) return null;
     return await ctx.db.insert("messages", {
       projectId: args.projectId,
       taskId: args.taskId,
       agentId: args.agentId,
       authorType: "agent",
-      content: args.content,
+      content,
       ...(args.handoff && args.handoff.length ? { handoff: args.handoff } : {}),
       subtaskKey: args.subtaskKey,
       executionId: args.executionId,
@@ -2644,7 +2646,7 @@ export const reportProviderHealth = internalMutation({
       .query("providerHealth")
       .withIndex("by_provider", (q) => q.eq("providerId", args.providerId))
       .first();
-    // An absent circuitOpenUntil means the breaker recovered. FharaRuntime treats an
+    // An absent circuitOpenUntil means the breaker recovered. Convex treats an
     // explicit undefined on patch as a deletion; omitting the key would keep
     // the old timestamp and leave the provider looking paused forever.
     const doc = { ...args, circuitOpenUntil: args.circuitOpenUntil, reportedAt: Date.now() };
@@ -2879,7 +2881,7 @@ export const listStaleWorktreeTasks = internalQuery({
         if (out.length >= WORKTREE_SWEEP_BATCH) break;
         if (!task.worktreePath || excluded.has(task.projectId)) continue;
         const retentionMs = args.retentionByProject?.[task.projectId] ?? args.retentionMs;
-        if (task.updatedAt >= args.now - retentionMs) continue;
+        if ((task.updatedAt ?? task._creationTime) >= args.now - retentionMs) continue;
         const pushes = await ctx.db
           .query("taskPushes")
           .withIndex("by_task", (q) => q.eq("taskId", task._id))

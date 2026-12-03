@@ -1,5 +1,5 @@
-import { defineSchema, defineTable } from "@fhara/runtime/server";
-import { v } from "@fhara/runtime/values";
+import { defineSchema, defineTable } from "convex/server";
+import { v } from "convex/values";
 import { permissionModeValidator } from "./lib/permissionModes";
 import { usageLedgerFields } from "./lib/usageLedger";
 import { sectionStatValidator, snapshotCallStatsFields } from "./lib/callStats";
@@ -757,7 +757,8 @@ export default defineSchema({
     // Chat activity timeline (additive): one compact row per tool call the
     // agent made while writing this reply, appended as each call completes
     // so the UI streams it live. `tool` is the raw tool name; `target` the
-    // path / pattern / skill / role it acted on; `lines` a read range.
+    // path / pattern / skill / role it acted on; `lines` a read range;
+    // `output` what it printed, clipped, for the line to open to.
     toolSteps: v.optional(
       v.array(
         v.object({
@@ -766,6 +767,7 @@ export default defineSchema({
           lines: v.optional(v.string()),
           ok: v.boolean(),
           at: v.number(),
+          output: v.optional(v.string()),
         })
       )
     ),
@@ -825,7 +827,7 @@ export default defineSchema({
   // independent of project membership (projects.agentIds) and task assignment
   // (tasks.assignedAgentIds / subtasks.assignedAgentId). A conversation is the
   // persisted chat thread; participants are the agents currently in it.
-  // Read-only repo tool calls for grounded chat replies. A FharaRuntime chat
+  // Read-only repo tool calls for grounded chat replies. A Convex chat
   // action cannot read the project repo (it lives on the worker's host), so
   // it queues one call here, an online worker claims it, runs it read-only
   // inside the project workspace and writes the capped result back; the
@@ -1982,7 +1984,7 @@ export default defineSchema({
     // without a projectId stay "this agent, every project".
     .index("by_project_agent", ["projectId", "agentId"])
     // Plan L4 (additive): full-text recall of unpinned memories per task /
-    // prompt (lib/memoryRecall.ts). FharaRuntime search, no embeddings.
+    // prompt (lib/memoryRecall.ts). Convex search, no embeddings.
     .searchIndex("search_content", {
       searchField: "content",
       filterFields: ["scope", "projectId", "agentId", "pinned"],
@@ -2184,7 +2186,7 @@ export default defineSchema({
   // App-wide settings (Settings modal, additive). One row for the whole
   // app (single-user, localhost). `values` overrides a fixed set of env
   // knobs (lib/appSettings.ts SETTING_KNOBS) — the worker fetches the row
-  // on every heartbeat, FharaRuntime readers load it directly. `childEnv` is
+  // on every heartbeat, Convex readers load it directly. `childEnv` is
   // passed to every process the worker spawns. The new-project defaults
   // apply when projects.create is not given the field.
   appSettings: defineTable({

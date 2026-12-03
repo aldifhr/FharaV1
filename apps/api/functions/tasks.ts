@@ -1,9 +1,9 @@
-import { action, query, mutation } from "@fhara/runtime/functions";
-import type { MutationCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import { internal } from "@fhara/runtime/api";
+import { action, query, mutation, internalQuery } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
+import { v } from "convex/values";
+import { api, internal } from "./_generated/api";
 import { scheduleDecisionEvaluation } from "./lib/calibration/store";
-import type { Doc, Id } from "@fhara/runtime/data";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   assertProjectAccess,
   assertTaskAccess,
@@ -16,7 +16,6 @@ import { isPersonalConversation } from "./lib/conversationShape";
 import { refreshAgentStatus } from "./orchestration";
 import { onTaskSettled } from "./prFeedback";
 import { onIssueTaskChanged } from "./issueIntake";
-import { taskStatus } from "./schema";
 import { permissionModeValidator, resolvedPermissionMode } from "./lib/permissionModes";
 import { admitTaskInput } from "./lib/taskInputGuard";
 import { touchBriefQuestion } from "./briefs";
@@ -362,6 +361,29 @@ export const createFromCommand = mutation({
  * It is an action, not part of the mutation: the classifier is a network call,
  * and a mutation runs inside the database's write transaction.
  */
+/**
+ * The routed-command action's read path: the project's team and the chat config.
+ * An action has no `ctx.db`, and `assertProjectAccess` runs here so the action
+ * keeps the same guard.
+ */
+export const getRoutingTeam = internalQuery({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    const project = await assertProjectAccess(ctx, args.projectId);
+    const ids = await projectTeamIds(ctx, project);
+    const agents = await Promise.all(ids.map((id) => ctx.db.get(id)));
+    const team = agents
+      .filter((agent): agent is Doc<"agents"> => Boolean(agent) && agent!.isEnabled !== false)
+      .map((agent) => ({
+        _id: String(agent._id),
+        name: agent.name,
+        role: agent.role,
+        capabilities: agent.capabilities ?? undefined,
+      }));
+    return { team, config: await cheapestChatConfig(await loadProviderPool(ctx)) };
+  },
+});
+
 export const createFromCommandRouted = action({
   args: {
     projectId: v.id("projects"),
@@ -377,23 +399,19 @@ export const createFromCommandRouted = action({
     dueAt: v.optional(v.number()),
     idempotencyKey: v.optional(v.string()),
   },
-  handler: async (ctx, args) => {
-    const project = await assertProjectAccess(ctx, args.projectId);
-    const ids = await projectTeamIds(ctx, project);
-    const team = (await Promise.all(ids.map((id) => ctx.db.get(id))))
-      .filter((agent): agent is Doc<"agents"> => Boolean(agent) && agent!.isEnabled !== false)
-      .map((agent) => ({ _id: String(agent._id), name: agent.name, role: agent.role, capabilities: agent.capabilities ?? undefined }));
+  handler: async (ctx, args): Promise<Id<"tasks">> => {
+    // An action has no `ctx.db`: the team and the chat config come from one
+    // internal query, which runs the same access check.
+    const { team, config } = await ctx.runQuery(internal.tasks.getRoutingTeam, {
+      projectId: args.projectId,
+    });
     // The offer already carries chat's decision, and a command the caller
     // already routed needs no second opinion.
     const routing = args.offerMessageId
       ? null
-      : await classifyCommandRouting({
-          text: args.command,
-          team,
-          config: await cheapestChatConfig(await loadProviderPool(ctx)),
-        });
+      : await classifyCommandRouting({ text: args.command, team, config });
     const hint = routing ? hintForCommand(args.command, team, { routed: routedOwners(routing, team) }) : null;
-    return await ctx.runMutation(internal.tasks.createFromCommand, {
+    return await ctx.runMutation(api.tasks.createFromCommand, {
       projectId: args.projectId,
       command: args.command,
       ...(args.title ? { title: args.title } : {}),

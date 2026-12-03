@@ -22,7 +22,7 @@
  * Written from scratch for Fhara. The sensitive-path list restates
  * well-known credential locations; it is not copied from any source.
  */
-import type { RoleKey, RolePermissions } from "@/api/functions/lib/roles";
+import type { RolePermissions } from "@/api/functions/lib/roles";
 import { decideToolAccess } from "./opencodePermissions";
 
 export type OpencodeAction = "allow" | "deny" | "ask";

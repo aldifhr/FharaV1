@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { PROJECT_CASCADE, PROJECT_CASCADE_BATCH, PROJECT_CASCADE_EXEMPT } from "./projects";
 
@@ -44,7 +44,7 @@ describe("projects.remove cascade", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  async function seed(t: ReturnType<typeof runtimeTest>, name: string, events: number) {
+  async function seed(t: ReturnType<typeof convexTest>, name: string, events: number) {
     return await t.run(async (ctx) => {
       const now = Date.now();
       const projectId = await ctx.db.insert("projects", { name, workspacePath: `/tmp/${name}` });
@@ -105,7 +105,7 @@ describe("projects.remove cascade", () => {
     });
   }
 
-  async function countFor(t: ReturnType<typeof runtimeTest>, projectId: string) {
+  async function countFor(t: ReturnType<typeof convexTest>, projectId: string) {
     return await t.run(async (ctx) => {
       let total = 0;
       for (const { table } of PROJECT_CASCADE) {
@@ -117,7 +117,7 @@ describe("projects.remove cascade", () => {
   }
 
   test("removes every project row in batches and leaves other projects alone", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     // More events than one batch, so the cascade must reschedule itself.
     const doomed = await seed(t, "doomed", PROJECT_CASCADE_BATCH + 75);
     const kept = await seed(t, "kept", 3);
@@ -150,7 +150,7 @@ describe("projects.remove cascade", () => {
   });
 
   test("one cascade step touches at most a batch and reports where it stopped", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId } = await seed(t, "big", PROJECT_CASCADE_BATCH * 2);
     await t.run(async (ctx) => {
       await ctx.db.delete(projectId);

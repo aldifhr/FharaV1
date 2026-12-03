@@ -1,6 +1,6 @@
 /**
  * Options review: a role-agnostic "pick between these" primitive (pure;
- * shared by FharaRuntime, the worker and the web card).
+ * shared by Convex, the worker and the web card).
  *
  * An agent with the `options` permission calls `show_options` with 1–6
  * options (plus optional reference options that cannot be picked). Each
@@ -8,7 +8,7 @@
  *  - html: a static HTML + CSS page, validated and sanitized by the worker,
  *    rendered to a PNG with scripts off, shown sandboxed (srcdoc, no
  *    scripts, CSP default-src 'none');
- *  - image: a picture (stored in FharaRuntime file storage);
+ *  - image: a picture (stored in Convex file storage);
  *  - markdown: trade-off text or tables.
  * The user picks any number or none, writes a note per option and a reply.
  * The draft is saved separately from the submit: closing the card never
@@ -19,7 +19,7 @@
  * runner/src/reviews.ts `reviewDraft` / `reviewReply` / `sameDraft` and
  * app/Sources/ThreadbearCore/Protocol/DesignReview.swift `canSubmit`.
  * Modified by Fhara: option bodies are typed (html | image | markdown),
- * notes are an array (FharaRuntime field names), reviews carry role + purpose,
+ * notes are an array (Convex field names), reviews carry role + purpose,
  * and the reply also goes into the task brief. See THIRD_PARTY_NOTICES.md.
  */
 

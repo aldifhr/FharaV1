@@ -1,7 +1,7 @@
 "use node";
 
 import { execFileSync } from "node:child_process";
-import { internalAction } from "@fhara/runtime/functions";
+import { internalAction } from "./_generated/server";
 import { buildChildEnv } from "./lib/childEnv";
 
 /**

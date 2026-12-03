@@ -20,6 +20,13 @@ export type RepoDoc = {
 
 export const repoDocs: RepoDoc[] = [
   {
+    id: "gap-openmausbot",
+    group: "Gap studies",
+    title: "Fhara against OpenMausBot",
+    description: "What the chat app's computers, voice and engines offer Fhara, and the one-file engine registry.",
+    file: "GAP-OPENMAUSBOT.MD",
+  },
+  {
     id: "gap-capability",
     group: "Gap studies",
     title: "Fhara capability gaps",
@@ -64,7 +71,7 @@ export const repoDocs: RepoDoc[] = [
 ];
 
 /** The study that opens first: the one written most recently. */
-export const defaultRepoDocId = "gap-capability";
+export const defaultRepoDocId = "gap-openmausbot";
 
 /** The list's groups in the order they first appear, each keeping its documents' order. */
 export function repoDocGroups(docs: RepoDoc[] = repoDocs): { group: string; docs: RepoDoc[] }[] {

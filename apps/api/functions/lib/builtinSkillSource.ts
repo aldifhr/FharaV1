@@ -1,7 +1,7 @@
 /**
  * Pure helpers that turn skills/builtin/<name>/SKILL.md into the generated
  * builtinSkills.data.ts (used by scripts/build-builtin-skills.ts and the
- * parity test). No Node or FharaRuntime APIs.
+ * parity test). No Node or Convex APIs.
  */
 import { parseFrontMatter } from "./githubSkills";
 

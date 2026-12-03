@@ -8,7 +8,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
 
-type TraceStatus = "running" | "done" | undefined
+type TraceStatus = "running" | "done" | "error" | undefined
 
 function Trace({ className, ...props }: React.ComponentProps<"div">) {
   return (
@@ -76,7 +76,9 @@ function TraceLine({
         "flex items-center gap-2 text-xs font-medium",
         status === "running"
           ? "text-ink-3"
-          : "text-ink-2",
+          : status === "error"
+            ? "text-destructive"
+            : "text-ink-2",
         className
       )}
       {...props}
@@ -126,20 +128,21 @@ function TraceDescription({
 
 /**
  * One agent-reasoning line (à la shadcn "Reasoning"): "Thinking" while the
- * model streams, "Thought" when done, expandable to the reasoning text,
- * with the measured duration when the backend supplies it.
+ * model streams, "Thought" when it is done, expandable to the thinking text,
+ * with the measured duration after the title when the backend supplies it.
  */
 export function ReasoningLine({
   text,
   running,
-  seconds,
+  durationMs,
 }: {
   text?: string;
   running?: boolean;
-  seconds?: number;
+  /** Measured on the backend: the AI SDK does not time reasoning. */
+  durationMs?: number;
 }) {
   const [userOpen, setUserOpen] = React.useState<boolean | undefined>(undefined)
-  const hasText = Boolean(reasoningForDisplay(text))
+  const thinking = reasoningForDisplay(text)
   const line = (
     <TraceLine status={running ? "running" : undefined}>
       <TraceIcon>
@@ -150,22 +153,26 @@ export function ReasoningLine({
         )}
       </TraceIcon>
       <TraceTitle className={running ? "thinking-shimmer" : undefined}>{running ? "Thinking" : "Thought"}</TraceTitle>
-      {seconds && !running ? (
-        <TraceDescription>{(seconds / 1000).toFixed(1)}s</TraceDescription>
-      ) : null}
+      {durationMs && !running ? <TraceDescription>{durationLabel(durationMs)}</TraceDescription> : null}
     </TraceLine>
   )
 
-  if (!hasText) return <Trace>{line}</Trace>
+  // Nothing to open before the model has written any thinking.
+  if (!thinking) return <Trace>{line}</Trace>
 
   return (
     <Trace>
       <TraceCollapsible open={userOpen ?? running} onOpenChange={setUserOpen}>
         <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
-        <TraceCollapsibleContent>{reasoningForDisplay(text)}</TraceCollapsibleContent>
+        <TraceCollapsibleContent className="whitespace-pre-wrap">{thinking}</TraceCollapsibleContent>
       </TraceCollapsible>
     </Trace>
   )
+}
+
+/** "4.2s" under ten seconds, "12s" above. */
+function durationLabel(ms: number): string {
+  return `${ms < 10_000 ? (ms / 1000).toFixed(1) : Math.round(ms / 1000)}s`
 }
 
 export {

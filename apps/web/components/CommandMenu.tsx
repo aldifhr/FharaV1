@@ -2,9 +2,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Command as CommandPrimitive } from "cmdk";
 import { useRouter } from "@/lib/spaRouter";
-import { useQuery } from "@fhara/runtime/react";
+import { useQuery } from "convex/react";
 import { FolderPlus, ListPlus, MessageSquare, Moon, Settings as SettingsIcon, Sun } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../api/functions/_generated/api";
 import AgentAvatar from "./AgentAvatar";
 import { agentName, roleLabel } from "@/lib/agentRoles";
 import { newThreadHref, recentThreads } from "@/lib/commandMenu";

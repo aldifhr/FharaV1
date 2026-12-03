@@ -11,7 +11,6 @@ import {
 import { runVerification } from "@/execution/verification";
 import {
   exportedSymbols,
-  isDocOnlyRequest,
   scopeViolations,
   scopeWarning,
   stripComments,
@@ -155,45 +154,10 @@ describe("scope guard", () => {
     "",
   ].join("\n");
 
-  it("recognises doc-only requests (EN/ID) and not feature requests", () => {
-    expect(isDocOnlyRequest("tambahkan komentar JSDoc pada fungsi formatRupiah")).toBe(true);
-    expect(isDocOnlyRequest("add JSDoc comments to src/lib/format.js")).toBe(true);
-    expect(isDocOnlyRequest("only update the docs for formatRupiah")).toBe(true);
-    expect(isDocOnlyRequest("tambahkan fungsi slugify(text) di src/lib/format.js beserta unit test-nya")).toBe(false);
-    expect(isDocOnlyRequest("fix the bug in formatRupiah and add a comment")).toBe(false);
-  });
-
-  it("flags a JSDoc-only request that changes formatRupiah's output", () => {
-    const rewritten = [
-      "/** @param {number} n */",
-      "function formatRupiah(n) {",
-      "  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(n);",
-      "}",
-      "module.exports = { formatRupiah };",
-      "",
-    ].join("\n");
-    const violations = scopeViolations("tambahkan komentar JSDoc pada formatRupiah", [
-      { filePath: "src/lib/format.js", changeType: "modified", oldContent: FORMAT_OLD, newContent: rewritten },
-    ]);
-    expect(violations.map((v) => v.code)).toEqual(["doc_only_behavior"]);
-  });
-
-  it("allows a JSDoc-only change that only touches comments and formatting", () => {
-    const documented = FORMAT_OLD.replace(
-      " * Format a number as Rupiah.\n */",
-      " * Format a number as Rupiah.\n * @param {number} n amount\n * @returns {string} e.g. \"Rp 1.000\"\n */"
-    ).replace("  return 'Rp ' +", "  return 'Rp '  +  ");
-    expect(
-      scopeViolations("add JSDoc comments to formatRupiah", [
-        { filePath: "src/lib/format.js", changeType: "modified", oldContent: FORMAT_OLD, newContent: documented },
-      ])
-    ).toEqual([]);
-  });
-
   it("flags a dropped existing test case and a deleted test file", () => {
     const oldTest = "test('formats 1000', () => {});\ntest('formats 0', () => {});\n";
     const newTest = "test('formats 1000', () => {});\ntest('slugify lowercases', () => {});\n";
-    const violations = scopeViolations("tambahkan fungsi slugify beserta unit test-nya", [
+    const violations = scopeViolations([
       { filePath: "src/lib/format.test.js", changeType: "modified", oldContent: oldTest, newContent: newTest },
       { filePath: "tests/old.spec.ts", changeType: "deleted", oldContent: oldTest },
     ]);
@@ -201,16 +165,18 @@ describe("scope guard", () => {
     expect(violations[0].message).toContain('"formats 0"');
   });
 
-  it("does not flag test removal when the request asks for it", () => {
+  it("reads the change, not the request: dropped test cases are flagged whoever asked", () => {
+    // The request's own words ("remove the flaky tests") are the planner's
+    // read; the guard warns on any dropped case — a warning, never a block.
     expect(
-      scopeViolations("remove the flaky tests in format.test.js", [
+      scopeViolations([
         { filePath: "src/lib/format.test.js", changeType: "modified", oldContent: "it('a', () => {});\n", newContent: "" },
-      ])
-    ).toEqual([]);
+      ]).map((v) => v.code)
+    ).toEqual(["deleted_test"]);
   });
 
   it("flags a removed export (ESM and CommonJS)", () => {
-    const violations = scopeViolations("add slugify to format.js", [
+    const violations = scopeViolations([
       {
         filePath: "src/lib/format.js",
         changeType: "modified",
@@ -238,7 +204,7 @@ describe("scope guard", () => {
 
   it("the apply approval warning carries scope findings next to the no-target warning", () => {
     const warning = newFilesOnlyFixWarning("tambahkan komentar JSDoc pada formatRupiah", [
-      { filePath: "src/lib/format.js", changeType: "modified", oldContent: FORMAT_OLD, newContent: FORMAT_OLD.replace("'Rp '", "'IDR '") },
+      { filePath: "src/lib/format.test.js", changeType: "modified", oldContent: "it('a', () => {});\n", newContent: "" },
     ]);
     expect(warning).toContain("Scope check");
     expect(scopeWarning([])).toBeNull();

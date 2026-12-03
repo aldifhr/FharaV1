@@ -1,9 +1,10 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 import { quoteContextLine, quoteSnippet, quotedResponderId, stripMarkdown } from "./lib/chat/quote";
+import { STRUCTURED_REPLY_SYSTEM } from "./lib/prompts/chat";
 
 /**
  * Chat "Reply": a user message quoting an earlier message. A quoted
@@ -18,6 +19,9 @@ vi.mock("./lib/chat/llm", () => ({
   resolveConfigFromProviders: async () => ({ baseUrl: "http://llm.test", apiKey: "k", model: "m", provider: "openai-compatible" }),
   completeWithAgent: async (system: string, msgs: { role: string; content: string }[]) => {
     calls.push({ system, msgs: msgs.map((m) => ({ ...m, content: m.content.replace(/\n\nCurrent time: [^\n]*$/, "") })) /* D4: drop the time tail */ });
+    if (system.includes(STRUCTURED_REPLY_SYSTEM.slice(0, 40))) {
+      return { content: JSON.stringify({ message: "Maksudnya bagian header.", handoff: [] }), reasoning: "", reasoningDurationMs: 0 };
+    }
     return { content: "Maksudnya bagian header.", reasoning: "", reasoningDurationMs: 0 };
   },
 }));
@@ -36,7 +40,7 @@ vi.mock("./lib/chat/repoSnapshot", () => ({ readRepoSnapshot: async () => "" }))
 const modules = import.meta.glob("./**/*.ts");
 
 async function setup() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const ctoId = await ctx.db.insert("agents", { name: "CTO", role: "cto", status: "idle", isEnabled: true });
     const frontendId = await ctx.db.insert("agents", { name: "Frontend", role: "frontend", status: "idle", isEnabled: true });
@@ -80,7 +84,7 @@ afterEach(() => {
 
 describe("reply quote routing", () => {
   test("a quoted teammate answers and the quoted text is in its context", async () => {
-    const { t, projectId, ctoId, frontendId } = await setup();
+    const { t, projectId, frontendId } = await setup();
     const quotedId = await t.run(async (ctx) =>
       ctx.db.insert("messages", {
         projectId,
@@ -89,11 +93,10 @@ describe("reply quote routing", () => {
         content: "I'd move the **header** into `components/Header.tsx`.",
       })
     );
-    // The composer's receiver picker defaults to the CTO; the quote wins.
+    // A teammate quote wins over the composer's default (no receiver picked).
     const { messageId } = await send(t, {
       projectId,
       content: "kenapa ini perlu?",
-      preferredAgentIds: [ctoId],
       quotedMessageId: quotedId,
     });
 
@@ -135,7 +138,7 @@ describe("reply quote routing", () => {
     const ctoMsg = await t.run(async (ctx) =>
       ctx.db.insert("messages", { projectId, agentId: ctoId, authorType: "agent", content: "Plan: header, then footer." })
     );
-    const first = await send(t, { projectId, content: "kenapa header dulu?", preferredAgentIds: [ctoId], quotedMessageId: ctoMsg });
+    const first = await send(t, { projectId, content: "kenapa header dulu?", quotedMessageId: ctoMsg });
     expect((await repliesTo(t, first.messageId)).map((r) => r.agentId)).toEqual([ctoId]);
     expect(calls[0].system).toContain(`The user is replying to CTO's message: "Plan: header, then footer."`);
 
@@ -143,11 +146,10 @@ describe("reply quote routing", () => {
     const second = await send(t, {
       projectId,
       content: "maksudku yang ini?",
-      preferredAgentIds: [ctoId],
       quotedMessageId: first.messageId as any,
     });
-    // The untyped CTO pick is the old default receiver (To: Team), so System routes it: the CTO answered the
-    // previous turn, so it keeps the conversation.
+    // The quote is the user's own message, so System routes by the previous
+    // responder: the CTO answered the last turn, so it keeps the conversation.
     const routed = await repliesTo(t, second.messageId);
     expect(routed.filter((r) => r.voice === "system").map((r) => r.content)).toEqual(["Sent to CTO"]);
     expect(routed.filter((r) => r.voice !== "system").map((r) => r.agentId)).toEqual([ctoId]);

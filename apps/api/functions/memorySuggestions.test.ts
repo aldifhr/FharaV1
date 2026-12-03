@@ -1,14 +1,14 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 import { loadMemorySection, loadRecalledSection } from "./memories";
 
 const modules = import.meta.glob("./**/*.ts");
 const SERVICE_TOKEN = "suggest-harness-token";
 
-async function seed(t: ReturnType<typeof runtimeTest>) {
+async function seed(t: ReturnType<typeof convexTest>) {
   return await t.run(async (ctx) => {
     const now = Date.now();
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
@@ -26,7 +26,7 @@ async function seed(t: ReturnType<typeof runtimeTest>) {
   });
 }
 
-const record = (t: ReturnType<typeof runtimeTest>, taskId: unknown, suggestions: unknown[]) =>
+const record = (t: ReturnType<typeof convexTest>, taskId: unknown, suggestions: unknown[]) =>
   t.action(api.worker.recordMemorySuggestions, {
     taskId: taskId as never,
     tag: "suggested",
@@ -37,7 +37,7 @@ const record = (t: ReturnType<typeof runtimeTest>, taskId: unknown, suggestions:
 describe("memory suggestions (plan L5)", () => {
   test("token-gated, idempotent per task, drops invalid and foreign targets", async () => {
     process.env.FHARA_SERVICE_TOKEN = SERVICE_TOKEN;
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, taskId, old, foreign } = await seed(t);
     await expect(
       t.action(api.worker.recordMemorySuggestions, { taskId, tag: "x", suggestions: [], workerToken: "nope" })
@@ -60,7 +60,7 @@ describe("memory suggestions (plan L5)", () => {
 
   test("nothing reaches a prompt until accepted; accept add makes an unpinned agent memory that recall finds", async () => {
     process.env.FHARA_SERVICE_TOKEN = SERVICE_TOKEN;
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, taskId } = await seed(t);
     await record(t, taskId, [{ op: "add", scope: "project", title: "Compaction", content: "The compaction threshold is 80%" }]);
     const before = await t.run(async (ctx) => ({
@@ -85,7 +85,7 @@ describe("memory suggestions (plan L5)", () => {
 
   test("accept update keeps the pin; accept forget deletes; reject writes nothing", async () => {
     process.env.FHARA_SERVICE_TOKEN = SERVICE_TOKEN;
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, taskId, old } = await seed(t);
     await record(t, taskId, [
       { op: "update", memoryId: old, scope: "project", title: "Test command", content: "Run pnpm test" },

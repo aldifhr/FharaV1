@@ -167,7 +167,7 @@ describe("subtask → requirement mapping", () => {
 describe("coverage check", () => {
   const requirements = extractRequirementsFallback(AUTH_REQUEST);
   const done = (plan: ExecutionPlan, overrides: Record<string, Record<string, unknown>> = {}) =>
-    plan.subtasks.map((s) => ({ ...s, status: "completed", acceptanceStatus: "accepted", ...(overrides[s.key] ?? {}) }));
+    plan.subtasks.map((s) => ({ ...s, status: "completed", acceptanceStatus: "accepted", ...overrides[s.key] }));
   const files = (plan: ExecutionPlan) => Object.fromEntries(plan.subtasks.map((s) => [s.key, [`src/${s.key}.ts`]]));
 
   it("the auth example without a refresh-token subtask: r4 is uncovered and the task cannot be done", () => {

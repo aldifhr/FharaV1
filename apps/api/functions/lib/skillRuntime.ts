@@ -1,7 +1,7 @@
 /**
- * Skill loading at run time (pure: no FharaRuntime, Node or DOM APIs).
+ * Skill loading at run time (pure: no Convex, Node or DOM APIs).
  *
- * Shared by the worker (task runs) and the FharaRuntime chat action (chat
+ * Shared by the worker (task runs) and the Convex chat action (chat
  * replies). An agent's `skillLoading` decides how its library skills reach
  * the model:
  *  - inline: `formatSkillsSection` (lib/skills.ts), unchanged behaviour.

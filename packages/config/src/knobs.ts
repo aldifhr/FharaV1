@@ -15,7 +15,7 @@ export interface SettingKnob {
   type: SettingKnobType;
   /** The value the code uses when neither the UI nor the env sets one. */
   defaultValue: string;
-  /** Who reads it: the worker process, or a FharaRuntime function. */
+  /** Who reads it: the worker process, or a Convex function. */
   reader: "worker" | "api" | "both";
   min?: number;
   max?: number;

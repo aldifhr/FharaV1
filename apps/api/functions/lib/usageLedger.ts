@@ -16,7 +16,7 @@
  * output_tokens_details.thinking_tokens; input_tokens EXCLUDES the cache).
  * Same rules as the worker's packages/worker/src/llm/usage.ts.
  */
-import { v } from "@fhara/runtime/values";
+import { v } from "convex/values";
 
 /** Optional tokenUsage columns added by plan 040 P3 (schema + mutation args). */
 export const usageLedgerFields = {

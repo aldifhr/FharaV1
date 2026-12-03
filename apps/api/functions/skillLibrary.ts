@@ -1,7 +1,7 @@
-import { action, internalQuery, type MutationCtx, type QueryCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import { internal } from "@fhara/runtime/api";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { action, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertServiceToken } from "./lib/authz";
 import type { LibrarySkillRef, PromptSkill } from "./lib/skills";
 import { missingPermissions } from "./lib/skillGraph";

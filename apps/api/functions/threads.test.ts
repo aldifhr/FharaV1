@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { patchTask, syncConversationThread, syncTaskThread, taskThreadStatus } from "./lib/threadIndex";
 import { reviewRequired, threadLifecycle } from "./lib/threadLifecycle";
@@ -11,7 +11,7 @@ import { reviewRequired, threadLifecycle } from "./lib/threadLifecycle";
 const modules = import.meta.glob("./**/*.ts");
 
 async function seed() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p", mainBranch: "main" });
     const ownerId = await ctx.db.insert("tasks", {
@@ -39,7 +39,7 @@ async function seed() {
   return { t, ...ids };
 }
 
-const rowsOf = (t: ReturnType<typeof runtimeTest>) => t.run((ctx) => ctx.db.query("threadIndex").collect());
+const rowsOf = (t: ReturnType<typeof convexTest>) => t.run((ctx) => ctx.db.query("threadIndex").collect());
 
 describe("threadIndex", () => {
   test("backfill is idempotent and indexes tasks and project conversations", async () => {
@@ -328,7 +328,7 @@ describe("deleting a thread", () => {
     await expect(t.mutation(api.threads.remove, { projectId, taskId: ownerId, conversationId })).rejects.toThrow(/exactly one/);
     // A task's own chat cannot be deleted through the conversation path.
     const { conversation } = await t.run(async (ctx) => {
-      const id = await ctx.db.insert("conversations", { projectId, status: "active", taskId: ownerId });
+      const id = await ctx.db.insert("conversations", { projectId, status: "active", taskId: ownerId, createdAt: Date.now() });
       return { conversation: await ctx.db.get(id) };
     });
     await expect(t.mutation(api.threads.remove, { projectId, conversationId: conversation!._id })).rejects.toThrow(/task/);
@@ -481,7 +481,7 @@ describe("a task started in a chat is a thread of its own", () => {
 describe("an index that wrote one row for a chat and its task splits", () => {
   /** The row an older sync wrote for both: the task took over the chat's row. */
   const mergedRow = (
-    t: ReturnType<typeof runtimeTest>,
+    t: ReturnType<typeof convexTest>,
     conversationId: string,
     taskId: string,
     title: string
@@ -494,7 +494,7 @@ describe("an index that wrote one row for a chat and its task splits", () => {
     });
 
   /** The rows that name this chat, as the chat's own index read. */
-  const chatRows = (t: ReturnType<typeof runtimeTest>, conversationId: string) =>
+  const chatRows = (t: ReturnType<typeof convexTest>, conversationId: string) =>
     t.run(async (ctx) =>
       (await ctx.db.query("threadIndex").collect()).filter((row) => String(row.conversationId) === conversationId)
     );

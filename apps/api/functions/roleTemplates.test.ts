@@ -5,9 +5,9 @@
  * prompt is kept, "Reset to role template" overwrites one agent, and the
  * create form's prefill keeps text the user typed.
  */
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { FIXED_AGENTS, defaultSystemPromptForRole } from "./agents";
 import { FIXED_TEAM_SEED_ORDER, ROLE_KEYS } from "./lib/roles";
@@ -16,7 +16,7 @@ import { ROLE_PROMPT_TEMPLATES } from "./lib/prompts/rolePrompts.data";
 import { isUneditedSeed, prefillPromptForRole, roleTemplateFor } from "./lib/prompts/roleTemplate";
 
 const modules = import.meta.glob("./**/*.ts");
-const makeT = () => runtimeTest(schema, modules);
+const makeT = () => convexTest(schema, modules);
 // The last one-line seed used before the role prompt templates. Later
 // entries can be earlier template versions ("# <Role>" markdown, e.g. the
 // pre-O2 Support template), which are checked separately below.
@@ -52,9 +52,9 @@ describe("role templates as seeds", () => {
     }
     // Retired roles keep their old seed texts for stored agents, but have no
     // live prompt template in the fixed-team roster.
-    const preO2Support = (PREVIOUS_SEED_PROMPTS.support ?? []).filter(isTemplateText);
-    expect(preO2Support).toHaveLength(2);
-    expect(preO2Support[0]).toMatch(/^# Support Specialist\n/);
+    const retiredSupportSeeds = PREVIOUS_SEED_PROMPTS.support ?? [];
+    expect(retiredSupportSeeds).toHaveLength(2);
+    expect(retiredSupportSeeds.every((seed) => seed.startsWith("You are the Support Specialist."))).toBe(true);
   });
 
   test("legacy and label roles resolve to their successor's template; custom roles have none", () => {

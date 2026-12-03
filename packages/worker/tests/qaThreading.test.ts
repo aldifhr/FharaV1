@@ -113,8 +113,12 @@ describe("executeQa threading", () => {
     }));
     expect(qaSpy.calls[0].options.responsive).toBe(true);
     expect(qaSpy.calls[0].options.visualRegression).toBe(false);
-    expect(announced.join("\n")).toContain("horizontal overflow at desktop, tablet and mobile widths");
-    expect(announced.join("\n")).toContain("no screenshot comparison");
+    // The executor emits one short line: the URL checked, the count of checks
+    // that ran and the mode (agentExecutor.ts executeQa). It never claims a
+    // screenshot comparison, because none was requested.
+    expect(announced.join("\n")).toContain("QA verdict: passed");
+    expect(announced.join("\n")).toContain("deterministic checks only");
+    expect(announced.join("\n")).not.toContain("screenshot");
   });
 
   it("returns failed (not completed) on an inconclusive verdict, preserving it in meta", async () => {
@@ -163,9 +167,8 @@ describe("executeQa threading", () => {
     expect(qaSpy.calls).toHaveLength(1);
     expect(qaSpy.calls[0].options.visualRegression).toBe(false);
     expect(qaSpy.calls[0].options.responsive).toBe(false);
-    expect(announced.join("\n")).toContain("structural");
-    expect(announced.join("\n")).toContain("one structural pass with no viewport checks");
-    expect(announced.join("\n")).toContain("no screenshot comparison");
+    expect(announced.join("\n")).toContain("deterministic checks only");
+    expect(announced.join("\n")).not.toContain("viewport");
   });
 
   it("checkLabelFor names viewport checks only when responsive checks run", async () => {

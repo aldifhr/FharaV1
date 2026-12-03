@@ -33,7 +33,7 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  *
- * Pure module (no FharaRuntime import): the backend and the worker share it.
+ * Pure module (no Convex import): the backend and the worker share it.
  */
 import { isContextOverflowText } from "./llmWireErrors";
 

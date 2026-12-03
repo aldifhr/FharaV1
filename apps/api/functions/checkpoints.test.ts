@@ -2,9 +2,9 @@
 // GOAT G5: checkpoint rows (record idempotency and file cap, forTask order,
 // refsDeleted) and the N..M diff context. The git side is covered by the
 // worker's tests/gitCheckpoint.test.ts on real temp repos.
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { CHECKPOINT_FILES_LIMIT } from "./lib/checkpointValidators";
 
@@ -13,7 +13,7 @@ const HEAD = "a".repeat(40);
 const sha = (n: number) => String(n).repeat(40).slice(0, 40);
 
 async function setup() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p", mainBranch: "main" });
     const taskId = await ctx.db.insert("tasks", {

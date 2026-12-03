@@ -14,9 +14,9 @@
  * actions). The card's buttons are the user-facing `resolve` mutation:
  * "Retry" on an ambiguous effect always needs that click.
  */
-import { v } from "@fhara/runtime/values";
-import { internalMutation, mutation, query, type MutationCtx } from "@fhara/runtime/functions";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { v } from "convex/values";
+import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertProjectAccess } from "./lib/authz";
 import { taskCardConversationId } from "./lib/conversationScope";
 import { sideEffectKind } from "./schema";

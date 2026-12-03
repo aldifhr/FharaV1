@@ -2,8 +2,8 @@
  * Schema pieces for line comments on a task's changes (Paradev A3), kept
  * out of schema.ts so that file stays within its line budget.
  */
-import { defineTable } from "@fhara/runtime/server";
-import { v } from "@fhara/runtime/values";
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
 
 /** file:line evidence on a Reviewer opinion or shadow note. */
 export const reviewEvidenceValidator = v.object({

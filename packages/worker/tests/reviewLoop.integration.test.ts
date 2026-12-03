@@ -108,6 +108,7 @@ const PLAN: ExecutionPlan = {
       description: "Write the file",
       kind: "code_change",
       capability: "frontend-development",
+      allowedPaths: ["check.txt"],
       dependencies: [],
       order: 0,
     },

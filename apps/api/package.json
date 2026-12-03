@@ -4,18 +4,19 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:functions": "pnpm --filter @fhara/runtime run build:functions",
+    "codegen": "convex codegen",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p functions/tsconfig.json"
   },
   "dependencies": {
     "@fhara/config": "workspace:*",
-    "@fhara/runtime": "workspace:*"
+    "convex": "^1.51.0"
   },
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
     "@types/node": "^26.6.6",
     "@vitest/coverage-v8": "^5.1.2",
+    "convex-test": "^0.0.75",
     "typescript": "5.5",
     "vite": "^8.3.8",
     "vitest": "^5.1.0"

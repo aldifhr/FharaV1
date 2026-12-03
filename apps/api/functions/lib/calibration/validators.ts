@@ -1,4 +1,4 @@
-import { v } from "@fhara/runtime/values";
+import { v } from "convex/values";
 
 /** Decision Outcome Calibration: per-role (optionally per complexity) estimator multiplier. */
 export const estimatorMultiplierValidator = v.object({

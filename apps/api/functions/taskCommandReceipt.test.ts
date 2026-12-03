@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
 /**
@@ -15,7 +15,7 @@ const modules = import.meta.glob("./**/*.ts");
 
 describe("task command receipts", () => {
   test("the same key returns the task it already created, and writes one row", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.run((ctx) => ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" }));
     const first = await t.mutation(api.tasks.createFromCommand, { projectId, command: "buat index.html", idempotencyKey: "chat:m1" });
     const second = await t.mutation(api.tasks.createFromCommand, { projectId, command: "buat index.html", idempotencyKey: "chat:m1" });
@@ -26,7 +26,7 @@ describe("task command receipts", () => {
   });
 
   test("two different keys create two tasks in the same project", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.run((ctx) => ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" }));
     const a = await t.mutation(api.tasks.createFromCommand, { projectId, command: "buat index.html", idempotencyKey: "chat:m1" });
     const b = await t.mutation(api.tasks.createFromCommand, { projectId, command: "buat index.html", idempotencyKey: "chat:m2" });
@@ -36,7 +36,7 @@ describe("task command receipts", () => {
   });
 
   test("a key used in another project never hands back that project's task", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const one = await t.run((ctx) => ctx.db.insert("projects", { name: "one", workspacePath: "/tmp/one" }));
     const two = await t.run((ctx) => ctx.db.insert("projects", { name: "two", workspacePath: "/tmp/two" }));
     const first = await t.mutation(api.tasks.createFromCommand, { projectId: one, command: "buat index.html", idempotencyKey: "chat:m1" });
@@ -47,7 +47,7 @@ describe("task command receipts", () => {
   });
 
   test("without a key every dispatch creates its own task", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.run((ctx) => ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" }));
     const a = await t.mutation(api.tasks.createFromCommand, { projectId, command: "buat index.html" });
     const b = await t.mutation(api.tasks.createFromCommand, { projectId, command: "buat index.html" });
@@ -60,7 +60,7 @@ describe("task command receipts", () => {
 
 
 describe("delegation receipts", () => {
-  async function task(t: ReturnType<typeof runtimeTest>) {
+  async function task(t: ReturnType<typeof convexTest>) {
     return await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
       const taskId = await ctx.db.insert("tasks", { projectId, title: "T", command: "x", status: "running" });
@@ -69,7 +69,7 @@ describe("delegation receipts", () => {
   }
 
   test("the same key records one delegation and one event", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, taskId } = await task(t);
     const input = { taskId, projectId, decision: "APPROVE" as const, reason: "backend owns it", idempotencyKey: "delegation:t1:v1:implement" };
     const first = await t.mutation(internal.orchestration.recordDelegation, input);
@@ -83,7 +83,7 @@ describe("delegation receipts", () => {
   });
 
   test("a new plan version records a second delegation", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, taskId } = await task(t);
     const one = await t.mutation(internal.orchestration.recordDelegation, { taskId, projectId, decision: "APPROVE", idempotencyKey: "delegation:t1:v1:implement" });
     const two = await t.mutation(internal.orchestration.recordDelegation, { taskId, projectId, decision: "APPROVE", idempotencyKey: "delegation:t1:v2:implement" });
@@ -93,7 +93,7 @@ describe("delegation receipts", () => {
   });
 
   test("without a key every delegation is recorded, as before", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, taskId } = await task(t);
     const one = await t.mutation(internal.orchestration.recordDelegation, { taskId, projectId, decision: "APPROVE" });
     const two = await t.mutation(internal.orchestration.recordDelegation, { taskId, projectId, decision: "APPROVE" });

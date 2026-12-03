@@ -578,6 +578,19 @@ SOFTWARE.
   condensed to fit the inline skill prompt budget and adapted to Fhara's existing-app-first workflow.
   The folder keeps the upstream MIT `LICENSE`.
 
+## Emil Kowalski skills (motion-design, motion-review)
+
+- Source: https://github.com/emilkowalski/skills (commit `f2a50de`), `skills/animate` and
+  `skills/review-animations`, MIT License (Copyright (c) 2026 Emil Kowalski).
+- Used in: `skills/builtin/motion-design/SKILL.md` (from `animate`) and
+  `skills/builtin/motion-review/SKILL.md` (from `review-animations`), both Fhara built-in skills.
+  Modified by Fhara: condensed to fit the inline skill prompt budget, with the recipe file and the
+  standards catalog left upstream. Each folder keeps the upstream MIT `LICENSE`.
+- Not used: animate-expo, apple-design, ask-emil, ask-sonner, break-ui, choreograph, emil-design-eng,
+  find-animation-opportunities, animation-performance, animation-vocabulary, fix-layout-shift, gestures,
+  improve-animations, learn-taste, mobile-native, pick-ui-library, prototype, remove-animations and
+  write-swift (MIT too; each is far past the inline budget and outside the Designer's UI craft scope).
+
 ## Impeccable
 
 - Source: https://github.com/pbakaus/impeccable (commit `be9e260`),

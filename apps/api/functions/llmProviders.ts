@@ -1,6 +1,6 @@
-import { action, internalQuery, query, mutation } from "@fhara/runtime/functions";
-import { internal } from "@fhara/runtime/api";
-import { v } from "@fhara/runtime/values";
+import { action, internalQuery, query, mutation } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { v } from "convex/values";
 import { assertServiceToken } from "./lib/authz";
 import { changedFields, recordAudit, setFields } from "./lib/recordAudit";
 import { encryptApiKey } from "./lib/llmCrypto";
@@ -11,7 +11,7 @@ import { materializePositions } from "./llmModels";
 import { isOpencodeConnection } from "./lib/opencodeProvider";
 
 /**
- * Whether this deployment can store a provider key: the FharaRuntime env has a
+ * Whether this deployment can store a provider key: the Convex env has a
  * PROVIDER_ENCRYPTION_KEY. Settings shows a setup hint instead of a raw
  * error when it does not. Returns a boolean only, never the value.
  */

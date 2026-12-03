@@ -39,11 +39,12 @@ describe("buildOpencodePolicy", () => {
     }
   });
 
-  it("no current role gets web access", () => {
+  it("only growth gets web access; every other role is denied", () => {
     for (const key of Object.keys(ROLES) as (keyof typeof ROLES)[]) {
       const p = buildOpencodePolicy({ permissions: ROLES[key].permissions, mutating: false });
-      expect(p.webfetch, key).toBe("deny");
-      expect(p.websearch, key).toBe("deny");
+      const expected = key === "growth" ? "allow" : "deny";
+      expect(p.webfetch, key).toBe(expected);
+      expect(p.websearch, key).toBe(expected);
     }
   });
 

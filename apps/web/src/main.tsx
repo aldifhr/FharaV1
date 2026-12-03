@@ -1,7 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
-import { FharaRuntimeProvider, FharaRuntimeReactClient } from "@fhara/runtime/react";
+import { ConvexProvider, ConvexReactClient } from "convex/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ToastProvider } from "@/components/Toasts";
 import { NewProjectProvider } from "@/components/NewProject";
@@ -11,6 +11,7 @@ import NotFound from "@/app/not-found";
 import { ThemeProvider } from "@/components/ui/theme-provider";
 import { SkulletProvider } from "skullet/react";
 import { MotionConfig } from "framer-motion";
+import { convexUrl } from "@/lib/env.client";
 import "../app/globals.css";
 import "skullet/styles.css";
 
@@ -32,14 +33,14 @@ function routePath(file: string): string | null {
 }
 
 function App() {
-  const client = React.useMemo(() => new FharaRuntimeReactClient(), []);
+  const client = React.useMemo(() => new ConvexReactClient(convexUrl()), []);
   return (
     <MotionConfig reducedMotion="user">
     <ThemeProvider>
       <SkulletProvider mode="system">
         <TooltipProvider>
           <ToastProvider>
-            <FharaRuntimeProvider client={client}>
+            <ConvexProvider client={client}>
               <NewProjectProvider>
                 <SettingsProvider>
                   <ShellBackground />
@@ -54,7 +55,7 @@ function App() {
                   </Routes>
                 </SettingsProvider>
               </NewProjectProvider>
-            </FharaRuntimeProvider>
+            </ConvexProvider>
           </ToastProvider>
         </TooltipProvider>
       </SkulletProvider>

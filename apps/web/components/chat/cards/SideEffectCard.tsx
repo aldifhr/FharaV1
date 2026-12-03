@@ -1,9 +1,9 @@
 
 import { useState } from "react";
-import { useMutation, useQuery } from "@fhara/runtime/react";
+import { useMutation, useQuery } from "convex/react";
 import { AlertTriangle } from "lucide-react";
-import { api } from "@fhara/runtime/api";
-import type { Id } from "@fhara/runtime/data";
+import { api } from "../../../../api/functions/_generated/api";
+import type { Id } from "../../../../api/functions/_generated/dataModel";
 import type { SideEffectCardData } from "@/api/functions/cardTypes";
 import { useToast } from "../../Toasts";
 import { BTN_OUTLINE, BTN_PRIMARY, BTN_TEXT, CardHeader, CardShell, IconTile, MUTED } from "./primitives";

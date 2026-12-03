@@ -1,7 +1,7 @@
-import { internalMutation, mutation, type MutationCtx } from "@fhara/runtime/functions";
-import type { Doc } from "@fhara/runtime/data";
-import { internal } from "@fhara/runtime/api";
-import { v } from "@fhara/runtime/values";
+import { internalMutation, mutation, type MutationCtx } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
+import { v } from "convex/values";
 import { assertTaskAccess } from "./lib/authz";
 import { appendTaskEvent } from "./lib/taskEvents";
 import { nextHoldState, type ProviderHold } from "./lib/providerHold";

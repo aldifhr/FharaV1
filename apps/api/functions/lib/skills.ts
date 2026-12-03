@@ -1,6 +1,6 @@
 /**
- * Library skills: pure helpers shared by the FharaRuntime chat path, the worker's
- * task runtime and the seed. No FharaRuntime functions live here.
+ * Library skills: pure helpers shared by the Convex chat path, the worker's
+ * task runtime and the seed. No Convex functions live here.
  *
  * A skill is reusable markdown guidance attached to agents
  * (`agents.skillIds`). At run time each attached skill is appended AFTER the

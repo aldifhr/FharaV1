@@ -7,11 +7,11 @@
  * inserted. Timestamps start at the generator's fixed BASE and are shifted
  * so the scenario's `anchor` lands on "now".
  *
- * Dev only. The guard below refuses FharaRuntime cloud deployments unless
+ * Dev only. The guard below refuses Convex cloud deployments unless
  * FHARA_FIXTURES=1 is set on the deployment.
  */
 
-import type { TableNames } from "@fhara/runtime/data";
+import type { TableNames } from "../_generated/dataModel";
 import { backendLocality } from "./backendLocality";
 
 export const FIXTURE_FORMAT = 1;
@@ -79,7 +79,7 @@ export type FixtureEvent = Record<string, unknown> & { table: FixtureEventTable 
 
 /**
  * May fixtures be written to this deployment? Yes for a local or
- * self-hosted backend (its URL is not a *.runtime.cloud host), or when the
+ * self-hosted backend (its URL is not a hosted Convex domain), or when the
  * deployment sets FHARA_FIXTURES=1. An unknown URL is refused without the flag.
  */
 export function fixturesAllowed(input: { cloudUrl: string | undefined; flag: boolean }): { ok: boolean; reason: string } {
@@ -94,7 +94,7 @@ export function fixturesAllowed(input: { cloudUrl: string | undefined; flag: boo
     case "self_hosted":
       return { ok: true, reason: "self-hosted backend" };
     case "cloud":
-      return { ok: false, reason: "FharaRuntime cloud deployment (set FHARA_FIXTURES=1 on a dev deployment to allow)" };
+      return { ok: false, reason: "Convex cloud deployment (set FHARA_FIXTURES=1 on a dev deployment to allow)" };
   }
 }
 
@@ -140,7 +140,7 @@ export function resolveRefs(value: unknown, ids: ReadonlyMap<string, string>): {
 const TIME_WINDOW_MS = 365 * 24 * 60 * 60 * 1000;
 
 function isTimeKey(key: string): boolean {
-  return key === "at" || key === "idleSince" || /At$/.test(key);
+  return key === "at" || key === "idleSince" || key.endsWith("At");
 }
 
 /** Shift every timestamp-like number (keys `at`, `idleSince`, `*At`) by `shiftMs`, deeply. */
@@ -168,7 +168,7 @@ export function fixtureShift(scenario: Pick<FixtureScenario, "base" | "anchor">,
 
 // ── Shape check ─────────────────────────────────────────────────────────
 
-/** Structural checks the FharaRuntime validators cannot do (the schema checks the rest on insert). */
+/** Structural checks the Convex validators cannot do (the schema checks the rest on insert). */
 export function checkScenario(scenario: unknown, events: unknown): string[] {
   const errors: string[] = [];
   const s = scenario as Partial<FixtureScenario> | null;

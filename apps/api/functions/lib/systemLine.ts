@@ -7,7 +7,7 @@
  * opinion. System lines are routing/status only and are never fed to a
  * model as transcript (buildChatMessages, chatContext history).
  *
- * Pure (no FharaRuntime APIs) so the worker, the API and the web can share it.
+ * Pure (no Convex APIs) so the worker, the API and the web can share it.
  */
 
 export const SYSTEM_VOICE = "system" as const;

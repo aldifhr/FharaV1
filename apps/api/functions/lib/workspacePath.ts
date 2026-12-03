@@ -9,7 +9,7 @@ import * as path from "node:path";
  * Absolute repository path for a project's `workspacePath` before any git /
  * spawn call (live test 4: a project saved as "live4-demo" made every
  * `git worktree add` fail with `spawnSync git ENOENT`, because the
- * relative cwd did not exist for the FharaRuntime process).
+ * relative cwd did not exist for the Convex process).
  *
  * The worker resolves a relative project path under its WORKSPACE_ROOT
  * (packages/worker resolveWorkspacePath), so the same rule applies here,

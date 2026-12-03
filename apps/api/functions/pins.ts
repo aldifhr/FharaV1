@@ -3,8 +3,8 @@
  * `by_conversation_and_pinned` index (bounded), so the count never depends
  * on the pin being among the newest messages, and a thread shows only its own.
  */
-import { query } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { query } from "./_generated/server";
+import { v } from "convex/values";
 import { getAccessibleConversation } from "./lib/authz";
 
 const PIN_LIMIT = 100;

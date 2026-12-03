@@ -6,10 +6,10 @@ import {
   httpAction,
   internalMutation,
   internalQuery,
-} from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import { internal } from "@fhara/runtime/api";
-import type { Id } from "@fhara/runtime/data";
+} from "./_generated/server";
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { assertProjectAccess, assertRegistryWriteAccess } from "./lib/authz";
 import { changedFields, recordAudit } from "./lib/recordAudit";
 import { syncGithubOAuthEnv, syncGithubOAuthEnvAll } from "./mcpServers";
@@ -67,7 +67,7 @@ export const importLocalGithub = action({
 
 /**
  * Store the account-level GitHub connection (OAuth callback, or the manual
- * token path: `npx runtime run integrations:upsertGithubIntegration
+ * token path: `npx convex run integrations:upsertGithubIntegration
  * '{"accessToken":"gho_…"}'`). Tokens are sealed with PROVIDER_ENCRYPTION_KEY.
  * `projectId` is optional and only ensures that project has a binding row.
  * Once stored, legacy per-project plaintext tokens are cleared (repo
@@ -90,7 +90,7 @@ export const upsertGithubIntegration = internalMutation({
       accessTokenCiphertext = await encryptApiKey(args.accessToken.trim());
       refreshTokenCiphertext = args.refreshToken ? await encryptApiKey(args.refreshToken) : undefined;
     } catch {
-      throw new Error("PROVIDER_ENCRYPTION_KEY is not set on the FharaRuntime deployment, so the GitHub token cannot be stored encrypted. Set it and connect again.");
+      throw new Error("PROVIDER_ENCRYPTION_KEY is not set on the Convex deployment, so the GitHub token cannot be stored encrypted. Set it and connect again.");
     }
     const now = Date.now();
     const tokenExpiresAt = args.expiresIn ? now + args.expiresIn * 1000 : undefined;
@@ -483,9 +483,9 @@ export const recordWebhookDelivery = internalMutation({
   },
 });
 
-/** The webhook URL to paste into GitHub (FharaRuntime serves HTTP actions on the site URL). */
+/** The webhook URL to paste into GitHub (Convex serves HTTP actions on the site URL). */
 function webhookUrlFor(integrationId: string): string | null {
-  const site = cenvRaw("FHARA_SITE_URL")?.replace(/\/$/, "");
+  const site = cenvRaw("CONVEX_SITE_URL")?.replace(/\/$/, "");
   return site ? `${site}/integrations/github/webhook/${integrationId}` : null;
 }
 
@@ -524,7 +524,7 @@ export const generateWebhookSecret = action({
       ciphertext = await encryptApiKey(secret);
     } catch {
       throw new Error(
-        "PROVIDER_ENCRYPTION_KEY is not set on the FharaRuntime deployment, so a per-integration secret cannot be stored. Set it, or use GITHUB_WEBHOOK_SECRET instead."
+        "PROVIDER_ENCRYPTION_KEY is not set on the Convex deployment, so a per-integration secret cannot be stored. Set it, or use GITHUB_WEBHOOK_SECRET instead."
       );
     }
     await ctx.runMutation(internal.integrations.storeWebhookSecret, {

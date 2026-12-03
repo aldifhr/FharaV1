@@ -1,5 +1,5 @@
 /**
- * Workload Manager — live capacity. Pure (no FharaRuntime APIs): which agents
+ * Workload Manager — live capacity. Pure (no Convex APIs): which agents
  * are running how many executions against their concurrency limit.
  *
  * An execution occupies a slot while it is `running` or

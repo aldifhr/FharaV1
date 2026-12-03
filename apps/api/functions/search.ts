@@ -1,8 +1,8 @@
-import { query } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { query } from "./_generated/server";
+import { v } from "convex/values";
 import { projectAgentDoc } from "./agents";
 import { visibleProjects } from "./lib/authz";
-import type { Doc, Id } from "@fhara/runtime/data";
+import type { Doc, Id } from "./_generated/dataModel";
 
 /** Bounded scan window (core M7): the newest tasks only. */
 const SEARCH_TASK_WINDOW = 500;

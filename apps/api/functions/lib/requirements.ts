@@ -1,7 +1,7 @@
 /**
  * Intent-to-execution traceability (plan 025). Pure TypeScript: shared by
  * the worker (planning, coverage check before "done"), the backend (the
- * requirements projection on /runs) and the web UI. No FharaRuntime runtime, Node
+ * requirements projection on /runs) and the web UI. No Convex runtime, Node
  * or DOM APIs.
  *
  * A requirement is one thing the user asked for, with the span of the

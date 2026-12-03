@@ -8,9 +8,9 @@
  * (or none is configured) the deterministic digest replaces it, so a full
  * thread always compacts and a failed summary never fails the reply.
  */
-import type { ActionCtx } from "@fhara/runtime/functions";
-import type { Id } from "@fhara/runtime/data";
-import { internal } from "@fhara/runtime/api";
+import type { ActionCtx } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
+import { internal } from "../_generated/api";
 import type { PoolConnectionPayload } from "./llmResolver";
 import { cheapestChatConfig, completeWithAgent } from "./chat/llm";
 import {

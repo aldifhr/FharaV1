@@ -1,7 +1,7 @@
 
 import { useState, type FormEvent } from "react";
-import { useMutation } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useMutation } from "convex/react";
+import { api } from "../../../api/functions/_generated/api";
 import Modal from "../Modal";
 import { useToast } from "../Toasts";
 

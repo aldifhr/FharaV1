@@ -11,7 +11,7 @@
  * `apps/server/src/scheduledTasks/webhookVerification.ts`
  * (https://github.com/goat-si/goat, commit 718f5b11), MIT License,
  * Copyright (c) 2026 T3 Tools Inc., Copyright (c) 2026 goat-si contributors.
- * Modified by Fhara, 2026-11: node:crypto became Web Crypto (FharaRuntime default
+ * Modified by Fhara, 2026-11: node:crypto became Web Crypto (Convex default
  * runtime), and the HMAC header check became a hashed bearer-token check.
  * See THIRD_PARTY_NOTICES.md (## GOAT).
  */

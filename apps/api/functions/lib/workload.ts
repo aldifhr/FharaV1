@@ -4,7 +4,7 @@
  * messages). No LLM, no guessing: every number is a count or a sum of stored
  * fields, and the one-line summary is composed from those numbers.
  *
- * Pure (no FharaRuntime APIs) so it is unit-testable; `workload.ts` loads the rows
+ * Pure (no Convex APIs) so it is unit-testable; `workload.ts` loads the rows
  * with bounded index reads and calls `aggregateWorkload`.
  */
 import {

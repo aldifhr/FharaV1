@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
 /**
@@ -17,7 +17,7 @@ import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
 
-async function seedProject(t: ReturnType<typeof runtimeTest>) {
+async function seedProject(t: ReturnType<typeof convexTest>) {
   return await t.run(async (ctx) =>
     ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" })
   );
@@ -25,7 +25,7 @@ async function seedProject(t: ReturnType<typeof runtimeTest>) {
 
 describe("mcpServers config persistence (Plan 009)", () => {
   test("add stores the worker-facing fields and list returns them", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await seedProject(t);
 
     const serverId = await t.mutation(internal.mcpServers.add, {
@@ -56,7 +56,7 @@ describe("mcpServers config persistence (Plan 009)", () => {
   });
 
   test("list is scoped to the project", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await seedProject(t);
     const otherId = await seedProject(t);
 
@@ -78,7 +78,7 @@ describe("mcpServers config persistence (Plan 009)", () => {
   });
 
   test("updateStatus patches status and errorMessage", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await seedProject(t);
     const serverId = await t.mutation(internal.mcpServers.add, {
       projectId,
@@ -105,7 +105,7 @@ describe("mcpServers config persistence (Plan 009)", () => {
   });
 
   test("remove deletes the row", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await seedProject(t);
     const serverId = await t.mutation(internal.mcpServers.add, {
       projectId,
@@ -121,7 +121,7 @@ describe("mcpServers config persistence (Plan 009)", () => {
 
 describe("getRunContext MCP payload (Plan 009)", () => {
   test("returns enabled configs only, with no credential-shaped fields", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await t.run(async (ctx) => {
       const agentId = await ctx.db.insert("agents", {
         name: "A",

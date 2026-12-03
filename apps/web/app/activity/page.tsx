@@ -1,9 +1,9 @@
 
 import { Suspense, useState } from "react";
 import { Link, useSearchParams } from "@/lib/spaRouter";
-import { useMutation, useQuery } from "@fhara/runtime/react";
+import { useMutation, useQuery } from "convex/react";
 import { Activity, AlertTriangle, ArrowUpRight, Hash, Layers, MessageSquare, Search, ShieldAlert, Trash2 } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import AppShell from "@/components/shell/AppShell";
 import ConfirmDialog, { type ConfirmRequest } from "@/components/ConfirmDialog";
 import { PageHeader } from "@/components/ui/page-header";

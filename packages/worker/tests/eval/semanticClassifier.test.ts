@@ -91,11 +91,18 @@ describe("semantic classifier fallback (plan 085)", () => {
     expect(result.reasonCode).toBe("LLM_SCHEMA_MISMATCH");
   });
 
-  it("unambiguous shapes stay on the deterministic fast path", async () => {
+  it("a social message is the model's read, with no word list deciding it", async () => {
+    let asked = 0;
     const result = await classifyCommandSemantic("hello", {
       enabled: true,
-      complete: async () => { throw new Error("should not be called"); },
+      capabilities: ["documentation-support", "research", "code-review"],
+      complete: async () => {
+        asked += 1;
+        return { content: JSON.stringify({ kind: "conversation", changesCode: false }) };
+      },
     });
-    expect(result.source).toBe("fast-path");
+    expect(asked).toBe(1);
+    expect(result.source).toBe("llm");
+    expect(result.kind).toBe("conversation");
   });
 });

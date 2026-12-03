@@ -2,12 +2,13 @@ import type { EnvVar } from "./types";
 
 export const CORE_VARS = [
   {
-    name: "FHARA_BACKEND_URL",
+    name: "CONVEX_URL",
     type: "url",
     parse: "nullish",
     runtimes: ["worker", "webServer", "webClient", "scripts"],
     group: "core",
-    doc: "FharaRuntime deployment URL (worker, web, scripts).",
+    doc: "Convex deployment URL; `npx convex dev` writes it to .env.local (a local deployment listens on http://127.0.0.1:3210).",
+    aliases: ["FHARA_BACKEND_URL"],
     required: ["worker", "webClient"],
   },
   {
@@ -16,17 +17,18 @@ export const CORE_VARS = [
     parse: "nullish",
     runtimes: ["worker", "runtime", "webServer", "scripts"],
     group: "core",
-    doc: "Shared service token; must be equal in the worker, FharaRuntime and the web server.",
+    doc: "Shared service token; must be equal in the worker, Convex and the web server.",
     secret: true,
     required: ["worker", "runtime"],
   },
   {
-    name: "FHARA_SITE_URL",
+    name: "CONVEX_SITE_URL",
     type: "url",
     parse: "nullish",
     runtimes: ["webServer", "runtime"],
     group: "core",
-    doc: "FharaRuntime HTTP actions URL; a FharaRuntime system var, derived from FHARA_BACKEND_URL on the web side.",
+    doc: "Convex HTTP actions URL; `npx convex dev` writes it to .env.local, and the deployment derives it from CONVEX_URL.",
+    aliases: ["FHARA_SITE_URL"],
     runtimeSystem: true,
   },
   {
@@ -35,7 +37,7 @@ export const CORE_VARS = [
     parse: "nullish",
     runtimes: ["worker", "runtime"],
     group: "core",
-    doc: "AES-256-GCM key (base64, 32 bytes) for stored provider credentials; worker and FharaRuntime must match.",
+    doc: "AES-256-GCM key (base64, 32 bytes) for stored provider credentials; worker and Convex must match.",
     secret: true,
   },
   {
@@ -44,7 +46,7 @@ export const CORE_VARS = [
     parse: "nullish",
     runtimes: ["worker", "runtime"],
     group: "core",
-    doc: "Previous encryption key during a rotation: the FharaRuntime migration re-encrypts with it, the worker decrypts not-yet-migrated rows with it.",
+    doc: "Previous encryption key during a rotation: the Convex migration re-encrypts with it, the worker decrypts not-yet-migrated rows with it.",
     secret: true,
   },
 ] as const satisfies readonly EnvVar[];

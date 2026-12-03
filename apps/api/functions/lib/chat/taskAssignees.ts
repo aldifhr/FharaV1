@@ -3,7 +3,7 @@
  * from the validated structured routing decision, the user's mention ids or
  * an offer's assignee — never from role keywords in the command text.
  *
- * Pure: no FharaRuntime or Node APIs (the web app imports it too).
+ * Pure: no Convex or Node APIs (the web app imports it too).
  */
 import { resolveAssignees } from "./team";
 import { isCtoRole, resolveRoleKey } from "../roles";

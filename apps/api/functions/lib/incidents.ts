@@ -1,5 +1,5 @@
-import type { MutationCtx } from "@fhara/runtime/functions";
-import type { Doc, Id } from "@fhara/runtime/data";
+import type { MutationCtx } from "../_generated/server";
+import type { Doc, Id } from "../_generated/dataModel";
 import { appendTaskEvent } from "./taskEvents";
 import { insertAudit } from "./auditChain";
 

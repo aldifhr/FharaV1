@@ -1,8 +1,8 @@
 /**
  * Single source of truth for the team roles.
  *
- * Pure TypeScript (no FharaRuntime, Node or DOM APIs) so it can be imported by the
- * FharaRuntime backend (fixed-team seed, role registry), the web app (role menus,
+ * Pure TypeScript (no Convex, Node or DOM APIs) so it can be imported by the
+ * Convex backend (fixed-team seed, role registry), the web app (role menus,
  * labels, @mention chip colours - via the `@/api/functions/lib/roles` alias)
  * and the worker.
  *
@@ -115,7 +115,7 @@ export interface RoleDefinition {
   hint: string;
   /**
    * Stack-neutral area of expertise for conversation (personal chat). The
-   * `hint` and seed prompt name this product's own stack (e.g. FharaRuntime) for
+   * `hint` and seed prompt name this product's own stack (e.g. Convex) for
    * task execution; in chat the role talks about any stack the user uses.
    */
   chatSummary: string;
@@ -203,7 +203,7 @@ export const ROLES: Record<RoleKey, RoleDefinition> = {
     permissions: { read: true, write: true, shell: "allowlist", web: false, push: false, options: false },
     priority: 8,
     maxConcurrency: 2,
-    hint: "Implement exactly the assigned backend subtask (FharaRuntime functions, schema, validation), keeping security invariants and additive schema changes. Report changed files and limits. Never mark the global task complete.",
+    hint: "Implement exactly the assigned backend subtask (Convex functions, schema, validation), keeping security invariants and additive schema changes. Report changed files and limits. Never mark the global task complete.",
     chatSummary: "Backend development: APIs, business logic, databases, auth, data validation and integrations.",
     defaultPromptKey: "backend",
     color: "bg-amber-500/10 text-amber-800 ring-amber-500/20 dark:bg-amber-500/20 dark:text-amber-300",
@@ -397,7 +397,7 @@ export function isCodeWritingRole(role: string | undefined, supportedTools?: rea
 
 /** "Product Analyst", "product_analyst", "UI/UX" ? "product-analyst", "ui-ux". */
 export function normalizeRoleKey(role: string | undefined): string {
-  return (role ?? "").trim().toLowerCase().replace(/[\s_\/]+/g, "-");
+  return (role ?? "").trim().toLowerCase().replace(/[\s_/]+/g, "-");
 }
 
 export function isRoleKey(value: string): value is RoleKey {
@@ -446,7 +446,7 @@ const ROLE_BY_NAME: ReadonlyMap<string, RoleKey> = new Map<string, RoleKey>([
 export function resolveRoleKey(role: string): RoleKey | null {
   const raw = (role ?? "").trim().toLowerCase();
   if (!raw) return null;
-  return ROLE_BY_NAME.get(raw) ?? ROLE_BY_NAME.get(raw.replace(/[\s_\/]+/g, "-")) ?? null;
+  return ROLE_BY_NAME.get(raw) ?? ROLE_BY_NAME.get(raw.replace(/[\s_/]+/g, "-")) ?? null;
 }
 
 /** Whether a stored role is the CTO (including its orchestrator aliases). */

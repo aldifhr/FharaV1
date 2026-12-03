@@ -1,8 +1,8 @@
-import { internalMutation, internalQuery } from "@fhara/runtime/functions";
-import { internal } from "@fhara/runtime/api";
-import { v } from "@fhara/runtime/values";
+import { internalMutation, internalQuery } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { v } from "convex/values";
 import { encryptApiKey, reEncryptApiKey } from "./lib/llmCrypto";
-import type { Id } from "@fhara/runtime/data";
+import type { Id } from "./_generated/dataModel";
 import { isLegacyDirect } from "./lib/legacyDirect";
 import { patchTask } from "./lib/threadIndex";
 
@@ -208,7 +208,7 @@ export const verifyMigration = internalQuery({
 /**
  * Credential rotation (spec §5): re-encrypt every stored provider key from
  * `PROVIDER_ENCRYPTION_KEY_OLD` to the current `PROVIDER_ENCRYPTION_KEY`.
- * Procedure: set the new key as PROVIDER_ENCRYPTION_KEY on BOTH the FharaRuntime
+ * Procedure: set the new key as PROVIDER_ENCRYPTION_KEY on BOTH the Convex
  * deployment and the worker, set the old key as PROVIDER_ENCRYPTION_KEY_OLD
  * on the deployment, run this mutation, then remove the _OLD variable.
  */
@@ -236,8 +236,8 @@ export const rotateEncryptionKeys = internalMutation({
  * this is explicit bookkeeping and may run any time after the deploy.
  * Idempotent and batched: it reschedules itself until a pass finds nothing.
  *
- *   npx runtime run migrations:backfillConversationKinds
- *   npx runtime run migrations:verifyConversationKinds
+ *   npx convex run migrations:backfillConversationKinds
+ *   npx convex run migrations:verifyConversationKinds
  */
 export const CONVERSATION_BACKFILL_BATCH = 200;
 
@@ -316,7 +316,7 @@ export const verifyConversationKinds = internalQuery({
  * personal conversation with its participant rows and messages, one batch
  * per call (rerun until done). Only needed before narrowing
  * `conversations.projectId` / `messages.projectId` back to required, which
- * FharaRuntime refuses while a personal row exists. Export the data first.
+ * Convex refuses while a personal row exists. Export the data first.
  */
 export const deletePersonalConversations = internalMutation({
   args: { confirm: v.literal("delete personal conversations") },
@@ -385,7 +385,7 @@ export function retiredLlmFields(
  * selection policy, runtime, OpenCode model) on every agent and template,
  * and log each cleared value (table, name, field, old value). Idempotent:
  * a second run finds nothing and clears nothing. Run once after deploy:
- *   npx runtime run migrations:clearPerAgentLlm
+ *   npx convex run migrations:clearPerAgentLlm
  */
 export const clearPerAgentLlm = internalMutation({
   args: {},

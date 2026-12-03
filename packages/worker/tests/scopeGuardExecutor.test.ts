@@ -7,10 +7,12 @@ import type { FallbackHandle } from "@/effects/llmCall";
 import { executeSubtask, type SubtaskExecutionInput } from "@/execution/agentExecutor";
 import type { FileDiff } from "@/tools/gitDiff";
 
-/** Live test 4: a JSDoc-only request must not rewrite formatRupiah's output. */
+/**
+ * Plan 065: the scope guard reads the change, not the request's words. These
+ * cases pin its one corrective retry on a change that drops a public export.
+ */
 const FORMAT = "function formatRupiah(n) {\n  return 'Rp ' + n.toLocaleString('id-ID');\n}\nmodule.exports = { formatRupiah };\n";
 const DOCUMENTED = `/**\n * Format a number as Rupiah.\n * @param {number} n\n */\n${FORMAT}`;
-const REWRITTEN = "/** Rupiah */\nfunction formatRupiah(n) {\n  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(n);\n}\nmodule.exports = { formatRupiah };\n";
 
 describe("scope guard in the implementer (one corrective retry)", () => {
   let workspace: string;
@@ -53,10 +55,14 @@ describe("scope guard in the implementer (one corrective retry)", () => {
     const prompts: string[] = [];
     const saved: FileDiff[] = [];
     const events: Array<{ type: string; payload: any }> = [];
+    // Plan 065: the guard reads the change, not the request. An answer that
+    // drops the module's public export is out of scope; the corrected answer
+    // keeps it.
+    const DROPPED_EXPORT = "/** Rupiah */\nfunction formatRupiah(n) {\n  return 'Rp ' + n;\n}\n";
     const provider: LLMProvider = {
       complete: async (messages: LLMMessage[]) => {
         prompts.push(messages.map((m) => m.content).join("\n"));
-        const content = prompts.length === 1 ? REWRITTEN : DOCUMENTED;
+        const content = prompts.length === 1 ? DROPPED_EXPORT : DOCUMENTED;
         return { content: JSON.stringify({ files: [{ filePath: "src/lib/format.js", newContent: content }] }) };
       },
     };
@@ -72,18 +78,20 @@ describe("scope guard in the implementer (one corrective retry)", () => {
   it("keeps the change but carries a warning when the retry still violates scope", async () => {
     const saved: FileDiff[] = [];
     const events: Array<{ type: string; payload: any }> = [];
+    // Both answers drop the export: the retry cannot clear the violation.
+    const DROPPED_EXPORT = "/** Rupiah */\nfunction formatRupiah(n) {\n  return 'Rp ' + n;\n}\n";
     let calls = 0;
     const provider: LLMProvider = {
       complete: async () => {
         calls += 1;
-        return { content: JSON.stringify({ files: [{ filePath: "src/lib/format.js", newContent: REWRITTEN }] }) };
+        return { content: JSON.stringify({ files: [{ filePath: "src/lib/format.js", newContent: DROPPED_EXPORT }] }) };
       },
     };
     const result = await executeSubtask(input(provider, saved, events));
     expect(calls).toBe(2);
     expect(result.status).toBe("completed");
     const meta = (result as { meta?: { scopeWarnings?: string[] } }).meta;
-    expect(meta?.scopeWarnings?.[0]).toContain("documentation-only");
+    expect(meta?.scopeWarnings?.[0]).toContain("exported symbol");
     expect((result as { output?: string }).output).toContain("Scope warning");
   });
 });

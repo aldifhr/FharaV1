@@ -1,8 +1,8 @@
 
 import { useState } from "react";
-import { useQuery } from "@fhara/runtime/react";
+import { useQuery } from "convex/react";
 import { ChevronDown, ChevronRight, Copy } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import { useToast } from "@/components/Toasts";
 import { CALL_ROLE_LABELS, sectionShares, type CallRole } from "@/api/functions/lib/contextSnapshot";
 import { roleLabel } from "@/lib/agentRoles";

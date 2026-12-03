@@ -15,12 +15,12 @@
  * explicit user action that reuses the existing replan / retry / steer
  * paths.
  */
-import { internalMutation, internalQuery, mutation, query } from "@fhara/runtime/functions";
-import type { QueryCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import type { QueryCtx } from "./_generated/server";
+import { v } from "convex/values";
 import { insertAudit } from "./lib/auditChain";
-import type { Doc, Id } from "@fhara/runtime/data";
-import { internal } from "@fhara/runtime/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
 import { assertProjectAccess, assertTaskAccess, getVisibleTask } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 import { loadProviderPool, type PoolConnectionPayload } from "./lib/llmResolver";

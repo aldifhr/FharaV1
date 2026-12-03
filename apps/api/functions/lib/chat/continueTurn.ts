@@ -3,9 +3,9 @@
  * the pure rules): keep a cut reply's partial text, and stream the rest of
  * a cut reply into the same message when the user says "continue".
  */
-import { internal } from "@fhara/runtime/api";
-import type { ActionCtx } from "@fhara/runtime/functions";
-import type { Id } from "@fhara/runtime/data";
+import { internal } from "../../_generated/api";
+import type { ActionCtx } from "../../_generated/server";
+import type { Id } from "../../_generated/dataModel";
 import type { ChatLlmConfig, CompleteResult } from "./llm";
 import { completeWithSnapshot, type ChatSnapshotScope } from "./snapshot";
 import {

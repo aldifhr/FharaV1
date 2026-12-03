@@ -17,8 +17,8 @@ let root: string;
 let outside: string;
 
 beforeAll(async () => {
-  root = await fs.mkdtemp(path.join(os.tmpdir(), "repo-read-"));
-  outside = await fs.mkdtemp(path.join(os.tmpdir(), "repo-outside-"));
+  root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "repo-read-")));
+  outside = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "repo-outside-")));
   await fs.mkdir(path.join(root, "src/lib"), { recursive: true });
   await fs.mkdir(path.join(root, "node_modules/pkg"), { recursive: true });
   await fs.mkdir(path.join(root, ".git"), { recursive: true });

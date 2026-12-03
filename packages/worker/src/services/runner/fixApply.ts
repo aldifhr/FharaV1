@@ -55,12 +55,12 @@ export async function applyOrRequestFixApproval(
   if (fixChanges.length === 0) return "applied";
 
   const fixer = routeCapability(fixSubtask.capability, agents);
-  // Scope guard: a fix that deletes tests, removes exports or edits code on
-  // a doc-only request is flagged on the approval and never auto-approved
-  // (live test 3: an out-of-scope verify fix was auto-approved and merged).
+  // Scope guard: a fix that deletes tests or removes exports is flagged on
+  // the approval and never auto-approved (live test 3: an out-of-scope verify
+  // fix was auto-approved and merged).
   // R3: a fix whose staged files no longer parse is flagged the same way.
   const warning =
-    [scopeWarning(scopeViolations(input.task.command ?? "", fixChanges)), syntaxWarning(stagedSyntaxErrors(fixChanges))]
+    [scopeWarning(scopeViolations(fixChanges)), syntaxWarning(stagedSyntaxErrors(fixChanges))]
       .filter((part): part is string => Boolean(part))
       .join("\n\n") || null;
   // O8: dependency findings are shown on the card; a high one also blocks

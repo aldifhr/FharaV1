@@ -1,14 +1,14 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
 
 describe("orgIntel", () => {
   test("org chart, capacity, agent profile, collaboration, load-aware setting", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const ids = await t.run(async (ctx) => {
       const now = Date.now();
       const cto = await ctx.db.insert("agents", { name: "CTO", role: "cto", status: "idle", skillIds: [], supportedTools: ["read_file"] });

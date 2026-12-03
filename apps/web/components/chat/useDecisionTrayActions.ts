@@ -28,7 +28,7 @@ export function useDecisionTrayActions({
   respondCommand,
   answerQuestion,
 }: {
-  decisions: DecisionData | undefined;
+  decisions: DecisionData | null | undefined;
   agents: any[];
   timeline: any[];
   currentConversationId: string | null;

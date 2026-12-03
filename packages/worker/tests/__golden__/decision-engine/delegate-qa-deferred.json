@@ -87,7 +87,7 @@
     "system: Sent to Frontend: ui",
     "ui: Check it in a browser",
     "system: Sent to QA: Delegated work",
-    "-: QA checks passed.  Structural checks only — no viewport checks or visual comparison. Task-specific behaviour was not asserted automatically.",
+    "-: QA checks passed (structural checks only, no screenshot comparison).",
     "-: Done.\n\nQA: structural browser checks passed.\n\nChecks: passed (subtasks, qa)."
   ],
   "delegations": [

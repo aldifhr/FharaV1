@@ -1,9 +1,9 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "@/lib/spaRouter";
-import { useFharaRuntime, useMutation, useQuery } from "@fhara/runtime/react";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import { Ban, ChevronRight, Download, Layers, ScrollText, ShieldAlert, ShieldCheck, Trash2, Wrench } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import AppShell from "@/components/shell/AppShell";
 import { HEADER_ACTION, PageHeader } from "@/components/ui/page-header";
 import Segmented from "@/components/ui/segmented";
@@ -138,7 +138,7 @@ function AuditPage() {
   const [confirmReq, setConfirmReq] = useState<(ConfirmRequest & { onOk: () => void }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState<"json" | "csv" | null>(null);
-  const runtime = useFharaRuntime();
+  const runtime = useConvex();
   const remove = useMutation(api.auditLog.remove);
   const removeMany = useMutation(api.auditLog.removeMany);
   const toast = useToast();

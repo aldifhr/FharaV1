@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 import { appendTaskEvent } from "./lib/taskEvents";
 import { buildDecisionTrace, fallbackTrace } from "../../../packages/worker/src/orchestrator/decisionTrace";
@@ -13,7 +13,7 @@ describe("decision trace rows contain no raw command", () => {
   test("every path writes an enum-only trace", async () => {
     const canary = `CANARY_${Date.now()}_9c1d`;
     const command = `Verify the preview URL ${canary}`;
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, taskId } = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "Trace", workspacePath: "/tmp/trace" });
       const taskId = await ctx.db.insert("tasks", {

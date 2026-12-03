@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { loadLibrarySkills } from "./skillLibrary";
 import { createSkillLoader, formatLibraryIndex, wantsLoadSkillTool } from "./lib/skillRuntime";
@@ -9,7 +9,7 @@ import { chatLocalTools, chatSkillLoader } from "./lib/chat/localTools";
 
 const modules = import.meta.glob("./**/*.ts");
 
-type T = ReturnType<typeof runtimeTest>;
+type T = ReturnType<typeof convexTest>;
 
 async function agent(t: T, role: string, extra: Record<string, unknown> = {}) {
   return await t.run((ctx) =>
@@ -23,7 +23,7 @@ async function library(t: T, agentId: string) {
 
 describe("loadLibrarySkills", () => {
   test("name, description and version only: never a body", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(api.skills.create, { name: "Guide", description: "How we work", instructions: "secret body text" });
     const fe = await agent(t, "frontend");
     const refs = await library(t, fe);
@@ -32,7 +32,7 @@ describe("loadLibrarySkills", () => {
   });
 
   test("skills whose permissions the agent lacks are left out", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(api.skills.create, { name: "Browse", instructions: "b", permissions: ["browser"] });
     await t.mutation(api.skills.create, { name: "Plain", instructions: "p" });
     const backend = await agent(t, "backend");
@@ -42,7 +42,7 @@ describe("loadLibrarySkills", () => {
   });
 
   test("a skill whose required skill the agent cannot use is left out; an attached requirement counts", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const browse = await t.mutation(api.skills.create, { name: "Browse", instructions: "b", permissions: ["browser"] });
     const base = await t.mutation(api.skills.create, { name: "Base", instructions: "base" });
     await t.mutation(api.skills.create, { name: "NeedsBrowse", instructions: "nb", requires: [browse] });
@@ -57,7 +57,7 @@ describe("loadLibrarySkills", () => {
   });
 
   test("the agent's pinned version wins for name, description and version", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const skillId = await t.mutation(api.skills.create, { name: "Lint", description: "v1 desc", instructions: "lint v1" });
     await t.mutation(api.skills.update, { skillId, description: "v2 desc", instructions: "lint v2" });
     const pinned = await agent(t, "frontend", { skillIds: [skillId] });
@@ -77,7 +77,7 @@ describe("loadLibrarySkills", () => {
 
 describe("library bodies on load_skill", () => {
   test("body: the full text, re-checked against the agent", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(api.skills.create, { name: "Browse", instructions: "browse body", permissions: ["browser"] });
     const backend = await agent(t, "backend");
     const qa = await agent(t, "qa");
@@ -88,7 +88,7 @@ describe("library bodies on load_skill", () => {
 
   test("bodyForWorker is token-gated", async () => {
     process.env.FHARA_SERVICE_TOKEN = "test-token";
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(api.skills.create, { name: "Guide", instructions: "guide body" });
     const fe = await agent(t, "frontend");
     await expect(t.action(api.skillLibrary.bodyForWorker, { workerToken: "wrong", agentId: fe, name: "Guide" })).rejects.toThrow();
@@ -99,7 +99,7 @@ describe("library bodies on load_skill", () => {
   });
 
   test("chat: the loader fetches a library body only when load_skill asks for it", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(api.skills.create, { name: "Guide", description: "How we work", instructions: "guide body" });
     const fe = await agent(t, "frontend");
     const refs = await library(t, fe);

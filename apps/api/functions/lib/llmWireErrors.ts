@@ -1,6 +1,6 @@
 /**
  * Wording rules for LLM wire failures, shared by the worker's LLM client
- * and the backend's LLM pool (pure module, no FharaRuntime import).
+ * and the backend's LLM pool (pure module, no Convex import).
  *
  * Context overflow wordings (DeepSeek Harness D2, pattern only, MIT,
  * Copyright (c) 2026 DeepSeek): OpenAI `context_length_exceeded` /

@@ -36,12 +36,12 @@ describe("buildOrgChart", () => {
     expect(chart.rootKey).toBe("c");
     expect(chart.nodes[0]).toMatchObject({ key: "c", parent: null, label: "CTO", model: "gpt-x", skills: 2, tools: ["read_file"], registryName: "CTO" });
     const children = chart.nodes.filter((n) => n.parent === "c");
-    expect(children.map((n) => n.roleKey)).toEqual(["frontend", "backend", "qa", "designer", "data-scientist"]);
+    expect(children.map((n) => n.roleKey)).toEqual(["lead", "frontend", "backend", "devops", "qa", "designer", "growth", "data-scientist"]);
     expect(chart.nodes.find((n) => n.roleKey === "frontend")).toMatchObject({ agentId: "f", enabled: false });
     expect(chart.nodes.find((n) => n.roleKey === "qa")).toMatchObject({ agentId: null, key: "role:qa", registryEnabled: false });
     expect(chart.nodes.find((n) => n.roleKey === "data-scientist")).toMatchObject({ fixed: false, agentId: "x" });
     expect(chart.nodes.some((n) => n.agentId === "g")).toBe(false);
-    expect(chart.counts).toEqual({ agents: 4, enabled: 3, vacant: 2, custom: 1 });
+    expect(chart.counts).toEqual({ agents: 4, enabled: 3, vacant: 5, custom: 1 });
   });
 
   test("no CTO agent → a vacant CTO root", () => {
@@ -103,11 +103,11 @@ describe("collaboration graph", () => {
   ];
   const at = NOW - DAY;
 
-  test("chat handoffs: recorded replies and inferred @mentions, one per reply, reset by the next user message", () => {
+  test("chat handoffs: recorded replies and structured handoffs, one per reply, reset by the next user message", () => {
     const hs = chatHandoffs(
       [
         { id: "1", conversationId: "k", authorType: "user", agentId: null, content: "hi", at: 1 },
-        { id: "2", conversationId: "k", authorType: "agent", agentId: "c", content: "@Frontend please check the form. @Backend the API.", at: 2 },
+        { id: "2", conversationId: "k", authorType: "agent", agentId: "c", content: "@Frontend please check the form. @Backend the API.", handoff: [{ role: "frontend", instruction: "check the form" }], at: 2 },
         { id: "3", conversationId: "k", authorType: "agent", agentId: "f", content: "ok", at: 3 },
         { id: "4", conversationId: "k", authorType: "agent", agentId: "b", content: "ok", at: 4, handoffFromAgentId: "c" },
         { id: "5", conversationId: "k", authorType: "user", agentId: null, content: "thanks", at: 5 },
@@ -157,7 +157,7 @@ describe("collaboration graph", () => {
         { fromRole: "cto", toRole: "frontend", at: NOW - 40 * DAY },
       ],
       messages: [
-        { id: "m1", conversationId: "k", authorType: "agent", agentId: "c", content: "@Backend can you look?", at },
+        { id: "m1", conversationId: "k", authorType: "agent", agentId: "c", content: "@Backend can you look?", handoff: [{ role: "backend", instruction: "look" }], at },
         { id: "m2", conversationId: "k", authorType: "agent", agentId: "b", content: "yes", at: at + 1 },
       ],
     });

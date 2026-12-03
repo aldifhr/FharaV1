@@ -22,9 +22,9 @@
  * Copyright (c) 2026 goat-si contributors. No code is copied. See
  * THIRD_PARTY_NOTICES.md (## GOAT).
  */
-import { mutation, type MutationCtx } from "@fhara/runtime/functions";
-import { v, type Infer } from "@fhara/runtime/values";
-import type { Doc } from "@fhara/runtime/data";
+import { mutation, type MutationCtx } from "./_generated/server";
+import { v, type Infer } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
 import { assertServiceToken } from "./lib/authz";
 import { normalizeClientId } from "./messages";
 import { permissionModeValidator, resolvedPermissionMode } from "./lib/permissionModes";

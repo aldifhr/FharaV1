@@ -8,10 +8,10 @@
  * leaves a gap in `seq`). Rows written before the chain existed have no
  * hash and are reported as "pre-chain", never as broken.
  *
- * Pure apart from Web Crypto (available in FharaRuntime's runtime and Node).
+ * Pure apart from Web Crypto (available in Convex's runtime and Node).
  */
 
-/** Fields covered by the hash: everything but FharaRuntime's own and the chain fields. */
+/** Fields covered by the hash: everything but Convex's own and the chain fields. */
 const EXCLUDED = new Set(["_id", "_creationTime", "hash", "prevHash"]);
 
 /** Deterministic JSON: object keys sorted at every level, undefined dropped. */
@@ -24,7 +24,7 @@ export function canonicalJson(value: unknown): string {
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
 }
 
-/** The canonical string of a row (chain fields and FharaRuntime system fields excluded). */
+/** The canonical string of a row (chain fields and Convex system fields excluded). */
 export function canonicalAuditRow(row: Record<string, unknown>): string {
   const body: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(row)) if (!EXCLUDED.has(key)) body[key] = value;

@@ -1,5 +1,5 @@
 /**
- * Secret patterns shared by the FharaRuntime side (context snapshots) and the
+ * Secret patterns shared by the Convex side (context snapshots) and the
  * worker (L2: every path out of the worker — live output, command output,
  * tool results, task events, logs — runs through `redactSecrets` after the
  * worker's own known-value masking).

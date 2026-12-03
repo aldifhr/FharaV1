@@ -62,6 +62,8 @@ describe("ORCHESTRATOR_WORKTREE_ISOLATION=auto: the decision", () => {
   test("backend locality follows the deployment URL; anything unparseable is unknown", () => {
     expect(backendLocality("http://127.0.0.1:3210")).toBe("local");
     expect(backendLocality("http://localhost:3210")).toBe("local");
+    expect(backendLocality("https://happy-otter-123.convex.cloud")).toBe("cloud");
+    expect(backendLocality("https://happy-otter-123.convex.site")).toBe("cloud");
     expect(backendLocality("https://happy-otter-123.runtime.cloud")).toBe("cloud");
     expect(backendLocality("https://runtime.example.com")).toBe("self_hosted");
     expect(backendLocality(undefined)).toBe("unknown");
@@ -131,6 +133,7 @@ describe("ORCHESTRATOR_WORKTREE_ISOLATION=auto: the worker-side probe", () => {
 
   test("cloud and unknown backends never run git", () => {
     const git = vi.fn(() => "");
+    expect(probeIsolation("/nowhere", "https://x.convex.cloud", git)).toEqual({ backend: "cloud" });
     expect(probeIsolation("/nowhere", "https://x.runtime.cloud", git)).toEqual({ backend: "cloud" });
     expect(probeIsolation("/nowhere", undefined, git)).toEqual({ backend: "unknown" });
     expect(git).not.toHaveBeenCalled();

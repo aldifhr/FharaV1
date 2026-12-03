@@ -1,14 +1,14 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
 
 describe("workload.byRole", () => {
   test("reads subtasks, executions, usage, routes and agent replies per role, scoped by project", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, otherId } = await t.run(async (ctx) => {
       const fe = await ctx.db.insert("agents", { name: "Frontend", role: "frontend", status: "idle" });
       const be = await ctx.db.insert("agents", { name: "Backend", role: "backend", status: "idle" });

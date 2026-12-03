@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "@/lib/spaRouter";
 import Sidebar from "@/components/Sidebar";
-import { useQuery } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useQuery } from "convex/react";
+import { api } from "../../api/functions/_generated/api";
 import { projectHref, threadPath, threadTarget, type ThreadLink } from "@/lib/threadTree";
 import { takeRequestedThread } from "@/lib/pendingThread";
 import ThreadList from "@/components/thread/ThreadList";

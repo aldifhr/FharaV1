@@ -17,8 +17,8 @@ export function verificationPlan(
     strategy: "single",
     // A chat-level verification hint carries no planner reading: screenshots
     // stay off, and viewport checks stay on unless the request forbids them.
-    visualQa: qaScope({}, command).visual,
-    responsiveQa: qaScope({}, command).responsive,
+    visualQa: qaScope({}).visual,
+    responsiveQa: qaScope({}).responsive,
     subtasks: [
       {
         key: "qa",

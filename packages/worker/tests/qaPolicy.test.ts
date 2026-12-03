@@ -207,6 +207,7 @@ describe("environment problems are 'blocked', not code defects (QA audit P1-1)",
     expect(report.blockedReason).toMatch(/node_modules/);
   });
 
+  // slow: starts a real dev server; the 30s cap is a safety net, not a wait.
   it("a dev server that exits early fails fast with its last log lines", async () => {
     await fs.writeFile(
       path.join(workspace, "package.json"),
@@ -235,6 +236,7 @@ describe.skipIf(!chromiumPath || !existsSync(chromiumPath))("real browser QA (st
     await fs.rm(workspace, { recursive: true, force: true });
   });
 
+  // slow: starts a real dev server; the 30s cap is a safety net, not a wait.
   it("checks a plain index.html at desktop, tablet and mobile widths by default", async () => {
     await fs.writeFile(path.join(workspace, "index.html"), "<!doctype html><html><body><h1>Pricing</h1></body></html>");
     const report = await runResponsiveQa(workspace);
@@ -249,6 +251,7 @@ describe.skipIf(!chromiumPath || !existsSync(chromiumPath))("real browser QA (st
     await expect(fs.access(path.join(workspace, ".qa"))).rejects.toThrow();
   }, 60_000);
 
+  // slow: starts a real dev server; the 30s cap is a safety net, not a wait.
   it("reports horizontal overflow at the affected viewport", async () => {
     await fs.writeFile(
       path.join(workspace, "index.html"),
@@ -262,6 +265,7 @@ describe.skipIf(!chromiumPath || !existsSync(chromiumPath))("real browser QA (st
     });
   }, 60_000);
 
+  // slow: starts a real dev server; the 30s cap is a safety net, not a wait.
   it("keeps a single structural pass when viewport checks are explicitly disabled", async () => {
     await fs.writeFile(path.join(workspace, "index.html"), "<!doctype html><html><body><h1>Pricing</h1></body></html>");
     const report = await runResponsiveQa(workspace, { responsive: false });
@@ -269,6 +273,7 @@ describe.skipIf(!chromiumPath || !existsSync(chromiumPath))("real browser QA (st
     expect(report.checks.map((check) => check.label)).toEqual(["application reachable", "structural check"]);
   }, 60_000);
 
+  // slow: starts a real dev server; the 30s cap is a safety net, not a wait.
   it("reports a same-origin sub-resource 404 with its URL (favicon ignored)", async () => {
     await fs.writeFile(
       path.join(workspace, "index.html"),
@@ -280,6 +285,7 @@ describe.skipIf(!chromiumPath || !existsSync(chromiumPath))("real browser QA (st
     expect(report.failures.join(" ")).not.toMatch(/favicon/);
   }, 60_000);
 
+  // slow: starts a real dev server; the 30s cap is a safety net, not a wait.
   it("catches uncaught page exceptions (pageerror)", async () => {
     await fs.writeFile(
       path.join(workspace, "index.html"),

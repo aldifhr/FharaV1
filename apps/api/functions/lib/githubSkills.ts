@@ -1,6 +1,6 @@
 /**
- * "Import from GitHub" for the skills library: pure helpers (no FharaRuntime,
- * no network). The FharaRuntime actions in skills.ts do the fetching and call
+ * "Import from GitHub" for the skills library: pure helpers (no Convex,
+ * no network). The Convex actions in skills.ts do the fetching and call
  * these to parse URLs, read SKILL.md front matter, pick SKILL.md files out
  * of a git tree and fit oversized skills under the import cap.
  */

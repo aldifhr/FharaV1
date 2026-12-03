@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { classifyCommand, isGreeting } from "@/orchestrator/classifier";
+import { classifyCommand } from "@/orchestrator/classifier";
 import type { AgentDefinition } from "@/orchestrator/types";
 import { applyDecision, validateDecision, type DecisionContext, type DecisionObservation } from "@/orchestrator/decision";
 import { loadPolicy } from "@/orchestrator/policy";
@@ -16,11 +16,6 @@ describe("validation-unit: classifier edges", () => {
   it("empty / whitespace is conversation direct", () => {
     expect(classifyCommand("").kind).toBe("conversation");
     expect(classifyCommand("   ").kind).toBe("conversation");
-  });
-  it("greeting variants", () => {
-    for (const t of ["Hi!!", "halo", "good morning", "hai", "hey!"]) {
-      expect(isGreeting(t)).toBe(true);
-    }
   });
   it("Indonesian change verbs are code_change", () => {
     for (const t of ["tambah halaman login", "buat komponen baru", "perbaiki tombol", "hapus file lama"]) {

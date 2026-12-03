@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01",
+  "generatedAt": "2026-12-03",
   "sources": [
     {
       "repo": "aldifhr/Fhara",
@@ -8,7 +8,7 @@
       "category": "Fhara built-in",
       "license": "MIT",
       "attribution": "Fhara built-in skills (MIT; adapted skills keep their upstream licence, see THIRD_PARTY_NOTICES.md)",
-      "sha": "5e4e2045aca3e904ff0ee2e71922ea79c1578d8d",
+      "sha": "13646c799f09f5d2776ad3873f7ee1871df6329c",
       "entries": [
         {
           "name": "design-system-detection",
@@ -46,6 +46,26 @@
           "category": "Fhara built-in",
           "repo": "aldifhr/Fhara",
           "path": "skills/builtin/design-taste-frontend/SKILL.md",
+          "ref": "main",
+          "license": "MIT",
+          "author": "aldifhr"
+        },
+        {
+          "name": "motion-design",
+          "description": "Build motion in decision order: whether to animate, purpose, tool, GPU properties, curve, duration, interruption, exit (MIT, adapted from emilkowalski/skills).",
+          "category": "Fhara built-in",
+          "repo": "aldifhr/Fhara",
+          "path": "skills/builtin/motion-design/SKILL.md",
+          "ref": "main",
+          "license": "MIT",
+          "author": "aldifhr"
+        },
+        {
+          "name": "motion-review",
+          "description": "Review motion against a craft bar, with one finding table and a block/approve verdict (MIT, adapted from emilkowalski/skills).",
+          "category": "Fhara built-in",
+          "repo": "aldifhr/Fhara",
+          "path": "skills/builtin/motion-review/SKILL.md",
           "ref": "main",
           "license": "MIT",
           "author": "aldifhr"
@@ -106,16 +126,6 @@
           "category": "Fhara built-in",
           "repo": "aldifhr/Fhara",
           "path": "skills/builtin/review-checklist/SKILL.md",
-          "ref": "main",
-          "license": "MIT",
-          "author": "aldifhr"
-        },
-        {
-          "name": "fhara-mcp",
-          "description": "Use the Fhara MCP server (describe/call; task, thread, run, question, memory tools) without bypassing approvals: drafts, clientRequestId retries, permission modes.",
-          "category": "Fhara built-in",
-          "repo": "aldifhr/Fhara",
-          "path": "skills/builtin/fhara-mcp/SKILL.md",
           "ref": "main",
           "license": "MIT",
           "author": "aldifhr"

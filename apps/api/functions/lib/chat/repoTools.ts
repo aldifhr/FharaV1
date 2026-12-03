@@ -1,16 +1,16 @@
 /**
  * Read-only repo tools for grounded chat replies: the tool contract shared
- * by the FharaRuntime chat action (which runs the LLM loop) and the worker (which
+ * by the Convex chat action (which runs the LLM loop) and the worker (which
  * runs the tools against the project workspace on its host).
  *
- * Why the split: a FharaRuntime action cannot read the user's repository — on a
+ * Why the split: a Convex action cannot read the user's repository — on a
  * cloud deployment it runs elsewhere, and `projects.workspacePath` may even
  * be relative to the worker's workspace root. The worker already has the
  * repo and the sandbox guards, so each tool call is queued in
  * `repoToolCalls`, claimed by an online worker, and its capped result is
  * read back by the action. No worker online → the reply runs without tools.
  *
- * Pure: no FharaRuntime or Node APIs, so it is unit-testable and importable from
+ * Pure: no Convex or Node APIs, so it is unit-testable and importable from
  * the worker (`@/api/functions/lib/chat/repoTools`).
  */
 import { extractToolCalls, mayBeToolCall, normalizeRepoToolArgs } from "./toolCallText";
@@ -32,7 +32,7 @@ export const MAX_REPO_TOOL_CALLS = 25;
 
 /**
  * Wall-clock and size guards for one tool loop: 25 calls at up to a 20 s
- * worker wait each, plus ~300 KB of results, can outrun the FharaRuntime action
+ * worker wait each, plus ~300 KB of results, can outrun the Convex action
  * limit or the model's context. Past either guard the loop stops calling
  * tools and ends like a spent budget (read/unread list + Create task offer).
  */

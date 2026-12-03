@@ -1,6 +1,6 @@
 import type { EnvVar } from "./types";
 
-// FharaRuntime readers; E2 moves them onto cenv() and re-verifies each dialect.
+// Convex readers; E2 moves them onto cenv() and re-verifies each dialect.
 export const GITHUB_VARS = [
   {
     name: "GITHUB_WEBHOOK_SECRET",

@@ -13,14 +13,14 @@
  *   OpenCode CLI, chat skips it.
  *
  * Provider/model writes, discovery and tests go through the server-side
- * route (/api/llm-providers): the FharaRuntime mutations require the service
+ * route (/api/llm-providers): the Convex mutations require the service
  * token, which lives only in the web server's environment, and a provider
  * key never travels from the browser to a provider URL.
  */
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery } from "@fhara/runtime/react";
+import { useMutation, useQuery } from "convex/react";
 import { ArrowDown, ArrowUp, MoreHorizontal, Plus } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../api/functions/_generated/api";
 import { findPreset, guessPreset, LLM_PROVIDER_PRESETS } from "@/api/functions/lib/llmPresets";
 import ConfirmDialog, { type ConfirmRequest } from "./ConfirmDialog";
 import Segmented from "./ui/segmented";
@@ -715,7 +715,7 @@ export default function LlmSettingsSection({
         {keyStorageMissing && (
           <div className="rounded-xl border border-warn/40 bg-warn/5 p-3 text-[12.5px] text-warn">
             API keys can&apos;t be stored yet: <code>PROVIDER_ENCRYPTION_KEY</code> is not set. Set the same value in
-            <code> .env</code> and the runtime environment. Local servers without a key work without it.
+            <code> .env</code> and the Convex deployment environment. Local servers without a key work without it.
           </div>
         )}
 

@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import {
   MAX_REPO_TOOL_CALLS,
@@ -82,8 +82,8 @@ describe("repo tool loop (mocked LLM)", () => {
     expect(result.checkedFiles).toEqual(["apps/api/functions/chat.ts"]);
     expect(result.calls).toHaveLength(2);
     // Step 2 saw the grep result; step 3 saw both results.
-    expect(seen[1].at(-1)?.content).toMatch(/^\[tool result: grep "replyToChat" in apps\/api\/runtime\]/);
-    expect(seen[2].at(-1)?.content).toMatch(/^\[tool result: read_file apps\/api\/runtime\/chat.ts\]/);
+    expect(seen[1].at(-1)?.content).toMatch(/^\[tool result: grep "replyToChat" in apps\/api\/functions\]/);
+    expect(seen[2].at(-1)?.content).toMatch(/^\[tool result: read_file apps\/api\/functions\/chat.ts\]/);
     expect(seen[0]).toHaveLength(1); // the caller's array is not mutated
   });
 
@@ -323,14 +323,14 @@ describe("repoToolCalls queue", () => {
     else process.env.FHARA_SERVICE_TOKEN = prev;
   });
 
-  async function seed(t: ReturnType<typeof runtimeTest>, workspacePath?: string) {
+  async function seed(t: ReturnType<typeof convexTest>, workspacePath?: string) {
     return await t.run(async (ctx) =>
       ctx.db.insert("projects", { name: "P", workspacePath: workspacePath ?? "" })
     );
   }
 
   test("enqueue → claim → complete → get, fenced by worker id; tokens required", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await seed(t, "/repo");
     const callId = await t.mutation(internal.repoTools.enqueue, {
       projectId,
@@ -364,7 +364,7 @@ describe("repoToolCalls queue", () => {
   });
 
   test("availability needs a workspace and a fresh online worker that serves repo tools", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const withRepo = await seed(t, "/repo");
     const noRepo = await seed(t);
     expect(await t.query(internal.repoTools.availability, { projectId: withRepo })).toEqual({

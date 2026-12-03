@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { changedFields } from "./lib/recordAudit";
 
@@ -9,7 +9,7 @@ const modules = import.meta.glob("./**/*.ts");
 
 describe("config changes write audit rows", () => {
   test("agents create/update/remove record field names only", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     // The oldest Backend is the fixed team's and can't be deleted; Bea is an extra one.
     await t.run((ctx) => ctx.db.insert("agents", { name: "Backend", role: "backend", status: "idle", isEnabled: true }));
     const agentId = await t.mutation(api.agents.create, { name: "Bea", role: "backend" });
@@ -32,7 +32,7 @@ describe("config changes write audit rows", () => {
   });
 
   test("an update that changes nothing writes no row", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.mutation(api.projects.create, { name: "P", workspacePath: "/tmp/p" });
     await t.mutation(api.projects.update, { projectId, instructions: "Use pnpm" });
     await t.mutation(api.projects.update, { projectId, instructions: "Use pnpm" });
@@ -44,14 +44,13 @@ describe("config changes write audit rows", () => {
   test("provider keys never reach the audit row", async () => {
     process.env.FHARA_SERVICE_TOKEN = "test-token";
     process.env.PROVIDER_ENCRYPTION_KEY = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const id = await t.mutation(api.llmProviders.create, {
       token: "test-token",
       name: "OpenAI",
       provider: "openai",
       model: "gpt-x",
       baseUrl: "https://api.openai.com/v1",
-      apiKeyEnv: "OPENAI_API_KEY",
       apiKey: "sk-super-secret",
       priority: 1,
     });
@@ -67,7 +66,7 @@ describe("config changes write audit rows", () => {
   });
 
   test("approvals and MCP servers are recorded", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, approvalId } = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
       const taskId = await ctx.db.insert("tasks", { projectId, title: "T", command: "c", status: "needs_approval" });
@@ -99,7 +98,7 @@ describe("config changes write audit rows", () => {
 
 describe("auditLog.list", () => {
   test("filters, labels agent actors, and paginates newest first", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
       await ctx.db.insert("agents", { name: "Coder", role: "backend", status: "idle" });
@@ -138,7 +137,7 @@ describe("auditLog.list", () => {
   });
 
   test("hides rows of a project the viewer cannot see", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.run(async (ctx) => {
       const owned = await ctx.db.insert("projects", { name: "O", workspacePath: "/tmp/o", ownerId: "x" });
       await ctx.db.insert("audit", { projectId: owned, actor: "a", tool: "read_file", action: "read", decision: "allowed", createdAt: 1 });
@@ -151,7 +150,7 @@ describe("auditLog.list", () => {
 
 describe("auditLog.remove", () => {
   test("deletes one row and reports false when it is already gone", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, id } = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
       const id = await ctx.db.insert("audit", {
@@ -172,7 +171,7 @@ describe("auditLog.remove", () => {
   });
 
   test("removeMany deletes every listed row and leaves the rest", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, ids } = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
       const base = { projectId, actor: "user", tool: "run_command", action: "run", decision: "allowed" as const };
@@ -188,7 +187,7 @@ describe("auditLog.remove", () => {
   });
 
   test("refuses rows of a project the viewer cannot see", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const id = await t.run(async (ctx) => {
       const owned = await ctx.db.insert("projects", { name: "O", workspacePath: "/tmp/o", ownerId: "x" });
       return ctx.db.insert("audit", {
@@ -205,7 +204,7 @@ describe("auditLog.remove", () => {
   });
 
   test("global rows follow the registry write rule", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const id = await t.run(async (ctx) => {
       await ctx.db.insert("projects", { name: "Owned", workspacePath: "/tmp/o", ownerId: "x" });
       return ctx.db.insert("audit", { actor: "user", tool: "config", action: "agent.create", decision: "recorded", createdAt: 2 });

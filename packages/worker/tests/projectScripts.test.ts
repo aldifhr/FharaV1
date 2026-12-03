@@ -5,7 +5,7 @@
  * configured", which the card never shows as a pass. Setup runs only when
  * the worktree was just created.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -58,11 +58,14 @@ describe("runProjectScript", () => {
   }, 15_000);
 
   it("passes on exit 0 and runs in the worktree with FHARA_* paths", async () => {
+    // macOS resolves /var to /private/var inside the child, so compare the
+    // real path on both sides.
+    const worktree = realpathSync(dir);
     const outcome = await runProjectScript({
       kind: "check",
       argv: [process.execPath, "-e", "console.log(process.cwd() === process.env.FHARA_WORKTREE_PATH ? 'ok' : 'bad')"],
       projectRoot: "/nonexistent-root",
-      worktreePath: dir,
+      worktreePath: worktree,
       allow: allowAll,
     });
     expect(outcome.status).toBe("passed");

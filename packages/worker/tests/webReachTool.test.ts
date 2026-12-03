@@ -102,7 +102,7 @@ describe("bounded tool loop", () => {
     const replies = [
       "Let me think about this first.",
       JSON.stringify({ tool: "web_reach", arguments: { channel: "web", action: "search", query: "x" } }),
-      "FharaRuntime is a reactive backend.",
+      "Convex is a reactive backend.",
     ];
     let step = 0;
     const base = {
@@ -112,8 +112,8 @@ describe("bounded tool loop", () => {
     };
     const prose = await runToolLoop({ ...base, maxIterations: 3, runLlm: async () => replies[step++] });
     expect(prose.ended).toBe("limit");
-    expect(prose.plainText).toBe("FharaRuntime is a reactive backend.");
-    expect(loopAnswer(prose)).toEqual({ ok: true, content: "FharaRuntime is a reactive backend." });
+    expect(prose.plainText).toBe("Convex is a reactive backend.");
+    expect(loopAnswer(prose)).toEqual({ ok: true, content: "Convex is a reactive backend." });
     const answered = await runToolLoop({ ...base, maxIterations: 3, runLlm: async () => JSON.stringify({ answer: "done" }) });
     expect(answered.ended).toBe("answer");
     expect(loopAnswer(answered)).toEqual({ ok: true, content: "done" });

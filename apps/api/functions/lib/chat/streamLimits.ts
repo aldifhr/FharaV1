@@ -5,7 +5,7 @@
  * Two separate limits:
  * - idle: no byte from the provider for `idleMs` (waiting for the first
  *   byte counts too). A model that keeps streaming is never cut by it.
- * - total: a generous cap per stream, kept under FharaRuntime's 10 min Node
+ * - total: a generous cap per stream, kept under Convex's 10 min Node
  *   action limit so the reply is settled by its own run, with its text.
  *
  * A stream cut by either limit (or by a network error) throws a

@@ -6,8 +6,8 @@
  * Reviewer + QA, or no narrowing). Re-resolving a pool a chat path already
  * resolved gives the same pool.
  */
-import type { Doc, Id } from "@fhara/runtime/data";
-import type { QueryCtx } from "@fhara/runtime/functions";
+import type { Doc, Id } from "../_generated/dataModel";
+import type { QueryCtx } from "../_generated/server";
 import { projectTeamIds } from "./projectTeam";
 import { readRoutingHint, type RoutingHint } from "./routingHint";
 import { resolveTaskAssignees } from "./chat/taskAssignees";

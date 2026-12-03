@@ -13,8 +13,8 @@
  *   `purpose`). It records who answered, what was chosen, and why, or that
  *   the question expired without an answer (expiry never picks an option).
  */
-import { defineTable } from "@fhara/runtime/server";
-import { v } from "@fhara/runtime/values";
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
 
 export const decisionTurnStatusValidator = v.union(
   v.literal("open"),

@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 import { encryptApiKey } from "./lib/llmCrypto";
 
@@ -29,7 +29,7 @@ describe("fetchModels with a saved provider", () => {
       seen.push({ url: String(url), auth: init?.headers?.authorization ?? null });
       return new Response(JSON.stringify({ data: [{ id: "m1" }] }), { status: 200 });
     });
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const providerId = await t.run(async (ctx) =>
       ctx.db.insert("llmProviders", {
         name: "Stored",
@@ -59,7 +59,7 @@ describe("fetchModels with a saved provider", () => {
     process.env.P03_TEST_API_KEY = "sk-must-not-be-used";
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const providerId = await t.run(async (ctx) =>
       ctx.db.insert("llmProviders", {
         name: "Keyless",

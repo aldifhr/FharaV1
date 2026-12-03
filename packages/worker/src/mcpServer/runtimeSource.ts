@@ -1,10 +1,10 @@
 /**
- * GOAT G12a: `McpReadSource` over the token-gated FharaRuntime queries in
+ * GOAT G12a: `McpReadSource` over the token-gated Convex queries in
  * apps/api/functions/mcpRead.ts, through the worker's WorkerApi client (its
  * `args()` adds the service token), and (G12b) the token-gated write
  * mutations in apps/api/functions/mcpWrite.ts.
  */
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../../apps/api/functions/_generated/api";
 import type { WorkerApi } from "@/workerApi";
 import type { McpSource } from "./types";
 

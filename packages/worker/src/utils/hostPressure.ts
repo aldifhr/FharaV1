@@ -229,7 +229,7 @@ function memoryUsedPct(): number {
   if (process.platform === "darwin") {
     try {
       const available = parseVmStatAvailableBytes(
-        execFileSync("/usr/bin/vm_stat", [], { encoding: "utf8", timeout: 2_000 })
+        execFileSync("/usr/bin/vm_stat", [], { encoding: "utf8", timeout: 2_000, env: {} })
       );
       const total = os.totalmem();
       if (available !== null && total > 0) {

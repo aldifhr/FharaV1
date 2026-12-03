@@ -8,11 +8,11 @@
  * The LLM call itself (runSuggestion) lives in improveNode.ts ("use node"):
  * from the default runtime a plain http://<ip>:<port> gateway answered 404.
  */
-import { internalMutation, internalQuery, mutation, query } from "@fhara/runtime/functions";
-import type { MutationCtx, QueryCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Doc, Id } from "@fhara/runtime/data";
-import { internal } from "@fhara/runtime/api";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
 import { assertAgentAccess, assertProjectAccess, assertRegistryWriteAccess, assertTaskAccess, visibleProjectIds } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 import { loadProviderPool } from "./lib/llmResolver";

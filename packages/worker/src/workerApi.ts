@@ -1,11 +1,11 @@
-import type { FharaRuntimeClient, FharaRuntimeHttpClient } from "@fhara/runtime/browser";
-import { api } from "@fhara/runtime/api";
-import type { FunctionArgs, FunctionReference, FunctionReturnType } from "@fhara/runtime/server";
-import type { Doc } from "@fhara/runtime/data";
+import type { ConvexClient, ConvexHttpClient } from "convex/browser";
+import { api } from "../../../apps/api/functions/_generated/api";
+import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
+import type { Doc } from "../../../apps/api/functions/_generated/dataModel";
 import type { LibrarySkillRef, PromptSkill } from "@/api/functions/lib/skills";
 import { redactDeep } from "@/utils/redact";
 
-/** FharaRuntime document shapes returned by the worker API. */
+/** Convex document shapes returned by the worker API. */
 export type WorkerTask = Doc<"tasks">;
 export type WorkerProject = Doc<"projects">;
 export type WorkerAgent = Doc<"agents">;
@@ -28,7 +28,7 @@ export type WorkerApproval = Doc<"approvals">;
 export type WorkerExecutionId = Doc<"executions">["_id"];
 
 /**
- * Relax FharaRuntime branded ID types to allow plain string IDs across the worker boundary.
+ * Relax Convex branded ID types to allow plain string IDs across the worker boundary.
  */
 type RelaxId<T> = T extends string & { __tableName?: any }
   ? string
@@ -42,7 +42,7 @@ type ActionInput<T extends FunctionReference<any, any, any, any>> = {
 
 export class WorkerApi {
   constructor(
-    readonly client: FharaRuntimeHttpClient,
+    readonly client: ConvexHttpClient,
     private readonly token: string,
     /**
      * Lease owner identity. Fenced writes (completeTask, updateSubtask,
@@ -53,7 +53,7 @@ export class WorkerApi {
   ) {}
 
   /**
-   * L2: text written to FharaRuntime from a run (events, messages, audit rows,
+   * L2: text written to Convex from a run (events, messages, audit rows,
    * cards, subtask output, live tails) is masked first: the worker's known
    * secret values and secret shapes never leave the process. File contents
    * (saveFileChange) and the plan structure are not touched.
@@ -344,12 +344,12 @@ export class WorkerApi {
   }
 
   /**
-   * Wake-up subscription (FharaRuntimeClient.onUpdate): fires `onChange` whenever
+   * Wake-up subscription (ConvexClient.onUpdate): fires `onChange` whenever
    * the oldest queued task or the newest unconsumed approval signal changes.
    * Returns the unsubscribe. The caller keeps a slow poll as the fallback.
    */
   subscribePendingWork(
-    subscriber: Pick<FharaRuntimeClient, "onUpdate">,
+    subscriber: Pick<ConvexClient, "onUpdate">,
     onChange: (result: FunctionReturnType<typeof api.worker.pendingWork>) => void,
     onError?: (error: Error) => void
   ): () => void {

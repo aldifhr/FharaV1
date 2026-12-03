@@ -1,5 +1,5 @@
-import { useMutation } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useMutation } from "convex/react";
+import { api } from "../../../api/functions/_generated/api";
 import { motion } from "framer-motion";
 import { X } from "lucide-react";
 import AgentAvatar from "@/components/AgentAvatar";

@@ -8,7 +8,7 @@ import { NotFoundError, projectWorkspaceBase } from "@/lib/projectWorkspace";
 /**
  * Read-only file listing / preview for a registered project (release audit
  * P0-2). The caller names a `projectId`; the workspace directory is looked
- * up server-side in FharaRuntime, never taken from the request. Every file is
+ * up server-side in Convex, never taken from the request. Every file is
  * realpath-contained under that directory and secret-shaped files
  * (.env*, .git internals, keys) are neither listed nor read.
  */

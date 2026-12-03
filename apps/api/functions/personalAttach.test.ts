@@ -1,9 +1,9 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
-import type { Id } from "@fhara/runtime/data";
+import type { Id } from "./_generated/dataModel";
 import { taskCardConversationId } from "./lib/conversationScope";
 
 /**
@@ -30,15 +30,16 @@ vi.mock("./lib/chat/llm", () => ({
     return { content, reasoning: "", reasoningDurationMs: 0 };
   },
 }));
+const intentState = vi.hoisted(() => ({ intent: "ask" }));
 vi.mock("./lib/chat/classify", () => ({
-  classifyIntent: async () => ({ intent: "ask", subtype: "research", requiresWorkspace: false, requiresExecution: false, confidence: 1, reasoning: "t" }),
+  classifyIntent: async () => ({ intent: intentState.intent, subtype: "research", requiresWorkspace: false, requiresExecution: false, confidence: 1, reasoning: "t" }),
 }));
 vi.mock("./lib/chat/repoSnapshot", () => ({ readRepoSnapshot: async () => "apps/\npackages/" }));
 
 const modules = import.meta.glob("./**/*.ts");
 
 async function setup() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const now = Date.now();
     const ctoId = await ctx.db.insert("agents", { name: "Ada", role: "CTO", status: "idle", isEnabled: true });
@@ -80,6 +81,7 @@ async function say(s: Setup, conversationId: Id<"conversations">, content: strin
 beforeEach(() => {
   calls.length = 0;
   script = [];
+  intentState.intent = "ask";
   vi.useFakeTimers();
 });
 afterEach(() => vi.useRealTimers());
@@ -210,6 +212,7 @@ describe("attachProject", () => {
     script = ["Here is a plan."];
     const loose = await say(s, conv, "add a dark mode toggle to the settings page");
     expect(loose[0].taskOffer).toBeUndefined();
+    intentState.intent = "task";
     await s.t.mutation(api.conversations.attachProject, { conversationId: conv, projectId: s.projectId });
     const attached = await say(s, conv, "add a dark mode toggle to the settings page");
     expect(attached[0].taskOffer).toBeDefined();

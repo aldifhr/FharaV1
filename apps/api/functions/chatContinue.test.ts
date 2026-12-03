@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 
 /**
@@ -15,6 +15,7 @@ type Call = { system: string; history: { role: string; content: string }[] };
 const llm = vi.hoisted(() => ({
   calls: [] as Array<{ system: string; history: { role: string; content: string }[] }>,
   replies: [] as Array<() => unknown>,
+  owner: null as null | { role: string; kind: string; files: string[]; confidence: number },
 }));
 
 vi.mock("./lib/chat/llm", async () => {
@@ -36,6 +37,7 @@ vi.mock("./lib/chat/classify", () => ({
   classifyIntent: async () => ({
     intent: "ask",
     subtype: "explanation",
+    ...(llm.owner ? { owner: llm.owner } : {}),
     requiresWorkspace: false,
     requiresExecution: false,
     confidence: 1,
@@ -54,7 +56,7 @@ const cutStream = () => () => {
 const answer = (content: string, extra: Record<string, unknown> = {}) => () => ({ content, reasoning: "", reasoningDurationMs: 0, ...extra });
 
 async function setup() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const projectId = await t.run(async (ctx) => {
     const ctoId = await ctx.db.insert("agents", { name: "CTO", role: "cto", status: "idle", isEnabled: true });
     return ctx.db.insert("projects", { name: "Task Management", workspacePath: "/tmp/p", agentIds: [ctoId] });
@@ -79,6 +81,7 @@ async function send(t: T, projectId: any, content: string) {
 beforeEach(() => {
   llm.calls.length = 0;
   llm.replies.length = 0;
+  llm.owner = null;
   vi.useFakeTimers();
 });
 afterEach(() => {
@@ -127,13 +130,14 @@ describe("cut replies", () => {
   });
 
   test("O3: \"continue\" finishes the routed owner's cut reply; the System line before it is not the target", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, designerId } = await t.run(async (ctx) => {
       const ctoId = await ctx.db.insert("agents", { name: "CTO", role: "cto", status: "idle", isEnabled: true });
       const designerId = await ctx.db.insert("agents", { name: "Designer", role: "designer", status: "idle", isEnabled: true });
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p", agentIds: [ctoId, designerId] });
       return { projectId, designerId };
     });
+    llm.owner = { role: "designer", kind: "design", files: [], confidence: 1 };
     llm.replies.push(cutStream());
     const { conversationId } = await send(t, projectId, "warna ini cocok?");
     const before = await agentMessages(t, conversationId);

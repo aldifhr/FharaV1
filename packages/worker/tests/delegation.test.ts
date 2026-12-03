@@ -95,6 +95,11 @@ describe("evaluateDelegation branch chains (Phase 3)", () => {
       ],
       // A shallow global counter must NOT rescue a deep branch.
       delegationDepth: 0,
+      // The mechanism, not the shipped default: maxDelegationDepth was raised
+      // 2 -> 6 (@fhara/config schema/policy.ts) so a healthy task is not cut
+      // off mid-chain. Pin the bound here so the chain depth is still what
+      // decides.
+      budget: new BudgetTracker({ ...loadPolicy(), maxDelegationDepth: 2 }),
     });
     expect(evalRes.decision).toBe("REJECT");
   });

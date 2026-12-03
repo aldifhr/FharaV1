@@ -4,9 +4,9 @@
  * Sources (marketplace) tab. Theme tokens only, divide-y lists, no pills.
  */
 import { useMemo, useState } from "react";
-import { useAction, useMutation, useQuery } from "@fhara/runtime/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { AlertTriangle, BookOpen, Check, GitBranch, Layers, RefreshCw } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import Modal from "@/components/Modal";
 import ConfirmDialog, { type ConfirmRequest } from "@/components/ConfirmDialog";
 import { useToast } from "@/components/Toasts";
@@ -49,7 +49,7 @@ export type LibrarySkill = {
   }>;
 };
 
-/** FharaRuntime wraps thrown errors ("… Uncaught Error: msg"); keep the message. */
+/** Convex wraps thrown errors ("… Uncaught Error: msg"); keep the message. */
 export function errorText(err: unknown, fallback: string): string {
   const raw = err instanceof Error ? err.message : "";
   const m = /Uncaught Error:\s*([\s\S]*?)(?:\n\s+at |\n\s*Called by|$)/.exec(raw);

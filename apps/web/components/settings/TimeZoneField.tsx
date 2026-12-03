@@ -5,8 +5,8 @@
  * picks it up with the app settings and chat reads it per reply.
  */
 import { useMemo } from "react";
-import { useMutation } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useMutation } from "convex/react";
+import { api } from "../../../api/functions/_generated/api";
 import { useToast } from "@/components/Toasts";
 import { errorText, INPUT, Row, Section, useAppSettings } from "./controls";
 

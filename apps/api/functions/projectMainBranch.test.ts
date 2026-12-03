@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { normalizeMainBranch, resolveMainBranch } from "./lib/taskBranch";
 
@@ -64,7 +64,7 @@ describe("task worktree base branch", () => {
   });
 
   test("projects.create / update store mainBranch; empty clears it; diff/merge context passes it through", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.mutation(api.projects.create, { name: "P", workspacePath: "/tmp/p", mainBranch: "master" });
     const read = async () => (await t.run(async (ctx) => ctx.db.get(projectId)))?.mainBranch;
     expect(await read()).toBe("master");

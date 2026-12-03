@@ -2,6 +2,8 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   // `bwrap` is a system binary probed at runtime (bubblewrap on Linux), not a package.
   "ignoreBinaries": ["bwrap"],
+  // The VibeLang compiler emits imports of its runtime from `gen/*.vibe`, which knip cannot read.
+  "ignoreDependencies": ["vibelang-runtime"],
   "workspaces": {
     ".": {
       "entry": ["electron/main.cjs", "electron/preload.cjs", "scripts/*.mjs"],

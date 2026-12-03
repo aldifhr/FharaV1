@@ -1,7 +1,7 @@
-import { internalMutation, query } from "@fhara/runtime/functions";
-import type { MutationCtx } from "@fhara/runtime/functions";
-import type { Id } from "@fhara/runtime/data";
-import { v } from "@fhara/runtime/values";
+import { internalMutation, query } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { v } from "convex/values";
 import { holdsTaskLease } from "./orchestration";
 import { getVisibleTask } from "./lib/authz";
 

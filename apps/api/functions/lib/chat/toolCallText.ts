@@ -10,7 +10,7 @@
  * is ever shown to the user: a grounded reply runs the first call, a reply
  * without tools is retried and then replaced by a short fallback.
  *
- * Pure: no FharaRuntime or Node APIs (shared with the worker and unit tests).
+ * Pure: no Convex or Node APIs (shared with the worker and unit tests).
  */
 
 export interface ToolCallText {
@@ -333,10 +333,44 @@ export function mayBeToolCall(partial: string): boolean {
   return t.startsWith("{") || t.startsWith("[{") || t.startsWith("```") || /^<(?:[a-z_]+_)?tool/i.test(t);
 }
 
+/** Tool names and argument keys a tool call opens with, in every shape models use. */
+const TOOL_OBJECT_KEYS = [
+  "tool",
+  "tool_name",
+  "tool_calls",
+  "function",
+  "arguments",
+  "args",
+  "parameters",
+  "input",
+  "name",
+  "type",
+];
+
+/**
+ * Does the object being written (its text from `{` on) look like a tool call?
+ * Only the opening key is known while a chunk streams: `{"tool":`, `{"tool`,
+ * or the `{`/`{"` a chunk stopped at. A JSON example on its own is held back
+ * only until it closes; then it is shown again if it is not a call.
+ */
+function looksLikeToolObject(tail: string): boolean {
+  let rest = tail.slice(1).trimStart();
+  if (!rest) return true;
+  if (!rest.startsWith('"')) return false;
+  rest = rest.slice(1);
+  if (!rest) return true;
+  return TOOL_OBJECT_KEYS.some((name) => name.startsWith(rest) || rest.startsWith(`${name}":`));
+}
+
 /**
  * The part of a streaming reply that may be shown now: complete tool calls
  * are removed, and an unfinished one at the tail (a line that opened a JSON
  * object, a fence or a tool tag that has not closed yet) is held back.
+ *
+ * The object is held back wherever it starts, not only at the start of a line:
+ * `I created a task and handed it to Frontend. {"tool":"read_file","argu` was
+ * shown in a bubble as plain white text and then replaced by the answer (live
+ * transcript 2026-12-03).
  */
 export function streamVisibleText(partial: string): string {
   if (mayBeToolCall(partial)) return "";
@@ -356,6 +390,13 @@ export function streamVisibleText(partial: string): string {
       text = text.slice(0, m.index);
       break;
     }
+  }
+  // Hold back an unfinished tool call that starts mid-line.
+  for (let brace = text.indexOf("{"); brace >= 0; brace = text.indexOf("{", brace + 1)) {
+    if (balancedObjectEnd(text, brace) >= 0) continue;
+    if (!looksLikeToolObject(text.slice(brace, brace + 40))) continue;
+    text = text.slice(0, brace);
+    break;
   }
   return text.trimEnd();
 }

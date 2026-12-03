@@ -1,10 +1,10 @@
-import { query, mutation } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { query, mutation } from "./_generated/server";
+import { v } from "convex/values";
 import { assertServiceToken } from "./lib/authz";
 import { changedFields, recordAudit, setFields } from "./lib/recordAudit";
 import { nextPosition, positionsFromOrder, sortModelRows } from "./lib/llmOrder";
-import type { MutationCtx } from "@fhara/runtime/functions";
-import type { Id } from "@fhara/runtime/data";
+import type { MutationCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
 import { isNativeCliModelId, nativeCliOf } from "./lib/opencodeProvider";
 
 /**

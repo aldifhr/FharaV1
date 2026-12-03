@@ -6,9 +6,9 @@
  * disagree verdict. Nothing is applied automatically.
  */
 import { useState } from "react";
-import { useMutation, useQuery } from "@fhara/runtime/react";
-import type { FunctionReturnType } from "@fhara/runtime/server";
-import { api } from "@fhara/runtime/api";
+import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { api } from "../../../api/functions/_generated/api";
 import { useToast } from "@/components/Toasts";
 import { SHADOW_KIND_LABELS, VERDICT_LABELS, type OpinionVerdict, type ShadowNoteKind } from "@/api/functions/lib/reviewer/opinion";
 
@@ -29,7 +29,7 @@ const OUTCOME_COPY: Record<string, string> = {
 
 function errorText(err: unknown): string | undefined {
   if (!(err instanceof Error)) return undefined;
-  // FharaRuntime wraps server errors; keep the user-facing part.
+  // Convex wraps server errors; keep the user-facing part.
   const match = /Uncaught Error: (.*?)(?:\n|$)/.exec(err.message);
   return match ? match[1] : err.message;
 }

@@ -1,10 +1,12 @@
 /**
- * The browser talks to the local FharaRuntime. Vite has no server-side env
- * inlining, so the backend URL comes from a global set at bootstrap (or the
- * client falls back to its own default).
+ * The browser talks to the Convex deployment. Vite has no server-side env
+ * inlining, so `vite.config.mts` injects this constant, and it falls back to a
+ * local deployment's own port (3210).
  */
-export function publicFharaRuntimeUrl(): string | undefined {
-  const globalUrl = (globalThis as any).__FHARA_BACKEND_URL__;
-  if (typeof globalUrl === "string" && globalUrl) return globalUrl;
-  return "http://127.0.0.1:8787";
+declare const __CONVEX_URL__: string;
+
+export function convexUrl(): string {
+  if (typeof process !== "undefined" && process.env.CONVEX_URL) return process.env.CONVEX_URL;
+  if (typeof __CONVEX_URL__ === "string" && __CONVEX_URL__) return __CONVEX_URL__;
+  return "http://127.0.0.1:3210";
 }

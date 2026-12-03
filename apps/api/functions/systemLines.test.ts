@@ -4,15 +4,15 @@
  * `voice: "system"` and no agentId; identical lines on one task are posted
  * once; and a System line never reaches a model as transcript.
  */
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { internal } from "@fhara/runtime/api";
+import { internal } from "./_generated/api";
 import schema from "./schema";
 import { buildChatMessages } from "./lib/prompts/chat";
 import { isSystemLine, normalizeSystemLine } from "./lib/systemLine";
 
 const modules = import.meta.glob("./**/*.ts");
-const makeT = () => runtimeTest(schema, modules);
+const makeT = () => convexTest(schema, modules);
 
 describe("systemLines.insert", () => {
   test("no agentId, voice system, deduped per task", async () => {

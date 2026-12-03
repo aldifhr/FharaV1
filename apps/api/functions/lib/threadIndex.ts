@@ -14,8 +14,8 @@
  * throttled `lastMessageAt` bumps.
  */
 import { isLegacyDirect } from "./legacyDirect";
-import type { MutationCtx } from "@fhara/runtime/functions";
-import type { Doc, Id } from "@fhara/runtime/data";
+import type { MutationCtx } from "../_generated/server";
+import type { Doc, Id } from "../_generated/dataModel";
 
 type ThreadRow = Doc<"threadIndex">;
 type Shown = Pick<

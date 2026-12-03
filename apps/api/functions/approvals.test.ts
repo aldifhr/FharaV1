@@ -1,12 +1,12 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
 function makeT() {
-  return runtimeTest(schema, modules);
+  return convexTest(schema, modules);
 }
 
 async function setup() {

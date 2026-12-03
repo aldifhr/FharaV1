@@ -1,14 +1,14 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
 /** Plan 020: the backend re-checks the task's permission mode. */
 const modules = import.meta.glob("./**/*.ts");
 
 async function setup(permissionMode?: "supervised" | "auto_edits" | "full_access") {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
     const taskId = await ctx.db.insert("tasks", {
@@ -84,7 +84,7 @@ describe("orchestration.autoApprove", () => {
 });
 
 describe("tasks.createFromCommand permission mode", () => {
-  test("uses the composer's pick, else the chat thread's own mode, else full access", async () => {
+  test("uses the composer's pick, else the chat thread's own mode, else supervised", async () => {
     const { t, projectId } = await setup();
     const conversationId = await t.run((ctx) =>
       ctx.db.insert("conversations", { projectId, status: "active", createdAt: 1 })
@@ -95,7 +95,7 @@ describe("tasks.createFromCommand permission mode", () => {
       permissionMode: "supervised",
       conversationId,
     });
-    // A thread that never chose starts in full access.
+    // A thread that never chose starts supervised: nobody picked full access.
     const plain = await t.mutation(api.tasks.createFromCommand, { projectId, command: "plain", conversationId });
     // The thread's own mode wins over the project's legacy value.
     await t.run(async (ctx) => ctx.db.patch(conversationId, { permissionMode: "auto_edits" }));
@@ -114,6 +114,6 @@ describe("tasks.createFromCommand permission mode", () => {
     const modes = await t.run(async (ctx) =>
       Promise.all([picked, plain, thread, legacy].map(async (id) => (await ctx.db.get(id))?.permissionMode))
     );
-    expect(modes).toEqual(["supervised", "full_access", "auto_edits", "supervised"]);
+    expect(modes).toEqual(["supervised", "supervised", "auto_edits", "supervised"]);
   });
 });

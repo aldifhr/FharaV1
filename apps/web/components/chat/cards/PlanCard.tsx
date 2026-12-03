@@ -1,8 +1,8 @@
 
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery } from "@fhara/runtime/react";
+import { useMutation, useQuery } from "convex/react";
 import { ListChecks, Trash2, Undo2 } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../../api/functions/_generated/api";
 import type { PlanCardData } from "@/api/functions/cardTypes";
 import { roleLabel } from "@/lib/agentRoles";
 import ConfirmDialog, { type ConfirmRequest } from "../../ConfirmDialog";

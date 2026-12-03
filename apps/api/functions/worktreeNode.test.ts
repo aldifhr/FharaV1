@@ -3,9 +3,9 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, describe, expect, test } from "vitest";
-import { internal } from "@fhara/runtime/api";
+import { internal } from "./_generated/api";
 import schema from "./schema";
 import { isWorktreeRegistered } from "./worktreeNode";
 
@@ -28,7 +28,7 @@ async function setup() {
   git(repo, ["commit", "-qm", "init"]);
   const mainBranch = git(repo, ["branch", "--show-current"]) || "master";
 
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const projectId = await t.run((ctx) =>
     ctx.db.insert("projects", {
       name: "P",
@@ -39,7 +39,7 @@ async function setup() {
     }),
   );
   const taskId = await t.run((ctx) =>
-    ctx.db.insert("tasks", { projectId, title: "Work", command: "work", status: "queued", createdAt: 1, updatedAt: 1 }),
+    ctx.db.insert("tasks", { projectId, title: "Work", command: "work", status: "queued", updatedAt: 1 }),
   );
   return { t, repo, worktrees, projectId, taskId };
 }
@@ -95,7 +95,7 @@ describe("plan 052: shared-checkout guard and cleanup settings", () => {
     const created = await t.action(internal.worktreeNode.createBranch, { taskId, projectId });
     expect(created).toMatchObject({ created: true });
     const otherId = await t.run((ctx) =>
-      ctx.db.insert("tasks", { projectId, title: "Another local task", command: "x", status: "running", createdAt: 1, updatedAt: 1 }),
+      ctx.db.insert("tasks", { projectId, title: "Another local task", command: "x", status: "running", updatedAt: 1 }),
     );
     await expect(t.action(internal.worktreeNode.mergeBranch, { taskId })).rejects.toThrow(/shared checkout/);
     const task = await t.run((ctx) => ctx.db.get(otherId));

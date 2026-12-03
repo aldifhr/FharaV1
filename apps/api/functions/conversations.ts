@@ -1,7 +1,7 @@
-import { query, mutation, internalMutation } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { QueryCtx, MutationCtx } from "@fhara/runtime/functions";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { query, mutation, internalMutation } from "./_generated/server";
+import { v } from "convex/values";
+import type { QueryCtx, MutationCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   assertConversationAccess,
   assertProjectAccess,
@@ -550,7 +550,7 @@ async function insertPersonal(
 
 /**
  * Get or create the active personal conversation with one agent.
- * Idempotent: a refresh or a double call returns the same row (FharaRuntime
+ * Idempotent: a refresh or a double call returns the same row (Convex
  * mutations are serializable, so two racing creates resolve to one).
  */
 export const getOrCreatePersonal = mutation({

@@ -246,10 +246,15 @@ describe("static guard", () => {
 
   it("every worker file that spawns processes builds its env with buildChildEnv", { timeout: 30_000 }, async () => {
     const offenders: string[] = [];
+    // A trusted absolute-path system binary that reads no env at all runs with
+    // `env: {}` instead of buildChildEnv, which also keeps the parent env out.
+    const emptyEnv = new Set(["utils/hostPressure.ts"]);
     for (const file of await walk(SRC)) {
       const text = await fs.readFile(file, "utf-8");
       if (!/from\s+["']node:child_process["']/.test(text)) continue;
-      if (!/buildChildEnv|buildMcpChildEnv/.test(text)) offenders.push(path.relative(SRC, file));
+      const relative = path.relative(SRC, file);
+      if (emptyEnv.has(relative) && /env:\s*\{\s*\}/.test(text)) continue;
+      if (!/buildChildEnv|buildMcpChildEnv/.test(text)) offenders.push(relative);
     }
     expect(offenders).toEqual([]);
   });

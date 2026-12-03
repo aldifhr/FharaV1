@@ -1,4 +1,4 @@
-import { v } from "@fhara/runtime/values";
+import { v } from "convex/values";
 
 /**
  * Permission modes. Each task carries one, and each chat thread stores the
@@ -46,8 +46,14 @@ export function normalizePermissionMode(value: unknown): PermissionMode {
     : "supervised";
 }
 
-/** The mode a thread starts in when it has not chosen one (plan 034). */
-export const DEFAULT_PERMISSION_MODE: PermissionMode = "full_access";
+/**
+ * The mode a thread, a scheduled run or an issue intake starts in when it has
+ * not chosen one. Plan 034 made it full access, so a run nobody picked a mode
+ * for approved everything but push / PR; it now starts supervised, so an
+ * unattended run asks and its card waits instead of acting alone. A thread or
+ * project that did choose keeps its choice.
+ */
+export const DEFAULT_PERMISSION_MODE: PermissionMode = "supervised";
 
 /**
  * The mode a chat thread carries: the default for a new task created in it.

@@ -1,6 +1,6 @@
 
-import { useQuery } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useQuery } from "convex/react";
+import { api } from "../../../api/functions/_generated/api";
 import { ArrowUpRight, Bell } from "lucide-react";
 import { Link } from "@/lib/spaRouter";
 import { roleLabel } from "@/lib/agentRoles";
@@ -53,7 +53,7 @@ export default function AttentionBell({
   const needs = useQuery(api.shell.needsYou, project ? { projectId: project._id as never } : {}) as
     | { items: NeedsYouRow[]; total: number }
     | undefined;
-  const [clearedAt, setClearedAt] = useUiPref("attentionClearedAt");
+  const [clearedAt] = useUiPref("attentionClearedAt");
   const fresh = (needs?.items ?? []).filter((item) => item.at > clearedAt);
   const rows = fresh.slice(0, BELL_ROWS);
   const total = fresh.length;

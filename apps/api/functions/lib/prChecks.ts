@@ -8,7 +8,7 @@
  *    external CI, Vercel previews, ...).
  * The rollup follows threadbear's `ciVerdict` (runner/src/upstream.ts):
  * any completed failure wins, then anything still running, and no checks
- * at all is "none". Pure apart from the injected fetch; safe in FharaRuntime
+ * at all is "none". Pure apart from the injected fetch; safe in Convex
  * actions and in the worker. The token is only ever sent as a header.
  */
 

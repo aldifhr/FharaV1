@@ -1,6 +1,6 @@
-import { internalMutation, internalQuery } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { internalMutation, internalQuery } from "./_generated/server";
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertProjectAccess, assertTaskAccess } from "./lib/authz";
 import { appendTaskEvent } from "./lib/taskEvents";
 import { classifyRepoHold } from "./lib/repoReadiness";

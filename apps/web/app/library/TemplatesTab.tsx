@@ -1,8 +1,8 @@
 
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { useMutation, useQuery } from "@fhara/runtime/react";
+import { useMutation, useQuery } from "convex/react";
 import { BookOpen, Layers, Plus, Search, Sparkles } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import Modal from "@/components/Modal";
 import ConfirmDialog, { type ConfirmRequest } from "@/components/ConfirmDialog";
 import AgentAvatar from "@/components/AgentAvatar";

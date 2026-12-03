@@ -1,9 +1,9 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
-import type { Id } from "@fhara/runtime/data";
+import type { Id } from "./_generated/dataModel";
 
 /**
  * Plan 039 PC2: the personal chat API (QA scenarios 1, 3, 4, 5 at the API
@@ -11,7 +11,7 @@ import type { Id } from "@fhara/runtime/data";
  */
 
 const modules = import.meta.glob("./**/*.ts");
-const makeT = () => runtimeTest(schema, modules);
+const makeT = () => convexTest(schema, modules);
 type T = ReturnType<typeof makeT>;
 
 async function seed(t: T) {

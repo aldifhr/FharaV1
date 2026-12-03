@@ -10,7 +10,7 @@
  * through full-text recall (lib/memoryRecall.ts) for that same role in that
  * same project; pinning stays a user action.
  *
- * Pure helpers only (no FharaRuntime APIs): shared by the backend upsert
+ * Pure helpers only (no Convex APIs): shared by the backend upsert
  * (roleMemories.ts) and the worker (services/runner/roleLearnings.ts).
  */
 import { redactSecrets } from "./secretPatterns";

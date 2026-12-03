@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { buildPrBody, mapPrState } from "./githubPush";
 
@@ -11,7 +11,7 @@ const SHA = "0123456789abcdef0123456789abcdef01234567";
 
 async function setup(options: { github?: boolean; ownerId?: string; repo?: boolean } = {}) {
   process.env.FHARA_SERVICE_TOKEN = SERVICE_TOKEN;
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", {
       name: "P",

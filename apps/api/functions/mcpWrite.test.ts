@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 import { mcpTaskStartDecision } from "./lib/mcpWritePolicy";
 import type { PermissionMode } from "./lib/permissionModes";
@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 async function seed(mode: PermissionMode = "supervised") {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const p = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p", defaultPermissionMode: mode });
     const other = await ctx.db.insert("projects", { name: "Q", workspacePath: "/tmp/q" });

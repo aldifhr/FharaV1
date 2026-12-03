@@ -1,8 +1,8 @@
-import { internalMutation, internalQuery, mutation } from "@fhara/runtime/functions";
-import type { MutationCtx } from "@fhara/runtime/functions";
-import type { Id } from "@fhara/runtime/data";
-import { v } from "@fhara/runtime/values";
-import { internal } from "@fhara/runtime/api";
+import { internalMutation, internalQuery, mutation } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { assertProjectAccess, assertMessageAccess } from "./lib/authz";
 import {
   CHAT_SWEEP_BATCH,
@@ -28,7 +28,7 @@ function newRunId(): string {
 
 /**
  * Atomic "already replied?" check + claim. Two replyToChat runs scheduled for
- * the same message (double send, scheduler retry) race here; FharaRuntime
+ * the same message (double send, scheduler retry) race here; Convex
  * serializes the mutation, so exactly one gets `claimed: true` and the other
  * returns before it creates a single bubble.
  */

@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { loadMemorySection, recallMemories } from "./memories";
 import {
@@ -18,7 +18,7 @@ import {
 const modules = import.meta.glob("./**/*.ts");
 const SERVICE_TOKEN = "role-memory-harness-token";
 
-async function setup(t: ReturnType<typeof runtimeTest>) {
+async function setup(t: ReturnType<typeof convexTest>) {
   return await t.run(async (ctx) => {
     const fe = await ctx.db.insert("agents", { name: "Frontend", role: "frontend", status: "idle", isEnabled: true });
     const qa = await ctx.db.insert("agents", { name: "QA", role: "qa", status: "idle", isEnabled: true });
@@ -28,7 +28,7 @@ async function setup(t: ReturnType<typeof runtimeTest>) {
   });
 }
 
-const roleRows = (t: ReturnType<typeof runtimeTest>, projectId: string, agentId: string) =>
+const roleRows = (t: ReturnType<typeof convexTest>, projectId: string, agentId: string) =>
   t.run(async (ctx) =>
     (await ctx.db.query("memories").collect()).filter(
       (row) => row.scope === "agent" && row.projectId === projectId && row.agentId === agentId
@@ -84,7 +84,7 @@ describe("role memory upsert (roleMemories.upsertLearnings)", () => {
   afterEach(() => vi.useRealTimers());
 
   test("writes unpinned agent-scope rows with projectId; the worker action is token-gated", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { fe, p1 } = await setup(t);
     await expect(
       t.action(api.worker.recordRoleLearnings, { projectId: p1, agentId: fe, learnings: [], workerToken: "nope" })
@@ -102,7 +102,7 @@ describe("role memory upsert (roleMemories.upsertLearnings)", () => {
   });
 
   test("a near-duplicate updates instead of inserting; pinned and user notes are left alone", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { fe, p1 } = await setup(t);
     await t.mutation(internal.roleMemories.upsertLearnings, {
       projectId: p1,
@@ -129,7 +129,7 @@ describe("role memory upsert (roleMemories.upsertLearnings)", () => {
   });
 
   test("redacts secrets before saving", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { fe, p1 } = await setup(t);
     await t.mutation(internal.roleMemories.upsertLearnings, {
       projectId: p1,
@@ -142,7 +142,7 @@ describe("role memory upsert (roleMemories.upsertLearnings)", () => {
 
   test("caps a role at ROLE_MEMORY_CAP per project, evicting the oldest agent-written unpinned rows", async () => {
     vi.useFakeTimers();
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { fe, p1, p2 } = await setup(t);
     const keeper = await t.run(async (ctx) =>
       ctx.db.insert("memories", {
@@ -171,7 +171,7 @@ describe("role memory upsert (roleMemories.upsertLearnings)", () => {
   });
 
   test("the project toggle stops writes but keeps recall", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { fe, p1 } = await setup(t);
     expect(await t.query(api.roleMemories.getProjectSetting, { projectId: p1 })).toMatchObject({ enabled: true });
     await t.mutation(internal.roleMemories.upsertLearnings, {
@@ -199,7 +199,7 @@ describe("role memory upsert (roleMemories.upsertLearnings)", () => {
 
 describe("role memory recall isolation", () => {
   test("a role recalls its own rows in this project + its global rows; never another role's or another project's", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { fe, qa, p1, p2 } = await setup(t);
     await t.run(async (ctx) => {
       const base = { scope: "agent" as const, pinned: false, source: "agent" as const, createdAt: 1, updatedAt: 1 };
@@ -220,7 +220,7 @@ describe("role memory recall isolation", () => {
   });
 
   test("pinned section: own pinned rows in this project + global, never another project's", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { fe, qa, p1, p2 } = await setup(t);
     await t.run(async (ctx) => {
       const base = { scope: "agent" as const, pinned: true, source: "user" as const, createdAt: 1, updatedAt: 1 };
@@ -240,7 +240,7 @@ describe("role memory recall isolation", () => {
   });
 
   test("/memory list: agent scope with a project lists that role@project; without, the global rows", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { fe, p1 } = await setup(t);
     await t.mutation(api.memories.create, { scope: "agent", agentId: fe, projectId: p1, title: "Role P1", content: "x" });
     await t.mutation(api.memories.create, { scope: "agent", agentId: fe, title: "Global", content: "y" });
@@ -256,7 +256,7 @@ describe("role memory in the project cascade", () => {
   afterEach(() => vi.useRealTimers());
 
   test("deleting a project deletes its role notes and keeps the role's global and other-project notes", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { fe, p1, p2 } = await setup(t);
     await t.mutation(internal.roleMemories.upsertLearnings, {
       projectId: p1, agentId: fe, learnings: [{ title: "Doomed", content: "goes with the project" }],

@@ -9,7 +9,7 @@
  * the last assistant turn plus an instruction to go on from exactly where
  * it stopped, and the new text is appended without repeating the tail.
  *
- * Pure module (no FharaRuntime import): the chat action and its tests share it.
+ * Pure module (no Convex import): the chat action and its tests share it.
  */
 import { partialReplyOf } from "./streamLimits";
 

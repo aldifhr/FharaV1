@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 import { MCP_MEMORY_CONTENT_MAX } from "./mcpRead";
 
@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 async function seed() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
     const p1 = await ctx.db.insert("projects", { name: "P1", workspacePath: "/tmp/p1" });
     const p2 = await ctx.db.insert("projects", { name: "P2", workspacePath: "/tmp/p2" });

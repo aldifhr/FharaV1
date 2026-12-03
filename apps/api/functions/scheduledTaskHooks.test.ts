@@ -1,9 +1,9 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
-import type { Id } from "@fhara/runtime/data";
+import type { Id } from "./_generated/dataModel";
 import { renderWebhookPrompt } from "./lib/webhookTemplate";
 import { constantTimeEquals, hashWebhookToken, verifyWebhookToken } from "./lib/webhookVerification";
 
@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 async function setup(target?: { kind: "task"; command: string } | "conversation") {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const { projectId, conversationId } = await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
     const conversationId = await ctx.db.insert("conversations", { projectId, kind: "project", status: "active", createdAt: 1 });

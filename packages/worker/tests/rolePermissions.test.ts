@@ -67,6 +67,7 @@ function input(a: AgentDefinition, s: PlanSubtask, provider: LLMProvider, saved:
     onMessage: async () => undefined,
     onChunk: async () => undefined,
     saveFileChange: async (change: FileDiff) => { saved.push(change); },
+    requestCommandApproval: async () => ({ allowed: true, via: "auto" as const }),
     ...extra,
   } as SubtaskExecutionInput;
 }
@@ -181,16 +182,18 @@ describe("executor: read-only roles never stage a file change", () => {
 });
 
 describe("executor: path-limited writes", () => {
-  it("refuses a write outside the subtask's allowed paths", async () => {
+  // Plan 065: allowedPaths is a scope hint, not a wall — the approval gate, not
+  // the declared scope, decides writes. A file outside the hint is still staged
+  // for review; the reviewer/approver sees it.
+  it("stages a write outside the subtask's allowed paths for review", async () => {
     const { provider } = counting(WRITE_REPLY);
     const saved: FileDiff[] = [];
     const result = await executeSubtask(input(agent("backend"), subtask("code_change", {
       capability: "backend-development",
       allowedPaths: [".github"],
     }), provider, saved));
-    expect(result.status).toBe("failed");
-    expect(result.status === "failed" ? result.error : "").toMatch(/ownership|allowed path/i);
-    expect(saved).toHaveLength(0);
+    expect(result.status).toBe("completed");
+    expect(saved).toHaveLength(1);
   });
 
   it("stages a file inside the allowed paths", async () => {

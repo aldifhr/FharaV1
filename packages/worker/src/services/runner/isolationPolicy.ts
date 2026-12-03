@@ -3,8 +3,8 @@
  *
  * Isolation is ON, with ORCHESTRATOR_PARALLEL_DEFAULT (default 2) parallel
  * nodes, when the project folder is a git repository with at least one
- * commit, its checkout is clean, and the FharaRuntime backend can reach the
- * worker's disk (local or self-hosted; the worktree step runs in a FharaRuntime
+ * commit, its checkout is clean, and the Convex backend can reach the
+ * worker's disk (local or self-hosted; the worktree step runs in a Convex
  * Node action). Otherwise the task runs in the checkout one step at a
  * time. A dirty checkout gets one System line per task, because a worktree
  * starts from the base branch and would not see the uncommitted edits.
@@ -119,10 +119,10 @@ export function hasUncommittedChanges(porcelain: string): boolean {
     });
 }
 
-/** Worker-side probe: the backend from the worker's FharaRuntime URL, then git in the project folder (read-only listing git). */
+/** Worker-side probe: the backend from the worker's Convex URL, then git in the project folder (read-only listing git). */
 export function probeIsolation(
   workspacePath: string,
-  runtimeUrl: string | undefined = wenv("FHARA_BACKEND_URL"),
+  runtimeUrl: string | undefined = wenv("CONVEX_URL"),
   git: (args: string[]) => string = (args) => untrustedGitSync(workspacePath, args)
 ): IsolationProbe {
   const backend = backendLocality(runtimeUrl);

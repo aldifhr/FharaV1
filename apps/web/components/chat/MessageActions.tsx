@@ -1,8 +1,8 @@
 
 import { useEffect, useRef, useState } from "react";
-import { useMutation } from "@fhara/runtime/react";
+import { useMutation } from "convex/react";
 import { Brain, Check, Copy, MoreHorizontal, PanelRightOpen, Pencil, Pin, PinOff, Plus, Reply, ShieldCheck } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../api/functions/_generated/api";
 import { useToast } from "../Toasts";
 import {
   DropdownMenu,

@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { buildChildEnv } from "@/api/functions/lib/childEnv";
-import { redactText } from "@/utils/redact";
+import { redactText, stripAnsi } from "@/utils/redact";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import type { EvaluationCheck } from "@/types";
@@ -12,6 +12,7 @@ import {
   compareWithBaseline,
   createBaselineTree,
   describeSignature,
+  realWorkspacePath,
   storeBaseline,
   type BaselineRun,
   type BaselineTree,
@@ -94,7 +95,7 @@ interface RunResult {
 }
 
 export async function runVerification(options: VerificationOptions): Promise<VerificationResult> {
-  const workspacePath = path.resolve(options.workspacePath);
+  const workspacePath = await realWorkspacePath(options.workspacePath);
   const timeoutMs = options.timeoutMs ?? 180_000;
   const checks: EvaluationCheck[] = [];
   const ran: string[] = [];
@@ -591,7 +592,7 @@ function tail(text: string, limit = DETAIL_LIMIT): string {
  * the card then shows the step result without counts, never a guess.
  */
 export function parseTestCounts(output: string): { passed: number; total: number } | undefined {
-  const text = output.replace(/\u001b\[[0-9;]*m/g, "");
+  const text = stripAnsi(output);
   // vitest: "Tests  9 passed (9)" / "Tests  1 failed | 8 passed (9)"
   const vitest = /Tests\s+(?:\d+\s+\w+\s+\|\s+)*(\d+)\s+passed[^(\n]*\((\d+)\)/.exec(text);
   if (vitest) return { passed: Number(vitest[1]), total: Number(vitest[2]) };

@@ -1,8 +1,8 @@
 
 import { useEffect, useState } from "react";
-import { useMutation } from "@fhara/runtime/react";
+import { useMutation } from "convex/react";
 import { Play } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../api/functions/_generated/api";
 import { holdNoticeText } from "@/api/functions/lib/providerHold";
 import { classifyRepoHold } from "@/api/functions/lib/repoReadiness";
 import GitInitNote from "./GitInitNote";

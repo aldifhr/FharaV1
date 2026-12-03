@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { loadMemorySection, loadRecalledSection, recallMemories } from "./memories";
 import {
@@ -14,7 +14,7 @@ import {
 
 const modules = import.meta.glob("./**/*.ts");
 
-async function seed(t: ReturnType<typeof runtimeTest>) {
+async function seed(t: ReturnType<typeof convexTest>) {
   return await t.run(async (ctx) => {
     const now = Date.now();
     const p1 = await ctx.db.insert("projects", { name: "P1", workspacePath: "/tmp/p1" });
@@ -66,9 +66,9 @@ describe("recall helpers (lib/memoryRecall.ts)", () => {
   });
 });
 
-describe("recall over FharaRuntime search (plan L4)", () => {
+describe("recall over Convex search (plan L4)", () => {
   test("a request about compaction recalls the compaction memory, not the unrelated one or another project's", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { p1 } = await seed(t);
     const titles = await t.run(async (ctx) =>
       (await recallMemories(ctx, { projectId: p1 }, "Tune the compaction threshold for gpt-mini")).map((m) => m.title)
@@ -77,7 +77,7 @@ describe("recall over FharaRuntime search (plan L4)", () => {
   });
 
   test("the pinned section is byte-identical with and without recall", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { p1 } = await seed(t);
     const { pinned, recalled } = await t.run(async (ctx) => ({
       pinned: await loadMemorySection(ctx, { projectId: p1 }),
@@ -91,7 +91,7 @@ describe("recall over FharaRuntime search (plan L4)", () => {
   });
 
   test("getRunContext carries the recalled section beside the unchanged pinned one", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { p1 } = await seed(t);
     const taskId = await t.run(async (ctx) => {
       const agentId = await ctx.db.insert("agents", { name: "Backend", role: "backend", status: "idle", isEnabled: true });
@@ -111,7 +111,7 @@ describe("recall over FharaRuntime search (plan L4)", () => {
   });
 
   test("an empty or stopword-only request recalls nothing and the search box returns ≤10 hits", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { p1 } = await seed(t);
     expect(await t.run(async (ctx) => recallMemories(ctx, { projectId: p1 }, "the and for"))).toEqual([]);
     const hits = await t.query(api.memories.search, { scope: "project", projectId: p1, text: "compaction" });

@@ -6,7 +6,6 @@ import {
   CopyIcon,
   FileTextIcon,
   GitCommitIcon,
-  LoaderCircleIcon,
   MoreHorizontalIcon,
   RefreshCcwIcon,
   TerminalIcon,
@@ -70,6 +69,7 @@ import {
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
+  ReasoningLine,
   Trace,
   TraceCollapsible,
   TraceCollapsibleContent,
@@ -236,34 +236,16 @@ function MessageSection() {
 /** Reasoning: the model's thinking, collapsed once the turn is done. */
 function ReasoningSection() {
   const [running, setRunning] = useState(false);
-  const [open, setOpen] = useState(false);
   const text =
     "The chat already has a message list, so the scroller only has to keep the person's turn at the top while the reply streams under it.";
   return (
     <Section title="Reasoning" hint="The agent's thinking as it streams, expandable while it runs.">
-      <Trace>
-        <TraceCollapsible open={open} onOpenChange={setOpen}>
-          <TraceCollapsibleTrigger>
-            <TraceLine status={running ? "running" : undefined}>
-              <TraceIcon>
-                {running ? <LoaderCircleIcon className="size-3.5 animate-spin" /> : <CircleCheckIcon className="size-3.5" />}
-              </TraceIcon>
-              <TraceTitle className={running ? "thinking-shimmer" : undefined}>
-                {running ? "Thinking" : "Thought"}
-              </TraceTitle>
-            </TraceLine>
-          </TraceCollapsibleTrigger>
-          <TraceCollapsibleContent>{text}</TraceCollapsibleContent>
-        </TraceCollapsible>
-      </Trace>
+      <ReasoningLine text={text} running={running} durationMs={4200} />
       <Button
         variant="outline"
         size="xs"
         className="mt-3"
-        onClick={() => {
-          setRunning(!running);
-          setOpen(true);
-        }}
+        onClick={() => setRunning(!running)}
       >
         {running ? "Finish the thought" : "Stream it again"}
       </Button>

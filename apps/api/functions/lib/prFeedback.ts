@@ -1,5 +1,5 @@
 /**
- * Post-push feedback loop: pure helpers (no FharaRuntime functions here).
+ * Post-push feedback loop: pure helpers (no Convex functions here).
  *
  * After a task branch is pushed and its PR is open, GitHub tells us about
  * CI results, reviews, review comments and mergeability. This module turns

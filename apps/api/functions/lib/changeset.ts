@@ -9,7 +9,7 @@
 //   the task branch/worktree, the newest taskPushes row, a running fix)
 //   instead of Paradev's branch sync status. States are renamed:
 //   no-branch, worktree-gone, proposed, committed, pushed, pr-exists,
-//   fix-running, error. There is no "loading": a FharaRuntime query result is
+//   fix-running, error. There is no "loading": a Convex query result is
 //   either undefined (the caller's loading) or a value.
 // - The selectors return plain English labels; no Paradev name or styling.
 // - ChangesetFile keeps Fhara's two sources (proposed = fileChanges before

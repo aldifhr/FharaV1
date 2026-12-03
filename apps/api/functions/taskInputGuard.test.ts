@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { decideTaskInput } from "./lib/taskInputGuard";
 
@@ -15,7 +15,7 @@ const modules = import.meta.glob("./**/*.ts");
 type Status = "queued" | "running" | "needs_approval" | "waiting_input" | "done" | "rejected" | "failed";
 
 async function seedTask(
-  t: ReturnType<typeof runtimeTest>,
+  t: ReturnType<typeof convexTest>,
   status: Status,
   opts: { question?: string; approval?: "plain" | "plan" } = {}
 ) {
@@ -42,7 +42,7 @@ async function seedTask(
   });
 }
 
-async function inputs(t: ReturnType<typeof runtimeTest>) {
+async function inputs(t: ReturnType<typeof convexTest>) {
   return await t.run(async (ctx) => await ctx.db.query("taskInputs").collect());
 }
 
@@ -73,7 +73,7 @@ describe("decideTaskInput (pure)", () => {
 
 describe("steerTask through the guard", () => {
   test("refuses while an approval is pending, so a steer never answers a permission prompt", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await seedTask(t, "running", { approval: "plain" });
     const res = await t.mutation(api.tasks.steerTask, { taskId, instruction: "yes do it" });
     expect(res).toEqual({ applied: false, reason: "awaiting_approval" });
@@ -81,7 +81,7 @@ describe("steerTask through the guard", () => {
   });
 
   test("refuses while a plan approval is pending", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await seedTask(t, "running", { approval: "plan" });
     expect(await t.mutation(api.tasks.steerTask, { taskId, instruction: "x" })).toEqual({
       applied: false,
@@ -90,19 +90,19 @@ describe("steerTask through the guard", () => {
   });
 
   test("refuses a terminal task", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await seedTask(t, "done");
     expect(await t.mutation(api.tasks.steerTask, { taskId, instruction: "x" })).toEqual({ applied: false, reason: "terminal" });
   });
 
   test("refuses a task paused on a question (not_running)", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await seedTask(t, "waiting_input", { question: "Which?" });
     expect(await t.mutation(api.tasks.steerTask, { taskId, instruction: "x" })).toEqual({ applied: false, reason: "not_running" });
   });
 
   test("an admitted steer is recorded undelivered, then acked by the worker", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await seedTask(t, "running");
     expect(await t.mutation(api.tasks.steerTask, { taskId, instruction: "  add tests  " })).toEqual({ applied: true });
     const [row] = await inputs(t);
@@ -121,7 +121,7 @@ describe("steerTask through the guard", () => {
   });
 
   test("works when the task has no task context yet (M9: text was silently dropped)", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await seedTask(t, "queued");
     expect(await t.mutation(api.tasks.steerTask, { taskId, instruction: "first" })).toEqual({ applied: true });
     expect(await t.query(internal.orchestration.listPendingTaskInputs, { taskId })).toHaveLength(1);
@@ -130,7 +130,7 @@ describe("steerTask through the guard", () => {
 
 describe("answerQuestion through the guard", () => {
   test("lands only on the question that is still open", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await seedTask(t, "waiting_input", { question: "Which colour?" });
     const stale = await t.mutation(api.tasks.answerQuestion, { taskId, answer: "blue", question: "Which font?" });
     expect(stale).toEqual({ applied: false, reason: "question_mismatch" });
@@ -146,7 +146,7 @@ describe("answerQuestion through the guard", () => {
   });
 
   test("refuses while an approval is pending", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await seedTask(t, "waiting_input", { question: "Q?", approval: "plain" });
     expect(await t.mutation(api.tasks.answerQuestion, { taskId, answer: "a" })).toEqual({
       applied: false,
@@ -155,7 +155,7 @@ describe("answerQuestion through the guard", () => {
   });
 
   test("refuses a terminal task", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await seedTask(t, "rejected");
     expect(await t.mutation(api.tasks.answerQuestion, { taskId, answer: "a" })).toEqual({ applied: false, reason: "terminal" });
   });

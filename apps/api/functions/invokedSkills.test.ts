@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { normalizeInvokedSkills } from "./lib/invokedSkillsSchema";
 
@@ -26,6 +26,7 @@ vi.mock("./lib/chat/classify", () => ({
   classifyIntent: async () => ({
     intent: "ask",
     subtype: "explanation",
+    owner: { role: "designer", kind: "design", files: [], confidence: 1 },
     requiresWorkspace: false,
     requiresExecution: false,
     confidence: 1,
@@ -38,7 +39,7 @@ const modules = import.meta.glob("./**/*.ts");
 const BODY = "Use the 8px grid and theme tokens only.";
 
 async function setup() {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const skillId = await t.mutation(api.skills.create, { name: "frontend-design", description: "UI craft", instructions: BODY });
   const ids = await t.run(async (ctx) => {
     const ctoId = await ctx.db.insert("agents", { name: "CTO", role: "cto", status: "idle", isEnabled: true });

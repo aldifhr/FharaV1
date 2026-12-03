@@ -2,7 +2,7 @@
  * Thread lifecycle (thread workspace): the one state a thread row shows, derived
  * from what the backend already recorded — never a second status column.
  *
- * Pure TypeScript (no FharaRuntime, Node or DOM APIs), so the backend thread
+ * Pure TypeScript (no Convex, Node or DOM APIs), so the backend thread
  * list and the web sidebar read the same rule, and it is unit tested.
  *
  * The rule exists to keep the list honest:

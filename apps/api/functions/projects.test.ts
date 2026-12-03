@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 import { FIXED_TEAM_SEED_ORDER } from "./lib/roles";
 
@@ -9,7 +9,7 @@ const modules = import.meta.glob("./**/*.ts");
 
 describe("projects.create", () => {
   test("a new project gets the full fixed roster without a manual team step", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.mutation(api.projects.create, {
       name: "Auto team",
       workspacePath: "/tmp/auto-team",
@@ -24,7 +24,7 @@ describe("projects.create", () => {
 });
 
 test("plan 052: per-project cleanup settings round-trip and clamp", async () => {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const projectId = await t.mutation(api.projects.create, { name: "Cleanup", workspacePath: "/tmp/cleanup" });
   await t.mutation(api.projects.setWorktreeCleanup, { projectId, mode: "custom", retentionHours: 900 });
   const project = await t.run((ctx) => ctx.db.get(projectId));

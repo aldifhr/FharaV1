@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { decisionFromEvent } from "./lib/calibration/capture";
 import { buildTaskEvidence, labelDecision, type EvidenceRows } from "./lib/calibration/outcome";
@@ -342,7 +342,7 @@ describe("aggregation + recommendation thresholds", () => {
   });
 });
 
-async function seedRun(t: ReturnType<typeof runtimeTest>) {
+async function seedRun(t: ReturnType<typeof convexTest>) {
   return await t.run(async (ctx) => {
     const be = await ctx.db.insert("agents", { name: "Backend", role: "backend", status: "idle", capabilities: ["auth"], priority: 0 });
     await ctx.db.insert("agents", { name: "Backend 2", role: "backend", status: "idle", capabilities: ["auth"], priority: 0 });
@@ -362,7 +362,7 @@ async function seedRun(t: ReturnType<typeof runtimeTest>) {
 
 describe("ledger, backfill, apply (runtime)", () => {
   test("live hook: logEvent records one decision per decision event, deduped", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, taskId } = await seedRun(t);
     const routed = { taskId, projectId, type: "subtask.routed", payload: { subtaskKey: "login", capability: "auth", agent: "Backend", role: "backend", match: "exact" } };
     await t.mutation(internal.orchestration.logEvent, routed);
@@ -379,7 +379,7 @@ describe("ledger, backfill, apply (runtime)", () => {
   });
 
   test("a terminal task schedules the evaluation only when it has decisions", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, taskId } = await seedRun(t);
     await t.run(async (ctx) => ctx.db.patch(taskId, { status: "running" }));
     await t.mutation(internal.orchestration.logEvent, {
@@ -400,7 +400,7 @@ describe("ledger, backfill, apply (runtime)", () => {
   });
 
   test("backfill is capped and idempotent, and labels the outcomes", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { taskId } = await seedRun(t);
     const first = await t.mutation(internal.calibration.backfill, { days: 9999, limit: 9999 });
     expect(first).toMatchObject({ tasks: 1, inserted: 2, next: null });
@@ -415,7 +415,7 @@ describe("ledger, backfill, apply (runtime)", () => {
   });
 
   test("recommendations never apply themselves; Apply shows the diff contract and is audited", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, taskId, be } = await seedRun(t);
     await t.mutation(internal.calibration.backfill, { days: 30 });
     const otherTask = await t.run(async (ctx) => {
@@ -478,7 +478,7 @@ describe("ledger, backfill, apply (runtime)", () => {
   });
 
   test("Dismiss hides a recommendation and is audited", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, taskId } = await seedRun(t);
     await t.run(async (ctx) => {
       for (let i = 0; i < 5; i++) {

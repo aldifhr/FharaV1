@@ -1,5 +1,5 @@
-import type { Doc, Id } from "@fhara/runtime/data";
-import type { QueryCtx } from "@fhara/runtime/functions";
+import type { Doc, Id } from "../_generated/dataModel";
+import type { QueryCtx } from "../_generated/server";
 import { FIXED_TEAM_SEED_ORDER, normalizeRoleKey } from "./roles";
 
 /**

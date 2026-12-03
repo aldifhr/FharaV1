@@ -33,7 +33,7 @@ export interface ToolContext {
   audit?: (entry: AuditInput) => Promise<void> | void;
   /** Agent role ("researcher", "cto", "frontend", …) — the permission broker reads this. */
   agentRole?: string;
-  /** D11: runs a past-work search for a project (the worker binds it to the FharaRuntime API). */
+  /** D11: runs a past-work search for a project (the worker binds it to the Convex API). */
   searchPastWork?: PastWorkSearchFn;
 }
 

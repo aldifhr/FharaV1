@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test, vi } from "vitest";
-import { internal } from "@fhara/runtime/api";
+import { internal } from "./_generated/api";
 import schema from "./schema";
 import { retiredLlmFields, RETIRED_AGENT_LLM_FIELDS } from "./migrations";
 
@@ -16,7 +16,7 @@ describe("L4 migrations:clearPerAgentLlm", () => {
   });
 
   test("clears every retired agent and template field, logs each, and is idempotent", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const ids = await t.run(async (ctx) => {
       const providerId = await ctx.db.insert("llmProviders", {
         name: "P",

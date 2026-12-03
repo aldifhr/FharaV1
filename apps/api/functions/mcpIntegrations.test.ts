@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import type { FunctionArgs } from "@fhara/runtime/server";
-import { api, internal } from "@fhara/runtime/api";
+import type { FunctionArgs } from "convex/server";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { decryptApiKey } from "./lib/llmCrypto";
 import { buildPresetArgs, getMcpPreset, mcpRoleAllowed, presetToolAction } from "./lib/mcpPresets";
@@ -33,7 +33,7 @@ afterAll(() => {
   else process.env.PROVIDER_ENCRYPTION_KEY = previousKey;
 });
 
-async function seedRunnableTask(t: ReturnType<typeof runtimeTest>) {
+async function seedRunnableTask(t: ReturnType<typeof convexTest>) {
   return await t.run(async (ctx) => {
     const agentId = await ctx.db.insert("agents", { name: "A", role: "frontend", status: "idle" });
     const projectId = await ctx.db.insert("projects", { name: "Mine", workspacePath: "/tmp/mine", agentIds: [agentId] });
@@ -51,7 +51,7 @@ async function seedRunnableTask(t: ReturnType<typeof runtimeTest>) {
 
 describe("MCP scope resolution", () => {
   test("a run gets global + its project's enabled servers only", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, otherId, taskId } = await seedRunnableTask(t);
 
     await t.mutation(internal.mcpServers.createFromPreset, { presetId: "fetch", name: "global-fetch" });
@@ -68,7 +68,7 @@ describe("MCP scope resolution", () => {
   });
 
   test("list filters by scope", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, otherId } = await seedRunnableTask(t);
     await t.mutation(internal.mcpServers.createFromPreset, { presetId: "fetch", name: "g" });
     await t.mutation(internal.mcpServers.createFromPreset, { presetId: "fetch", name: "p", projectId });
@@ -84,7 +84,7 @@ describe("MCP scope resolution", () => {
   });
 
   test("moving a server to global scope and back", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, taskId } = await seedRunnableTask(t);
     const { otherId } = await t.run(async (ctx) => ({
       otherId: await ctx.db.insert("projects", { name: "X", workspacePath: "/tmp/x" }),
@@ -111,7 +111,7 @@ describe("MCP scope resolution", () => {
 
 describe("MCP secret masking", () => {
   test("env is sealed; list exposes key names only; run context carries ciphertext only", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, taskId } = await seedRunnableTask(t);
     const secret = "postgresql://u:hunter2-very-secret@db:5432/app";
     const serverId = await t.mutation(internal.mcpServers.createFromPreset, {
@@ -143,7 +143,7 @@ describe("MCP secret masking", () => {
   });
 
   test("update merges, replaces and clears env keys without exposing values", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId } = await seedRunnableTask(t);
     const serverId = await t.mutation(internal.mcpServers.createFromPreset, {
       presetId: "custom",
@@ -161,7 +161,7 @@ describe("MCP secret masking", () => {
   });
 
   test("required secrets and reserved env keys are refused", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId } = await seedRunnableTask(t);
     await expect(t.mutation(internal.mcpServers.createFromPreset, { presetId: "postgres", projectId })).rejects.toThrow(
       /Database URL is required/
@@ -177,7 +177,7 @@ describe("MCP secret masking", () => {
   });
 
   test("GitHub preset borrows the account-level OAuth token and follows disconnects", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId } = await seedRunnableTask(t);
     await t.mutation(internal.integrations.upsertGithubIntegration, { projectId, accessToken: "gho_first" });
     const serverId = await t.mutation(internal.mcpServers.createFromPreset, {
@@ -206,7 +206,7 @@ describe("MCP secret masking", () => {
 
 describe("MCP test connection", () => {
   test("a local server waits for a worker; the claimed result is recorded", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId } = await seedRunnableTask(t);
     const serverId = await t.mutation(internal.mcpServers.createFromPreset, { presetId: "fetch", projectId });
     expect((await t.run((ctx) => ctx.db.get(serverId)))!.status).toBe("untested");
@@ -229,7 +229,7 @@ describe("MCP test connection", () => {
   });
 
   test("a remote server is recorded untested, never connected", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const serverId = await t.mutation(internal.mcpServers.createFromPreset, {
       presetId: "custom",
       type: "remote",

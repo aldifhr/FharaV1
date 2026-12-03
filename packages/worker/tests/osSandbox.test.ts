@@ -197,7 +197,7 @@ describe("runSandboxedShell (run_unconfined card)", () => {
       root,
       "npm",
       ["run", "test"],
-      { spawnImpl: recordingPty(spawned), onEvent: (type) => void events.push(type), requestUnconfined },
+      { spawnImpl: recordingPty(spawned), onEvent: (type) => void events.push(type), requestUnconfined, approved: true },
       true
     );
     expect(requestUnconfined).toHaveBeenCalledWith({ command: "npm", args: ["run", "test"] });
@@ -211,7 +211,7 @@ describe("runSandboxedShell (run_unconfined card)", () => {
     resetSandboxProbeForTest(() => true);
     const spawned: Spawned[] = [];
     const requestUnconfined = vi.fn(async () => ({ allowed: false, via: "deny", reason: "Denied by the user" }));
-    const result = await runSandboxedShell(root, "npm", ["run", "test"], { spawnImpl: recordingPty(spawned), requestUnconfined }, true);
+    const result = await runSandboxedShell(root, "npm", ["run", "test"], { spawnImpl: recordingPty(spawned), requestUnconfined, approved: true }, true);
     expect(spawned).toHaveLength(1);
     expect(result.sandbox).toBe("denied");
     expect(result.unconfined).toBeUndefined();
@@ -222,7 +222,7 @@ describe("runSandboxedShell (run_unconfined card)", () => {
     resetSandboxProbeForTest(() => false);
     const spawned: Spawned[] = [];
     const requestUnconfined = vi.fn(async () => ({ allowed: false, via: "deny", reason: "Denied by the user" }));
-    const result = await runSandboxedShell(root, "npm", ["run", "test"], { spawnImpl: recordingPty(spawned), requestUnconfined }, false);
+    const result = await runSandboxedShell(root, "npm", ["run", "test"], { spawnImpl: recordingPty(spawned), requestUnconfined, approved: true }, false);
     expect(spawned).toHaveLength(0);
     expect(requestUnconfined).toHaveBeenCalledTimes(1);
     expect(result.sandbox).toBe("unavailable");
@@ -233,7 +233,7 @@ describe("runSandboxedShell (run_unconfined card)", () => {
     process.env.SANDBOX_MODE = "off";
     const spawned: Spawned[] = [];
     const requestUnconfined = vi.fn();
-    const result = await runSandboxedShell(root, "npm", ["run", "test"], { spawnImpl: recordingPty(spawned), requestUnconfined }, false);
+    const result = await runSandboxedShell(root, "npm", ["run", "test"], { spawnImpl: recordingPty(spawned), requestUnconfined, approved: true }, false);
     expect(spawned.map((s) => s.command)).toEqual(["npm"]);
     expect(requestUnconfined).not.toHaveBeenCalled();
     expect(result.sandbox).toBeUndefined();

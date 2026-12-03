@@ -24,6 +24,8 @@ const ALLOWED: Record<string, string> = {
     "pure module unit-tested by plain node; the env source is injectable",
   "apps/web/lib/projectFilesPolicy.ts:env: Record<string, string | undefined> = process.env,":
     "injectable env for tests; WORKSPACE_ROOT is read through serverEnv and the shared resolver (B7)",
+  'apps/web/lib/env.client.ts:if (typeof process !== "undefined" && process.env.CONVEX_URL) return process.env.CONVEX_URL;':
+    "the browser bridge: a Node-hosted renderer supplies CONVEX_URL; __CONVEX_URL__ is the Vite-inlined default",
   "apps/web/playwright.config.ts:forbidOnly: !!process.env.CI,": "CI (platform var, Playwright)",
   "apps/web/playwright.config.ts:retries: process.env.CI ? 2 : 0,": "CI (platform var, Playwright)",
   "apps/web/playwright.config.ts:workers: process.env.CI ? 1 : undefined,": "CI (platform var, Playwright)",
@@ -86,7 +88,7 @@ describe("noRawEnv guard (web + electron)", () => {
     const schemaClient = varsFor("webClient").map((d) => d.name);
     expect([...WEB_CLIENT_VARS].sort()).toEqual([...schemaClient].sort());
     const client = fs.readFileSync(path.join(WEB, "lib/env.client.ts"), "utf8");
-    expect(client).toContain("publicFharaRuntimeUrl");
+    expect(client).toContain("convexUrl");
     const elsewhere = uses().filter(
       (hit) => schemaClient.some((name) => hit.includes(`process.env.${name}`)) && !hit.startsWith("apps/web/lib/env.client.ts:")
     );

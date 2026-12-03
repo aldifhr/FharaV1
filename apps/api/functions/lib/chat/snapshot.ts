@@ -4,9 +4,9 @@
  * user's message) plus the reply, timing and error. Recording never fails
  * the reply: errors are swallowed. Disabled by CONTEXT_SNAPSHOTS=0.
  */
-import type { ActionCtx } from "@fhara/runtime/functions";
-import { internal } from "@fhara/runtime/api";
-import type { Id } from "@fhara/runtime/data";
+import type { ActionCtx } from "../../_generated/server";
+import { internal } from "../../_generated/api";
+import type { Id } from "../../_generated/dataModel";
 import { buildContextSnapshot, contextSnapshotsEnabled, estimateTokens, type CallRole } from "../contextSnapshot";
 import { completeWithAgent, type ChatLlmConfig, type CompleteResult } from "./llm";
 import { replyStopOf } from "./replyStop";

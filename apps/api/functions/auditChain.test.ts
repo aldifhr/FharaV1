@@ -1,14 +1,14 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { canonicalJson, verifyAuditChain } from "./lib/auditHash";
 
 const modules = import.meta.glob("./**/*.ts");
 
 async function seed(n: number) {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   for (let i = 1; i <= n; i++) {
     await t.mutation(internal.audit.record, {
       actor: "worker",
@@ -68,7 +68,7 @@ describe("O5 audit hash chain", () => {
   });
 
   test("rows from before the chain are pre-chain, not broken", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.run(async (ctx) => {
       for (let i = 0; i < 3; i++)
         await ctx.db.insert("audit", { actor: "user", tool: "config", action: "old", decision: "recorded", createdAt: i });
@@ -78,7 +78,7 @@ describe("O5 audit hash chain", () => {
   });
 
   test("recordAudit (config writes) rows are chained", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     await t.mutation(api.agents.create, { name: "Bea", role: "backend" });
     const rows = await t.run(async (ctx) => await ctx.db.query("audit").collect());
     expect(rows.every((r) => typeof r.hash === "string" && typeof r.seq === "number")).toBe(true);

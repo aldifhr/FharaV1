@@ -4,9 +4,9 @@
  * same task is not posted again (a resumed run re-dispatching a node does not
  * repeat "Sent to Frontend").
  */
-import { action, internalMutation } from "@fhara/runtime/functions";
-import { internal } from "@fhara/runtime/api";
-import { v } from "@fhara/runtime/values";
+import { action, internalMutation } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { v } from "convex/values";
 import { assertServiceToken } from "./lib/authz";
 import { isSystemLine, normalizeSystemLine, SYSTEM_VOICE } from "./lib/systemLine";
 

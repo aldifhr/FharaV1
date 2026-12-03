@@ -1,6 +1,6 @@
-import { v } from "@fhara/runtime/values";
-import { internalMutation, internalQuery, mutation, query, type QueryCtx } from "@fhara/runtime/functions";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { v } from "convex/values";
+import { internalMutation, internalQuery, mutation, query, type QueryCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertProjectAccess, canViewProject, getViewerId, visibleProjects } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 import { ROLES, isRoleKey } from "./lib/roles";

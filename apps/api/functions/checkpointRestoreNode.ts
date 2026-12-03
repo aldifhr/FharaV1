@@ -6,9 +6,9 @@
  * worktrees live, like worktreeNode.ts. Called only from checkpointRestore.ts,
  * which checks visibility, task state and the push rows first.
  */
-import { internalAction } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import { internal } from "@fhara/runtime/api";
+import { internalAction } from "./_generated/server";
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { gitExec } from "./worktreeNode";
 import { settingFrom } from "./lib/appSettings";
 import { gitIdentity, gitIdentityArgs } from "./lib/gitIdentity";

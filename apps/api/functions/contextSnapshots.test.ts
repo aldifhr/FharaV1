@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import {
   SNAPSHOT_SECTION_CAP,
@@ -247,7 +247,7 @@ describe('contextTotals (plan 064)', () => {
   }
 
   test('sums prompt tokens per task, buckets chat rows, and sorts tasks by size', async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, taskA, taskB } = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert('projects', { name: 'P', workspacePath: '/tmp/p' });
       const taskA = await ctx.db.insert('tasks', { projectId, title: 'A', command: 'c', status: 'done' });
@@ -272,7 +272,7 @@ describe('contextTotals (plan 064)', () => {
   });
 
   test('a project with no snapshots reports zeros', async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.run((ctx) => ctx.db.insert('projects', { name: 'P', workspacePath: '/tmp/p' }));
     const totals = await t.query(api.contextSnapshots.contextTotals, { projectId });
     expect(totals).toMatchObject({ calls: 0, promptTokens: 0, capped: false, tasks: [], chat: { calls: 0, promptTokens: 0 } });
@@ -286,7 +286,7 @@ describe("storage, retention prune and the kill switch", () => {
   });
 
   test("record stores a light row plus a separate body; get joins them; secrets re-redacted", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { projectId, taskId } = await t.run(async (ctx) => {
       const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
       const taskId = await ctx.db.insert("tasks", { projectId, title: "T", command: "c", status: "running" });
@@ -308,7 +308,7 @@ describe("storage, retention prune and the kill switch", () => {
 
   test("CONTEXT_SNAPSHOTS=0 records nothing", async () => {
     vi.stubEnv("CONTEXT_SNAPSHOTS", "0");
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.run((ctx) => ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" }));
     const id = await t.mutation(internal.contextSnapshots.record, snapshotArgs(projectId));
     expect(id).toBeNull();
@@ -317,7 +317,7 @@ describe("storage, retention prune and the kill switch", () => {
   });
 
   test("prune deletes rows (and bodies) past each project's retention only", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const day = 86_400_000;
     const now = 1_800_000_000_000;
     const { short, long } = await t.run(async (ctx) => {
@@ -346,7 +346,7 @@ describe("storage, retention prune and the kill switch", () => {
   });
 
   test("setRetention clamps and audits", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const projectId = await t.run((ctx) => ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" }));
     expect(await t.mutation(api.contextSnapshots.setRetention, { projectId, days: 5000 })).toBe(365);
     const audit = await t.run((ctx) => ctx.db.query("audit").collect());

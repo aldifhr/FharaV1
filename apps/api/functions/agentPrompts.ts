@@ -3,11 +3,11 @@
  * template (agent edit panel), and the deploy step that brings the fixed
  * team to the current templates.
  *
- *   npx runtime run agentPrompts:applyRoleTemplates            # unedited seeds only
- *   npx runtime run agentPrompts:applyRoleTemplates '{"force":true}'  # every fixed-role agent
+ *   npx convex run agentPrompts:applyRoleTemplates            # unedited seeds only
+ *   npx convex run agentPrompts:applyRoleTemplates '{"force":true}'  # every fixed-role agent
  */
-import { internalMutation, mutation } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { internalMutation, mutation } from "./_generated/server";
+import { v } from "convex/values";
 import { assertAgentAccess, assertRegistryWriteAccess } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";
 import { isUneditedSeed, roleTemplateFor } from "./lib/prompts/roleTemplate";

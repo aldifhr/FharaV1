@@ -1,4 +1,4 @@
-import { stripToolCallText } from "./toolCallText";
+import { extractToolCalls, stripToolCallText } from "./toolCallText";
 
 /**
  * Remove tool-call text some models emit in a chat reply: tagged blocks
@@ -14,13 +14,21 @@ export function stripToolCallMarkup(text: string): string {
 const TOOL_CALL_TAG = /<\/?\s*(?:longcat_)?(?:tool_call|arg_key|arg_value)\b/i;
 
 /**
- * Last guard before an agent chat reply is stored: tagged tool-call markup
- * never reaches the database (night e2e R-b: 2 of 159 CTO replies kept a
- * `<longcat_tool_call>`). Only tagged markup triggers it, so a reply that
- * shows JSON on purpose is stored as written.
+ * An agent reply as the chat stores it. Tagged tool-call markup never reaches
+ * the database (night e2e R-b: 2 of 159 CTO replies kept a
+ * `<longcat_tool_call>`), and a tool call is never left beside an answer in
+ * the bubble: a reply that is only a call is dropped, and one that carries an
+ * answer and a call is stored as its answer. A bubble held `I created a task
+ * and handed it to Frontend.` above a bare `{"tool":"read_file",…}` as plain
+ * white text until the answer replaced it (live transcript 2026-12-03). JSON
+ * that is not a call, such as an example object quoted in prose, is stored as
+ * written.
  */
-export function stripLeakedToolCallTags(text: string): string {
-  return TOOL_CALL_TAG.test(text) ? stripToolCallText(text).trim() : text;
+export function storedAgentReply(text: string): string {
+  const source = text ?? "";
+  if (TOOL_CALL_TAG.test(source)) return stripToolCallText(source).trim();
+  const { calls, prose } = extractToolCalls(source);
+  return calls.length > 0 ? prose.trim() : source;
 }
 
 /**

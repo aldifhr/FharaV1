@@ -248,6 +248,9 @@ const exists = (file: string) => fs.access(file).then(() => true, () => false);
 describe("verified_first order (isolated worktree)", () => {
   it("requests approval only after review, verify and QA passed on the final snapshot; the checkout stays untouched", async () => {
     scenario.steps = { api: [{ files: ["api/server.ts"], outcome: done("did api") }], review: [APPROVE], qa: [QA_PASSED] };
+    // The approval metrics report the checks that actually ran (verificationMetrics),
+    // so the scenario has to run the build and test checks it asserts on.
+    scenario.verifications = [[{ name: "build", status: "passed" }, { name: "test", status: "passed" }]];
     const { result, approvals, events, state } = await run();
     expect(result.status).toBe("waiting_approval");
     const order = scenario.order.filter((entry) => !entry.startsWith("stage:waiting"));

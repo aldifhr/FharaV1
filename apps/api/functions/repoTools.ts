@@ -6,8 +6,8 @@
  * `complete` only through the token-gated wrappers in worker.ts. Rows are
  * short-lived; `claimNext` also sweeps the ones an action abandoned.
  */
-import { internalMutation, internalQuery } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { internalMutation, internalQuery } from "./_generated/server";
+import { v } from "convex/values";
 import { REPO_TOOL_CAPS, REPO_TOOLS_CAPABILITY } from "./lib/chat/repoTools";
 
 /** A worker's claim on a call; an expired lease lets another worker take it. */

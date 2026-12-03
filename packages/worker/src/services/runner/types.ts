@@ -38,7 +38,7 @@ import type { NativeProviderDriver } from "@/execution/codexProvider";
 
 /**
  * Runtime dependencies the runner needs. One sink per concern: every
- * backend call goes through `api` (never the FharaRuntime HTTP API directly).
+ * backend call goes through `api` (never the Convex HTTP API directly).
  */
 export interface RunnerDeps {
   api: WorkerApi;

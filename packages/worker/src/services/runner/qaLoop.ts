@@ -60,7 +60,7 @@ export async function runQaLoop(ctx: RunContext): Promise<boolean> {
   const requiredReason = deps.policy.qaRequired
     ? "QA is required (QA_REQUIRED)"
     : "browser verification was explicitly requested";
-  const scope = qaScope(plan, input.task.command);
+  const scope = qaScope(plan);
   const visual = scope.visual;
   const responsive = scope.responsive;
   /** Plan 019: post / update the QA checklist card (best-effort). */
@@ -139,7 +139,7 @@ export async function runQaLoop(ctx: RunContext): Promise<boolean> {
       for (const node of qaNodes) {
         state.qaVerdicts[node.key] = "blocked";
         state.qaChecks = {
-          ...(state.qaChecks ?? {}),
+          ...state.qaChecks,
           [node.key]: [{ label: "qa-environment", status: "inconclusive", details: skipReason }],
         };
         runCompleted.add(node.key);
@@ -236,12 +236,18 @@ export async function runQaLoop(ctx: RunContext): Promise<boolean> {
             ranChecks.find((check) => check.label === "application reachable")?.details ??
             input.qaBaseUrl ??
             "the app";
+          // One line: the count and what ran, never the boilerplate. The
+          // full per-check list is on the QA card and in the subtask
+          // output, so repeating the labels here only made noise.
+          const mode = visual
+            ? baselineOnly
+              ? "visual baseline created, no comparison yet"
+              : "screenshots compared with the previous baseline"
+            : ranViewports.length > 0
+              ? `${ranViewports.join(", ")} viewports checked, no screenshot comparison`
+              : "structural checks only, no screenshot comparison";
           const detail =
-            ranChecks.length > 0
-              ? `Checked ${checked} — ${passedCount}/${ranChecks.length} checks ok: ${ranChecks
-                  .map((check) => check.label)
-                  .join(", ")}.`
-              : "";
+            ranChecks.length > 0 ? `${passedCount}/${ranChecks.length} checks ok on ${checked}` : "";
           const preExisting = [
             ...new Set(ranChecks.flatMap((check) => check.preExisting ?? [])),
           ];
@@ -264,15 +270,7 @@ export async function runQaLoop(ctx: RunContext): Promise<boolean> {
             projectId: project._id,
             taskId,
             agentId: qaAgentDef._id as any,
-            content: `QA checks passed. ${detail}${preExistingNote}${
-              visual
-                ? baselineOnly
-                  ? " Visual baseline created, no comparison yet (first visual run)."
-                  : " Screenshots compared against the previous baseline."
-                : ranViewports.length > 0
-                  ? ` Responsive checks passed at ${ranViewports.join(", ")}; no screenshot comparison.`
-                  : " Structural checks only — no viewport checks or visual comparison."
-            } Task-specific behaviour was not asserted automatically.`,
+            content: `QA checks passed${detail ? ` — ${detail}` : ""} (${mode}).${preExistingNote}`,
           });
         }
         return true;

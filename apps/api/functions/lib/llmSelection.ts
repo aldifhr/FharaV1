@@ -13,8 +13,8 @@
  * Both modes keep the failover chain; the mode only decides whether the
  * starting provider rotates.
  *
- * Pure module (no FharaRuntime import): the backend, the worker and the web app
- * share it. The FharaRuntime validator lives in lib/contractValidators.ts.
+ * Pure module (no Convex import): the backend, the worker and the web app
+ * share it. The Convex validator lives in lib/contractValidators.ts.
  */
 
 /** The two modes the user can pick. */

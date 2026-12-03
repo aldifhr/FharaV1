@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import {
   SHADOW_MAX_NOTES_PER_TASK,
@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 async function seed(opts: { status?: "running" | "done" | "failed"; shadow?: boolean } = {}) {
-  const t = runtimeTest(schema, modules);
+  const t = convexTest(schema, modules);
   const cipher = await encryptApiKey("test-key");
   const ids = await t.run(async (ctx) => {
     await ctx.db.insert("llmProviders", {
@@ -95,7 +95,7 @@ async function seed(opts: { status?: "running" | "done" | "failed"; shadow?: boo
 }
 
 /** Everything a review must never touch. */
-async function runState(t: ReturnType<typeof runtimeTest>, taskId: any) {
+async function runState(t: ReturnType<typeof convexTest>, taskId: any) {
   return t.run(async (ctx) => {
     const strip = <T extends Record<string, unknown>>(rows: T[]) => rows.map(({ _creationTime, ...rest }) => rest);
     return {

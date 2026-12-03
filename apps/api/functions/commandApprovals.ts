@@ -16,14 +16,14 @@
  * (lib/autoReview.ts, `review` below); with no Reviewer in the team the
  * pre-D7 behaviour stands.
  */
-import { internalMutation, internalQuery, mutation, type MutationCtx } from "@fhara/runtime/functions";
+import { internalMutation, internalQuery, mutation, type MutationCtx } from "./_generated/server";
 import { checkShown } from "./lib/approvalFingerprint";
-import { v } from "@fhara/runtime/values";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { v } from "convex/values";
+import { announceCard, insertAutoApproved, insertPendingCard, projectRoleAgent, type CommandApprovalBase } from "./commandApprovalRows";
+import { reviewRequestFor } from "./commandReviewRequest";
+import type { Doc, Id } from "./_generated/dataModel";
 import { assertProjectAccess, assertServiceToken, getViewerId } from "./lib/authz";
-import { projectTeamIds } from "./lib/projectTeam";
-import { normalizeRoleKey } from "./lib/roles";
-import { AUTO_REVIEW_TTL_MS, autoReviewFloor, describeReviewVerdict, parseAutoReviewOutput, type AutoReviewRequest } from "./lib/autoReview";
+import { AUTO_REVIEW_TTL_MS, autoReviewFloor, describeReviewVerdict, parseAutoReviewOutput } from "./lib/autoReview";
 import { recordAudit } from "./lib/recordAudit";
 import { holdsTaskLease } from "./orchestration";
 import { signalApprovalDecision, supersedePendingCommandApprovals } from "./taskSignals";
@@ -296,137 +296,6 @@ export const request = internalMutation({
     return { status: "pending", approvalId, reason: unconfined ? "The command sandbox refused this command" : policy.reason, offerAlways: base.offerAlways };
   },
 });
-
-type CommandApprovalBase = Omit<Doc<"approvals">, "_id" | "_creationTime" | "status" | "offerAlways"> & {
-  payload: Record<string, unknown>;
-  subtaskKey?: string;
-  offerAlways: boolean;
-};
-
-/** An approved row decided without the user (mode, rule or exact entry), with its event and audit row. */
-async function insertAutoApproved(
-  ctx: MutationCtx,
-  base: CommandApprovalBase,
-  how: { mode: string; reason: string; actor: string; details?: Record<string, unknown> }
-): Promise<Id<"approvals">> {
-  const now = Date.now();
-  const approvalId = await ctx.db.insert("approvals", {
-    ...base,
-    status: "approved",
-    resolvedAt: now,
-    decidedBy: "auto",
-    decision: "allow",
-    history: [{ at: now, status: "approved", by: "auto", mode: how.mode, reason: how.reason }],
-  });
-  await appendTaskEvent(ctx, {
-    taskId: base.taskId,
-    projectId: base.projectId,
-    type: "approval.auto_approved",
-    payload: { kind: "run_command", summary: base.summary, subtaskKey: base.subtaskKey, mode: how.mode, reason: how.reason },
-    subtaskKey: base.subtaskKey,
-    level: "info",
-  });
-  await recordAudit(ctx, {
-    actor: how.actor,
-    tool: "run_command",
-    action: "approval.auto_approve",
-    decision: "allowed",
-    target: String(base.payload.command ?? base.summary),
-    projectId: base.projectId,
-    taskId: base.taskId,
-    details: { mode: how.mode, reason: how.reason, approvalId, ...(how.details ?? {}) },
-  });
-  return approvalId;
-}
-
-/** A pending card. `quiet` (D7, under review) holds the "approval requested" event until the Reviewer hands it over. */
-async function insertPendingCard(
-  ctx: MutationCtx,
-  base: CommandApprovalBase,
-  how: { mode: string; reason: string; review?: Record<string, unknown>; quiet?: boolean }
-): Promise<Id<"approvals">> {
-  const now = Date.now();
-  const approvalId = await ctx.db.insert("approvals", {
-    ...base,
-    ...(how.review ? { payload: { ...base.payload, review: how.review } } : {}),
-    status: "pending",
-    history: [{ at: now, status: "pending", mode: how.mode, reason: how.reason }],
-  });
-  if (!how.quiet) await announceCard(ctx, base, approvalId);
-  return approvalId;
-}
-
-async function announceCard(
-  ctx: MutationCtx,
-  row: Pick<Doc<"approvals">, "taskId" | "projectId" | "kind" | "summary" | "subtaskKey" | "executionId">,
-  approvalId: Id<"approvals">
-) {
-  await appendTaskEvent(ctx, {
-    taskId: row.taskId,
-    projectId: row.projectId,
-    type: "approval.requested",
-    payload: { kind: row.kind, summary: row.summary, subtaskKey: row.subtaskKey, inline: true, approvalId },
-    executionId: row.executionId,
-    subtaskKey: row.subtaskKey,
-    level: "warn",
-  });
-}
-
-/** The project's enabled agent playing `role` (D7: the Reviewer), or null. */
-async function projectRoleAgent(ctx: MutationCtx, project: Doc<"projects">, role: string): Promise<Doc<"agents"> | null> {
-  for (const id of await projectTeamIds(ctx, project)) {
-    const agent = await ctx.db.get(id);
-    if (agent && agent.isEnabled !== false && normalizeRoleKey(agent.role) === role) return agent;
-  }
-  return null;
-}
-
-const INSTRUCTION_MAX = 2000;
-const MAX_STEERS = 5;
-const MAX_FACT_COMMANDS = 20;
-
-/**
- * What the Reviewer judges against: the user's own words for the task (its
- * request, then steers) as instructions, and the task title plus earlier
- * commands of the task as facts (they can prove a task-created object,
- * never authorize).
- */
-async function reviewRequestFor(
-  ctx: MutationCtx,
-  task: Doc<"tasks">,
-  project: Doc<"projects">,
-  args: { command: string; args: string[]; workspaceRoot?: string },
-  line: string,
-  danger: string | null,
-  mode: string
-): Promise<AutoReviewRequest> {
-  const steers = (
-    await ctx.db
-      .query("taskInputs")
-      .withIndex("by_task_and_delivered", (q) => q.eq("taskId", task._id))
-      .take(200)
-  )
-    .filter((input) => input.kind === "steer")
-    .sort((a, b) => a.createdAt - b.createdAt)
-    .slice(-MAX_STEERS)
-    .map((input) => input.text.slice(0, INSTRUCTION_MAX));
-  const earlier = (
-    await ctx.db
-      .query("approvals")
-      .withIndex("by_task", (q) => q.eq("taskId", task._id))
-      .take(200)
-  )
-    .filter((row) => row.kind === "run_command" && row.status === "approved")
-    .sort((a, b) => (a.resolvedAt ?? a._creationTime) - (b.resolvedAt ?? b._creationTime))
-    .slice(-MAX_FACT_COMMANDS)
-    .map((row) => `Ran earlier in this task: ${String((row.payload as { command?: unknown } | undefined)?.command ?? row.summary)}`);
-  return {
-    environment: { workspaceRoot: args.workspaceRoot ?? project.workspacePath ?? null, permissionMode: mode },
-    instructions: [task.command.slice(0, INSTRUCTION_MAX), ...steers].filter((text) => text.trim().length > 0),
-    facts: [`Task title: ${task.title.slice(0, 300)}`, ...earlier],
-    pending: { command: args.command, args: [...args.args], line, danger },
-  };
-}
 
 /** One audit row per auto-review verdict (allow, deny, unparsable, unavailable, expired). */
 async function auditReviewVerdict(

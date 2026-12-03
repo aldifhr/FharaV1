@@ -2,7 +2,7 @@
  * Subtask contract, acceptance gates and escalation (plan 022). Pure
  * TypeScript (validators live in contractValidators.ts): shared by the backend (schema, plan
  * validator, plan edits, runs page), the worker (planner parser, executor,
- * acceptance stage) and the web UI. No FharaRuntime runtime, Node or DOM APIs.
+ * acceptance stage) and the web UI. No Convex runtime, Node or DOM APIs.
  *
  * A contract tells an executor exactly what "done" means for one subtask:
  * one concrete objective, its scope (the subtask's `allowedPaths`), what it

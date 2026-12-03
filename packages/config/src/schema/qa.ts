@@ -112,7 +112,7 @@ export const THREAD_VARS = [
     max: 570_000,
     runtimes: ["runtime"],
     group: "threads",
-    doc: "Total cap for one streamed chat reply (ms), kept under FharaRuntime's 10 min action limit. The text so far is kept and can be continued.",
+    doc: "Total cap for one streamed chat reply (ms), kept under Convex's 10 min action limit. The text so far is kept and can be continued.",
   },
   {
     name: "TASK_WATCHDOG_STUCK_MS",

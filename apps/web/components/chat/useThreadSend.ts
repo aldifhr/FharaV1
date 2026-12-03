@@ -1,6 +1,6 @@
 import { useCallback } from "react";
-import { useMutation } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useMutation } from "convex/react";
+import { api } from "../../../api/functions/_generated/api";
 import { newClientId, optimisticUserRow, withOptimisticRow } from "@/lib/optimisticChat";
 
 /**

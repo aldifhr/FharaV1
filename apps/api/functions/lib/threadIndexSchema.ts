@@ -6,8 +6,8 @@
  * conversation. Written only by
  * lib/threadIndex.ts, which patches a row only when a shown field changes.
  */
-import { defineTable } from "@fhara/runtime/server";
-import { v } from "@fhara/runtime/values";
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
 
 // legacy: direct threads removed 2026-11-12; "direct" stays for old rows only.
 export const threadKind = v.union(v.literal("task"), v.literal("direct"), v.literal("conversation"));

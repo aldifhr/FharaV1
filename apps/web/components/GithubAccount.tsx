@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { useAction, useMutation, useQuery } from "@fhara/runtime/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { GitBranch } from "lucide-react";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../api/functions/_generated/api";
 import ConfirmDialog, { type ConfirmRequest } from "./ConfirmDialog";
 import { useToast } from "./Toasts";
 

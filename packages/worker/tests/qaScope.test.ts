@@ -1,48 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { qaScope } from "@/execution/qaScope";
-import { prohibitsResponsiveQa, prohibitsVisualQa } from "@/utils/qaIntent";
 
 /**
- * QA scope used to be decided by word lists in the executor, the QA loop and
- * the approval card. It is the plan's fields now (the planner reads the
- * request); the request itself can only forbid a part of it.
+ * QA scope is the plan's fields. The planner reads the request by meaning in
+ * whatever language it is written — "jangan ambil screenshot", "ไม่ต้องถ่าย
+ * screenshot" and "不要截图" are the same instruction — so the executor, the
+ * QA loop and the approval card read the plan instead of re-reading the
+ * request. A word list in English and Indonesian only ever covered two.
  */
-describe("qa scope: the plan decides, the request only forbids", () => {
+describe("qa scope: the plan decides", () => {
   it("the plan's fields carry the scope", () => {
-    expect(qaScope({ visualQa: true, responsiveQa: true }, "redesign the landing page")).toEqual({
-      visual: true,
-      responsive: true,
-    });
-    // Screenshots are opt-in: a plan that never asked for them gets none,
-    // even when the request mentions a screenshot.
-    expect(qaScope({}, "build a screenshot page")).toEqual({ visual: false, responsive: true });
+    expect(qaScope({ visualQa: true, responsiveQa: true })).toEqual({ visual: true, responsive: true });
+    // Screenshots are opt-in: a plan that never asked for them gets none.
+    expect(qaScope({})).toEqual({ visual: false, responsive: true });
   });
 
-  it("viewport checks stay on unless the plan or the request says no", () => {
-    expect(qaScope({}, "fix the login form").responsive).toBe(true);
-    expect(qaScope({ responsiveQa: false }, "fix the login form").responsive).toBe(false);
-    expect(qaScope({}, "fix the login form, do not test viewports").responsive).toBe(false);
+  it("viewport checks stay on unless the plan turned them off", () => {
+    expect(qaScope({}).responsive).toBe(true);
+    expect(qaScope({ responsiveQa: false }).responsive).toBe(false);
   });
 
   it("a visual run implies viewport checks", () => {
-    expect(qaScope({ visualQa: true }, "compare against the previous baseline").responsive).toBe(true);
-  });
-
-  it("the request can forbid screenshots the plan asked for", () => {
-    const command = "check the desktop, tablet and mobile layouts, no screenshots";
-    expect(prohibitsVisualQa(command)).toBe(true);
-    expect(qaScope({ visualQa: true, responsiveQa: true }, command)).toEqual({ visual: false, responsive: true });
-  });
-
-  it("a prohibition only reaches its own clause", () => {
-    const command = "do not take screenshots";
-    expect(prohibitsVisualQa(command)).toBe(true);
-    expect(prohibitsResponsiveQa(command)).toBe(false);
-    expect(qaScope({ responsiveQa: true }, command).responsive).toBe(true);
-  });
-
-  it("a bare mention is not a prohibition", () => {
-    expect(prohibitsVisualQa("add a screenshot gallery to the settings page")).toBe(false);
-    expect(prohibitsResponsiveQa("make the grid responsive")).toBe(false);
+    expect(qaScope({ visualQa: true }).responsive).toBe(true);
+    expect(qaScope({ visualQa: true, responsiveQa: false }).responsive).toBe(true);
   });
 });

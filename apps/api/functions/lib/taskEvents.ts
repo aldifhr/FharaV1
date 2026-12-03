@@ -1,5 +1,5 @@
-import type { MutationCtx } from "@fhara/runtime/functions";
-import type { Doc, Id } from "@fhara/runtime/data";
+import type { MutationCtx } from "../_generated/server";
+import type { Doc, Id } from "../_generated/dataModel";
 
 /**
  * The one writer for `taskEvents` (t3code idea #3: a store-assigned,
@@ -9,7 +9,7 @@ import type { Doc, Id } from "@fhara/runtime/data";
  * sequence is read from the `by_task_and_sequence` index (one indexed row),
  * not from a counter on the task doc: patching the task on every event would
  * re-run every subscription that reads the task. Two concurrent appends to
- * the same task both read that index range, so FharaRuntime OCC retries the loser
+ * the same task both read that index range, so Convex OCC retries the loser
  * and the numbers stay gap-free and unique.
  *
  * Rows written before this helper have no `sequence`; the index sorts them

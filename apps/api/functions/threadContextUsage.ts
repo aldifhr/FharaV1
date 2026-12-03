@@ -8,8 +8,8 @@
  * internal: the thread list reads the stored gauge and the next turn reads the
  * summary through `chatContext.getContext`.
  */
-import { internalMutation, internalQuery } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { internalMutation, internalQuery } from "./_generated/server";
+import { v } from "convex/values";
 import { CONTEXT_MEASURE_LIMIT, summarisedTurns } from "./lib/threadContext";
 import { stripFileAttachments, threadMessagesDesc } from "./lib/threadMessages";
 import { recordThreadContext } from "./lib/threadIndex";

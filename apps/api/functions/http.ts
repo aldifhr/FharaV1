@@ -1,4 +1,4 @@
-import { httpRouter } from "@fhara/runtime/server";
+import { httpRouter } from "convex/server";
 import { handleWebhook } from "./integrations";
 import { handleScheduledHook } from "./scheduledTaskHooks";
 

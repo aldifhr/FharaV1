@@ -334,7 +334,7 @@ describe("core H1: verification is not gated on QA", () => {
   it("a plan with NO QA node still runs the verification fix loop before completing", async () => {
     mock.verifyResults = ["failed", "passed", "passed"];
     const { deps, captured, task } = createDeps({
-      plan: planOf([node("implement", "code_change", "frontend-development")]),
+      plan: planOf([node("implement", "code_change", "frontend-development", [], { allowedPaths: ["implement.txt"] })]),
       agents: [FRONTEND],
       permissionMode: "full_access",
     });
@@ -542,7 +542,7 @@ describe("verification fix budget is per phase (initial apply, then after each Q
     const done = ["implement", "fix_verify_1", "fix_verify_2", "fix_qa_1"];
     const { deps, captured, task } = createDeps({
       plan: planOf([
-        node("implement", "code_change", "frontend-development"),
+        node("implement", "code_change", "frontend-development", [], { allowedPaths: ["implement.txt"] }),
         node("fix_verify_1", "code_change", "frontend-development"),
         node("fix_verify_2", "code_change", "frontend-development"),
         node("fix_qa_1", "code_change", "frontend-development"),
@@ -609,7 +609,7 @@ describe("live test 4: env-aware verify loop", () => {
       "No effective change: check.txt would be identical to the current content.",
     ];
     const { deps, captured, task } = createDeps({
-      plan: planOf([node("implement", "code_change", "frontend-development")]),
+      plan: planOf([node("implement", "code_change", "frontend-development", [], { allowedPaths: ["implement.txt"] })]),
       agents: [FRONTEND],
       policy: { maxReplans: 3, maxReviewIterations: 2 },
     });
@@ -661,17 +661,20 @@ describe("live test 4: env-aware verify loop", () => {
     const noChange = captured.events.find((e) => e.type === "task.no_change");
     expect(noChange?.payload?.files).toEqual(["index.html"]);
     expect(captured.completions.at(-1)?.status).toBe("done");
-    expect(captured.messages.some((m) => /^No change needed: index\.html already has the requested content/.test(m.content))).toBe(true);
+    expect(captured.messages.some((m) => m.content.startsWith("No change needed: index.html already has the requested content"))).toBe(true);
   });
 
   it("the verify-fix subtask inherits the owner's allowedPaths", async () => {
     mock.verifyResults = ["failed", "passed", "passed"];
     const { deps, task } = createDeps({
-      plan: planOf([node("implement", "code_change", "frontend-development", [], { allowedPaths: ["src/lib/"] })]),
+      // A failed check is attributed to the file the implementer changed, and
+      // only a scope that claims that file owns the fix (plan 040): the fix
+      // then copies the owner's allowedPaths (plan 065 keeps it a hint).
+      plan: planOf([node("implement", "code_change", "frontend-development", [], { allowedPaths: ["implement.txt"] })]),
       agents: [FRONTEND],
     });
     await processTask(task, deps);
     const fix = mock.executed.find((e) => e.key === "fix_verify_1");
-    expect(fix?.allowedPaths).toEqual(["src/lib"]);
+    expect(fix?.allowedPaths).toEqual(["implement.txt"]);
   });
 });

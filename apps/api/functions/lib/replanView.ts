@@ -1,7 +1,7 @@
 /**
  * Replan section of /runs (Replan Intelligence): read the `replan` record
  * the worker stores on each replanned plan version's payload into a
- * display shape. Pure (no FharaRuntime APIs) and defensive — payloads are
+ * display shape. Pure (no Convex APIs) and defensive — payloads are
  * `v.any()`, older versions have no record, and nothing here may throw.
  */
 

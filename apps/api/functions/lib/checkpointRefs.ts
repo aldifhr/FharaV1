@@ -20,7 +20,7 @@ export const CHECKPOINT_REF_ROOT = "refs/fhara/checkpoints";
 /** Runs git with argv in the repo and returns stdout; throws on a non-zero exit. */
 export type GitSync = (args: string[]) => string;
 
-/** A FharaRuntime id (or a test id): letters, digits, `_` and `-` only, so it is always a valid ref component. */
+/** A Convex id (or a test id): letters, digits, `_` and `-` only, so it is always a valid ref component. */
 function assertRefSafeTaskId(taskId: string): void {
   if (!/^[A-Za-z0-9_-]+$/.test(taskId)) throw new Error(`Invalid task id for a checkpoint ref: ${JSON.stringify(taskId)}`);
 }

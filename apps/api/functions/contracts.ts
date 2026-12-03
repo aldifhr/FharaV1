@@ -1,7 +1,7 @@
 import { isOpencodeConnection } from "./lib/opencodeProvider";
 import { roleOverrideOn } from "./lib/llmResolver";
-import { internalMutation, mutation, query } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
+import { internalMutation, mutation, query } from "./_generated/server";
+import { v } from "convex/values";
 import { holdsTaskLease } from "./orchestration";
 import { assertProjectAccess } from "./lib/authz";
 import { recordAudit } from "./lib/recordAudit";

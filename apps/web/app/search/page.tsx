@@ -1,7 +1,7 @@
 
 import { useState } from "react";
-import { useQuery } from "@fhara/runtime/react";
-import { api } from "@fhara/runtime/api";
+import { useQuery } from "convex/react";
+import { api } from "../../../api/functions/_generated/api";
 import { Link } from "@/lib/spaRouter";
 import AppShell from "@/components/shell/AppShell";
 import AgentAvatar from "@/components/AgentAvatar";

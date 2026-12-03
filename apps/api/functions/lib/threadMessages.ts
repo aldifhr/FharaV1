@@ -6,8 +6,8 @@
  * Both readers live here so the chat prompt (chatContext.getContext) and the
  * context gauge count the same thread.
  */
-import type { QueryCtx } from "@fhara/runtime/functions";
-import type { Doc, Id } from "@fhara/runtime/data";
+import type { QueryCtx } from "../_generated/server";
+import type { Doc, Id } from "../_generated/dataModel";
 import { CONTEXT_MEASURE_LIMIT } from "./threadContext";
 
 export interface ThreadMessagesRef {

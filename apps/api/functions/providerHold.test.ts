@@ -5,9 +5,9 @@
  * "held") instead of failing, resumes with exponential backoff (cap ~30
  * min) or on the user's Resume, and is never killed by the watchdog.
  */
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "@fhara/runtime/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import {
   classifyProviderHold,
@@ -84,7 +84,7 @@ describe("hold backoff", () => {
   });
 });
 
-async function seedRunning(t: ReturnType<typeof runtimeTest>) {
+async function seedRunning(t: ReturnType<typeof convexTest>) {
   return await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
     const taskId = await ctx.db.insert("tasks", {
@@ -111,7 +111,7 @@ describe("hold lifecycle", () => {
   });
 
   test("a provider failure holds the task instead of failing it, with no incident", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { taskId } = await seedRunning(t);
     const result = await t.mutation(internal.orchestration.completeTask, { taskId, status: "failed", errorMessage: RATE_LIMITED, workerId: "w1" });
     expect(result).toMatchObject({ applied: true, status: "paused", held: true });
@@ -130,14 +130,14 @@ describe("hold lifecycle", () => {
   });
 
   test("an ordinary failure still fails", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { taskId } = await seedRunning(t);
     await t.mutation(internal.orchestration.completeTask, { taskId, status: "failed", errorMessage: "Verification failed", workerId: "w1" });
     expect((await t.run((ctx) => ctx.db.get(taskId)))?.status).toBe("failed");
   });
 
   test("the backoff resume requeues the task; a second hold waits twice as long", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { taskId } = await seedRunning(t);
     await t.mutation(internal.orchestration.completeTask, { taskId, status: "failed", errorMessage: RATE_LIMITED, workerId: "w1" });
     // A stale schedule (wrong attempt) is a no-op.
@@ -153,7 +153,7 @@ describe("hold lifecycle", () => {
   });
 
   test("the user's Resume retries now and resets the backoff; a user Pause cancels the automatic resume", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { taskId } = await seedRunning(t);
     await t.mutation(internal.orchestration.completeTask, { taskId, status: "failed", errorMessage: RATE_LIMITED, workerId: "w1" });
     expect(await t.mutation(api.taskControl.resume, { taskId })).toMatchObject({ resumed: true, status: "queued" });
@@ -174,7 +174,7 @@ describe("hold lifecycle", () => {
   });
 
   test("the watchdog never kills a held task", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { taskId } = await seedRunning(t);
     await t.mutation(internal.orchestration.completeTask, { taskId, status: "failed", errorMessage: RATE_LIMITED, workerId: "w1" });
     // Long after the stuck window and the hold's own resume time.
@@ -184,7 +184,7 @@ describe("hold lifecycle", () => {
   });
 
   test("a cancelled held task stays cancelled when its resume fires", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const { taskId } = await seedRunning(t);
     await t.mutation(internal.orchestration.completeTask, { taskId, status: "failed", errorMessage: RATE_LIMITED, workerId: "w1" });
     await t.mutation(api.tasks.cancel, { taskId });

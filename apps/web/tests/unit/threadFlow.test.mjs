@@ -78,3 +78,35 @@ test("a finished task with no approval row says the step was not needed", () => 
   assert.equal(stateOf(flow, "verification"), "active");
   assert.equal(threadFlowProgress(flow.steps).done, 6);
 });
+
+test("a failed stage ends the flow: the steps after it were never reached", () => {
+  const flow = threadFlow({
+    ...base,
+    status: "failed",
+    subtasks: [
+      { kind: "code_change", status: "failed" },
+      { kind: "qa", status: "completed" },
+    ],
+    approvals: [{ status: "approved" }],
+  });
+  assert.equal(stateOf(flow, "execution"), "failed");
+  assert.equal(stateOf(flow, "verification"), "unreached");
+  assert.equal(stateOf(flow, "approval"), "unreached");
+  assert.equal(stateOf(flow, "completed"), "failed");
+  assert.equal(threadFlowProgress(flow.steps).done, 3);
+});
+
+test("a failed QA pass fails at verification, and the run stops there", () => {
+  const flow = threadFlow({
+    ...base,
+    status: "failed",
+    subtasks: [
+      { kind: "code_change", status: "completed" },
+      { kind: "review", status: "failed" },
+    ],
+  });
+  assert.equal(stateOf(flow, "execution"), "done");
+  assert.equal(stateOf(flow, "verification"), "failed");
+  assert.equal(stateOf(flow, "approval"), "unreached");
+  assert.equal(stateOf(flow, "completed"), "failed");
+});

@@ -1,6 +1,6 @@
 /**
  * Paradev C1: the one slash-command registry shared by the web composer and
- * the FharaRuntime intent code (plan audit/paradev-plan-2026-11-11.md, P-C).
+ * the Convex intent code (plan audit/paradev-plan-2026-11-11.md, P-C).
  *
  * The wire type, `findSlashCommandByNameOrAlias`, `getCommandMatchRank`,
  * `shouldSuppressSlashMenuForCommittedCommand` and `sortSlashCommandMatches`
@@ -11,7 +11,7 @@
  * own commands lead the menu, skills follow), and a `scope` on builtins plus
  * the Fhara builtin list and `parseSlash` are added.
  *
- * Pure module: no FharaRuntime imports, so web (`@/api/functions/lib/slashCommands`)
+ * Pure module: no Convex imports, so web (`@/api/functions/lib/slashCommands`)
  * and node tests can import it directly.
  */
 

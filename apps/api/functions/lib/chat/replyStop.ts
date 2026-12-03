@@ -1,7 +1,7 @@
 /**
  * Stop for a chat reply in flight (composer Stop button).
  *
- * The reply runs in a FharaRuntime action, which nothing outside can signal, so
+ * The reply runs in a Convex action, which nothing outside can signal, so
  * the stop is a durable flag: `chatReplies.stopReply` settles the user
  * message as `replyStatus: "stopped"` and freezes its bubbles. The running
  * action polls that flag while an LLM call is in flight (watchReplyStop)

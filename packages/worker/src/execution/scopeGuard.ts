@@ -8,16 +8,15 @@
  *  - weakened_test:     an existing test file kept but weakened: `.skip` /
  *                       `.only` / `xit` / `fdescribe` added, or assertions
  *                       (`expect(` / `assert(`) removed (R3, SWE-agent
- *                       "if you have modified any TEST files, revert them");
- *  - doc_only_behavior: a documentation/comment-only request whose change
- *                       touches code outside comments.
+ *                       "if you have modified any TEST files, revert them").
  *
- * A request that itself asks to remove / rename things skips the matching
- * check. Findings are warnings: they are shown on the approval and sent
- * back to the implementer once, never a hard block.
+ * The guard reads the change, never the request's words: "remove that test"
+ * means the same in English, Indonesian, Thai or Chinese, and reading the
+ * request is the planner's job. Findings are warnings: they are shown on the
+ * approval and sent back to the implementer once, never a hard block.
  */
 
-export type ScopeViolationCode = "deleted_test" | "weakened_test" | "removed_export" | "doc_only_behavior";
+export type ScopeViolationCode = "deleted_test" | "weakened_test" | "removed_export";
 
 export interface ScopeViolation {
   code: ScopeViolationCode;
@@ -35,30 +34,6 @@ export interface ScopeChange {
 const TEST_FILE = /(?:^|\/)(?:__tests__|tests?)\/|[._-](?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)test_[\w-]+\.py$|_test\.(?:py|go)$/i;
 const JS_FILE = /\.(?:[cm]?[jt]sx?|vue|svelte)$/i;
 
-/** The request asks to remove / delete / rename / replace something. */
-const REMOVAL_REQUEST =
-  /\b(?:remove|removes|removing|delete|deletes|deleting|drop|drops|rename|renames|renaming|replace|replaces|rewrite|deprecate|hapus\w*|buang\w*|ganti\w*|ubah nama|rename\w*)\b/i;
-/** The request asks to skip / focus / disable tests. */
-const SKIP_REQUEST = /\b(?:skip|skips|skipping|skipped|disable\w*|focus\w*|lewati\w*|nonaktif\w*|matikan)\b|\.only\b|\.skip\b/i;
-const TEST_WORD = /\b(?:tests?|specs?|unit tests?|test cases?|tes|pengujian)\b/i;
-const DOC_WORD = /\b(?:jsdoc|tsdoc|docstrings?|doc comments?|comments?|komentar\w*|dokumentasi\w*|documentation|documents?|docs?)\b/i;
-/** A doc request still counts as doc-only when it says "only" or the doc is the verb's object. */
-const DOC_ONLY_MARK = /\b(?:only|just|saja|hanya|cuma|aja)\b/i;
-const DOC_OBJECT =
-  /\b(?:add|adds|adding|write|writes|update|improve|document|tambah\w*|tulis\w*|buat\w*|beri\w*|lengkapi\w*|perbarui\w*)\s+(?:\S+\s+){0,2}?(?:jsdoc|tsdoc|docstrings?|doc comments?|comments?|komentar\w*|dokumentasi\w*|documentation|docs?)\b/i;
-/** Words that make a request about code behaviour, not just docs. */
-const CODE_WORK =
-  /\b(?:fix|fixes|bug|implement\w*|refactor\w*|optimi[sz]e\w*|perbaiki\w*|feature|fitur|endpoint|logic|logika|behaviou?r|perilaku|output|tests?|unit tests?|tes|test cases?|rename|ganti|ubah|change the|new function|fungsi baru|handle|support)\b/i;
-
-/** True for a request that only asks for documentation / comments. */
-export function isDocOnlyRequest(command: string): boolean {
-  const text = command ?? "";
-  if (!DOC_WORD.test(text)) return false;
-  if (CODE_WORK.test(text) && !DOC_ONLY_MARK.test(text)) return false;
-  return DOC_ONLY_MARK.test(text) || DOC_OBJECT.test(text);
-}
-
-/** Names of `it(…)` / `test(…)` cases (and `describe` blocks) in a JS/TS test file. */
 export function testCaseNames(source: string): string[] {
   const names: string[] = [];
   const pattern = /\b(?:it|test|describe)(?:\.(?:only|skip|todo|concurrent|each\([^)]*\)))*\s*\(\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1/g;
@@ -148,26 +123,8 @@ export function stripComments(source: string): string {
 }
 
 /** Code with comments and all whitespace removed (formatting-only edits compare equal). */
-function codeSignature(source: string): string {
-  return stripComments(source).replace(/\s+/g, "");
-}
-
-/**
- * The user's request without the attached conversation / file context
- * (same split as orchestrator/classifier requestText, which this layer
- * may not import).
- */
-function requestPart(command: string): string {
-  const text = command ?? "";
-  return text.split(/\n\s*(?:---\s*Conversation context\s*---|Attached file context:|---\s*File:)/i)[0] ?? text;
-}
-
-/** Scope violations of a prepared change set against the request (the full task command is fine). */
-export function scopeViolations(command: string, changes: ReadonlyArray<ScopeChange>): ScopeViolation[] {
-  const request = requestPart(command);
-  const asksRemoval = REMOVAL_REQUEST.test(request);
-  const asksTestRemoval = asksRemoval && TEST_WORD.test(request);
-  const docOnly = isDocOnlyRequest(request);
+/** Scope violations of a prepared change set (the change is read, not the request's words). */
+export function scopeViolations(changes: ReadonlyArray<ScopeChange>): ScopeViolation[] {
   const violations: ScopeViolation[] = [];
 
   for (const change of changes) {
@@ -177,9 +134,9 @@ export function scopeViolations(command: string, changes: ReadonlyArray<ScopeCha
     const newContent = change.newContent ?? "";
 
     if (change.changeType === "deleted") {
-      if (isTest && !asksTestRemoval) {
+      if (isTest) {
         violations.push({ code: "deleted_test", filePath, message: `deletes the existing test file ${filePath}` });
-      } else if (!isTest && JS_FILE.test(filePath) && !asksRemoval) {
+      } else if (!isTest && JS_FILE.test(filePath)) {
         const exported = exportedSymbols(oldContent);
         if (exported.length > 0) {
           violations.push({
@@ -189,14 +146,11 @@ export function scopeViolations(command: string, changes: ReadonlyArray<ScopeCha
           });
         }
       }
-      if (docOnly && change.changeType === "deleted" && JS_FILE.test(filePath)) {
-        violations.push({ code: "doc_only_behavior", filePath, message: `deletes ${filePath} on a documentation-only request` });
-      }
       continue;
     }
     if (change.changeType !== "modified" || change.oldContent === undefined) continue;
 
-    if (isTest && !asksTestRemoval) {
+    if (isTest) {
       const before = testCaseNames(oldContent);
       const after = new Set(testCaseNames(newContent));
       const dropped = [...new Set(before.filter((name) => !after.has(name)))];
@@ -214,18 +168,17 @@ export function scopeViolations(command: string, changes: ReadonlyArray<ScopeCha
     if (isTest && JS_FILE.test(filePath)) {
       const before = testStrength(oldContent);
       const after = testStrength(newContent);
-      const asksSkip = SKIP_REQUEST.test(request) && TEST_WORD.test(request);
       const reasons: string[] = [];
-      if (!asksSkip && after.skips > before.skips) reasons.push(`adds ${after.skips - before.skips} skipped test(s) (.skip / xit)`);
-      if (!asksSkip && after.onlys > before.onlys) reasons.push(`adds ${after.onlys - before.onlys} focused test(s) (.only / fit), which silently skips the rest`);
-      if (!asksTestRemoval && after.assertions < before.assertions) {
+      if (after.skips > before.skips) reasons.push(`adds ${after.skips - before.skips} skipped test(s) (.skip / xit)`);
+      if (after.onlys > before.onlys) reasons.push(`adds ${after.onlys - before.onlys} focused test(s) (.only / fit), which silently skips the rest`);
+      if (after.assertions < before.assertions) {
         reasons.push(`removes ${before.assertions - after.assertions} assertion(s) (expect / assert)`);
       }
       if (reasons.length > 0) {
         violations.push({ code: "weakened_test", filePath, message: `weakens the existing tests in ${filePath}: ${reasons.join("; ")}` });
       }
     }
-    if (!isTest && JS_FILE.test(filePath) && !asksRemoval) {
+    if (!isTest && JS_FILE.test(filePath)) {
       const after = new Set(exportedSymbols(newContent));
       const removed = exportedSymbols(oldContent).filter((name) => !after.has(name));
       if (removed.length > 0) {
@@ -235,13 +188,6 @@ export function scopeViolations(command: string, changes: ReadonlyArray<ScopeCha
           message: `removes exported symbol(s) from ${filePath}: ${removed.slice(0, 5).join(", ")}`,
         });
       }
-    }
-    if (docOnly && JS_FILE.test(filePath) && codeSignature(oldContent) !== codeSignature(newContent)) {
-      violations.push({
-        code: "doc_only_behavior",
-        filePath,
-        message: `changes code outside comments in ${filePath} on a documentation-only request (behaviour may change)`,
-      });
     }
   }
   return violations;

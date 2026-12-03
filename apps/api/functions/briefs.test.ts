@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { runtimeTest } from "@fhara/runtime/test";
+import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "@fhara/runtime/api";
+import { api } from "./_generated/api";
 import schema from "./schema";
 import {
   BRIEF_QUESTIONS_MAX,
@@ -17,7 +17,7 @@ import {
 const modules = import.meta.glob("./**/*.ts");
 const SERVICE_TOKEN = "brief-harness-token";
 
-async function seed(t: ReturnType<typeof runtimeTest>) {
+async function seed(t: ReturnType<typeof convexTest>) {
   return await t.run(async (ctx) => {
     const projectId = await ctx.db.insert("projects", { name: "P", workspacePath: "/tmp/p" });
     return await ctx.db.insert("tasks", {
@@ -83,7 +83,7 @@ describe("brief helpers (lib/brief.ts)", () => {
 
 describe("briefs functions", () => {
   test("user update upserts, starts the objective from the request, null clears", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await seed(t);
     expect(await t.query(api.briefs.get, { taskId })).toBeNull();
     await t.mutation(api.briefs.update, { taskId, nextStep: "Ship it" });
@@ -99,7 +99,7 @@ describe("briefs functions", () => {
 
   test("worker write is token-gated; an escalation question lands and leaves when answered", async () => {
     process.env.FHARA_SERVICE_TOKEN = SERVICE_TOKEN;
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await seed(t);
     await expect(
       t.action(api.worker.updateTaskBrief, { taskId, latestResult: "x", workerToken: "wrong" })
@@ -118,7 +118,7 @@ describe("briefs functions", () => {
   });
 
   test("a task delete removes its brief", async () => {
-    const t = runtimeTest(schema, modules);
+    const t = convexTest(schema, modules);
     const taskId = await seed(t);
     await t.mutation(api.briefs.update, { taskId, nextStep: "x" });
     await t.run(async (ctx) => ctx.db.patch(taskId, { status: "done", workerId: undefined, leaseExpiresAt: undefined }));

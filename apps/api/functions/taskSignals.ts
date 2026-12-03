@@ -16,9 +16,9 @@
  *    replayed subtask's `request` reuses an unconsumed allow instead of
  *    asking the user twice.
  */
-import { internalMutation, type MutationCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { internalMutation, type MutationCtx } from "./_generated/server";
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
 import { appendTaskEvent } from "./lib/taskEvents";
 import { isCommandApprovalKind } from "./lib/commandApprovalKinds";
 
@@ -139,7 +139,7 @@ export async function consumeTaskSignals(
  * One-off migration for the deploy that introduced signals: an apply_changes
  * approval resolved BEFORE this deploy, on a task still parked in
  * needs_approval, has no signal and would never resume. Idempotent.
- * Run: npx runtime run taskSignals:backfillParkedApprovals
+ * Run: npx convex run taskSignals:backfillParkedApprovals
  */
 export const backfillParkedApprovals = internalMutation({
   args: {},

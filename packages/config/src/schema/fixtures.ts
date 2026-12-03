@@ -13,15 +13,15 @@ export const FIXTURE_VARS = [
     default: false,
     runtimes: ["runtime", "scripts"],
     group: "scripts",
-    doc: "1 allows fixtures:seed / fixtures:wipe on a non-local FharaRuntime deployment (dev only; local and self-hosted need no flag).",
+    doc: "1 allows fixtures:seed / fixtures:wipe on a non-local Convex deployment (dev only; local and self-hosted need no flag).",
   },
   {
-    name: "FHARA_DEPLOYMENT",
+    name: "CONVEX_DEPLOYMENT",
     type: "string",
     parse: "nullish",
     runtimes: ["scripts"],
     group: "scripts",
-    doc: "FharaRuntime CLI deployment selector (\"local:…\", \"anonymous:…\", \"dev:…\"); fixtures:seed refuses a cloud one without FHARA_FIXTURES=1.",
+    doc: "Convex CLI deployment selector (\"local:…\", \"anonymous:…\", \"dev:…\"); fixtures:seed refuses a cloud one without FHARA_FIXTURES=1.",
   },
   {
     name: "MOCK_LLM_PORT",

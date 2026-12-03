@@ -2,7 +2,7 @@
  * Run-command requests in chat ("jalankan tes", "run npm test").
  *
  * MIRROR of `detectRunCommands` in packages/worker/src/orchestrator/classifier.ts —
- * FharaRuntime code cannot import worker code. Keep the two in step:
+ * Convex code cannot import worker code. Keep the two in step:
  * packages/worker/tests/chatRunRequestParity.test.ts runs both over the same
  * corpus and fails when they drift.
  *
@@ -11,7 +11,7 @@
  * command may run is decided by the approval row
  * (apps/api/functions/lib/commandRules.ts).
  *
- * Pure (no FharaRuntime or Node APIs).
+ * Pure (no Convex or Node APIs).
  */
 
 // Same patterns as the worker classifier (see header).

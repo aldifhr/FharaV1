@@ -9,9 +9,9 @@
  * Sent comments keep their round. A branch comment whose `anchorSha` is no
  * longer the branch HEAD reads as outdated.
  */
-import { mutation, query, type MutationCtx } from "@fhara/runtime/functions";
-import { v } from "@fhara/runtime/values";
-import type { Doc, Id } from "@fhara/runtime/data";
+import { mutation, query, type MutationCtx } from "./_generated/server";
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
 import { getVisibleTask } from "./lib/authz";
 import { appendTaskEvent } from "./lib/taskEvents";
 import { taskCardConversationId } from "./lib/conversationScope";

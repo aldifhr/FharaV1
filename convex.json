@@ -1,0 +1,7 @@
+{
+  "$schema": "./node_modules/convex/schemas/convex.schema.json",
+  "functions": "apps/api/functions/",
+  "aiFiles": {
+    "enabled": false
+  }
+}

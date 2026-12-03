@@ -1,9 +1,9 @@
-import { FharaRuntimeHttpClient } from "@fhara/runtime/browser";
+import { ConvexHttpClient } from "convex/browser";
 import { NextRequest, NextResponse } from "@/lib/serverCompat";
-import { api } from "@fhara/runtime/api";
+import { api } from "../../../../api/functions/_generated/api";
 import { rejectUnsafeRequest } from "@/lib/apiGuard";
 import { readJsonObject } from "@/lib/proxyArgs";
-import { publicFharaRuntimeUrl } from "@/lib/env.client";
+import { convexUrl } from "@/lib/env.client";
 import { serverEnv } from "@/lib/env.server";
 
 /**
@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
   if (rejected) return rejected;
 
   const token = serverEnv("FHARA_SERVICE_TOKEN");
-  const runtimeUrl = publicFharaRuntimeUrl();
+  const runtimeUrl = convexUrl();
   if (!token) {
     return NextResponse.json(
       { error: "FHARA_SERVICE_TOKEN is not configured on the web server." },
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
   }
   if (!runtimeUrl) {
     return NextResponse.json(
-      { error: "FHARA_BACKEND_URL is not configured." },
+      { error: "CONVEX_URL is not configured." },
       { status: 500 }
     );
   }
@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: `Prompt is too long (max ${MAX_PROMPT} characters)` }, { status: 400 });
   }
 
-  const client = new FharaRuntimeHttpClient(runtimeUrl);
+  const client = new ConvexHttpClient(runtimeUrl);
   try {
     const enhanced = await client.action(api.llmProvidersNode.enhancePrompt, {
       token,

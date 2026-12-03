@@ -3,19 +3,17 @@
  * `npm run doctor` — checks a local Fhara setup and prints ✓ / ! / ✗ with a
  * fix hint per problem. Exits 1 when a REQUIRED check fails.
  *
- * Secrets are never printed: env checks report variable NAMES only, the LLM
- * check reports the HTTP status only, and the FharaRuntime env check compares the
- * worker token in memory.
+ * Secrets are never printed: env checks report variable NAMES only, and the LLM
+ * check reports the HTTP status only.
  *
  * Env is read from process.env, then the repo's .env files (process.env wins):
- *   .env                 the one env file (worker; the web app loads it too)
- *   apps/web/.env.local  optional Next.js override
- *   apps/api/.env.local  FharaRuntime CLI (FHARA_DEPLOYMENT or FHARA_SELF_HOSTED_*)
+ *   .env                 the one env file (worker, backend, web)
+ *   apps/web/.env.local  optional override
  *
  * Which vars are required, their aliases and defaults come from
  * @fhara/config's generated env-manifest.json (npm run env:example).
  */
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -24,7 +22,7 @@ import { ENV_MANIFEST, envFlag, manifestVar, withAliases } from "./envManifest.m
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Required in the worker (schema `required`), e.g. FHARA_BACKEND_URL, FHARA_SERVICE_TOKEN. */
+/** Required in the worker (schema `required`), e.g. CONVEX_URL, FHARA_SERVICE_TOKEN. */
 export const REQUIRED_WORKER_VARS = [...(ENV_MANIFEST.required.worker ?? [])];
 export { manifestVar, withAliases };
 
@@ -66,11 +64,11 @@ export function parseVersion(version) {
   return { major, minor, patch };
 }
 
-/** Next.js 16 needs >= 20.9; the repo pins a recommended major in .nvmrc. */
+/** `engines.node` is >=26; the repo pins the recommended major in .nvmrc. */
 export function checkNode(version, recommendedMajor) {
   const v = parseVersion(version);
-  const ok = v.major > 20 || (v.major === 20 && v.minor >= 9);
-  if (!ok) return { status: "fail", detail: `Node ${version}`, hint: `Install Node >= 20.9 (recommended ${recommendedMajor ?? "LTS"}: nvm use)` };
+  const ok = v.major >= 26;
+  if (!ok) return { status: "fail", detail: `Node ${version}`, hint: `Install Node >= 26 (recommended ${recommendedMajor ?? "LTS"}: nvm use)` };
   if (recommendedMajor && v.major !== Number(recommendedMajor)) {
     return { status: "warn", detail: `Node ${version} (.nvmrc recommends ${recommendedMajor})`, hint: "nvm install && nvm use" };
   }
@@ -80,11 +78,6 @@ export function checkNode(version, recommendedMajor) {
 /** Names from `names` that are unset in env. */
 export function missingVars(env, names) {
   return names.filter((name) => !env[name]);
-}
-
-/** `npx runtime env list` prints NAME=value lines; keep a name → value map in memory only. */
-export function parseFharaRuntimeEnvList(text) {
-  return parseDotenv(text);
 }
 
 const ICON = { ok: "✓", warn: "!", fail: "✗", skip: "-" };
@@ -132,10 +125,12 @@ async function fetchWithTimeout(url, init = {}, ms = 8000) {
 async function run() {
   const files = {
     ".env": readEnvFile(".env"),
+    ".env.local": readEnvFile(".env.local"),
     "apps/web/.env.local": readEnvFile("apps/web/.env.local"),
-    "apps/api/.env.local": readEnvFile("apps/api/.env.local"),
   };
-  const env = mergeEnv(process.env, files[".env"], files["apps/web/.env.local"], files["apps/api/.env.local"]);
+  // `.env.local` is where `npx convex dev` writes the deployment URL, so it wins
+  // over `.env`; process.env still wins over both.
+  const env = mergeEnv(process.env, files[".env.local"], files[".env"], files["apps/web/.env.local"]);
   const results = [];
   const add = (r) => {
     results.push(r);
@@ -149,12 +144,8 @@ async function run() {
   add({ name: "Node.js", ...checkNode(process.version, nvmrc) });
 
   // dependencies: this is a pnpm workspace, which installs into node_modules/.pnpm
-  // and writes node_modules/.modules.yaml. node_modules/runtime only existed in the
-  // old published-@fhara/runtime layout, so checking it reported a fresh install as
-  // missing.
-  const depsInstalled =
-    fs.existsSync(path.join(ROOT, "node_modules", ".modules.yaml")) ||
-    fs.existsSync(path.join(ROOT, "node_modules", "runtime"));
+  // and writes node_modules/.modules.yaml.
+  const depsInstalled = fs.existsSync(path.join(ROOT, "node_modules", ".modules.yaml"));
   add(
     depsInstalled
       ? { name: "Dependencies", status: "ok", detail: "node_modules present" }
@@ -167,35 +158,37 @@ async function run() {
       ? { name: ".env", status: "ok", detail: "present" }
       : { name: ".env", status: "fail", detail: "missing", hint: "cp .env.example .env and fill it in" },
   );
-  // The web app loads the root .env in next.config.mjs; apps/web/.env.local
-  // is only an override (it wins over .env).
+  // vite.config.mts loads the root .env; apps/web/.env.local is only an
+  // override (it wins over .env).
   const webEnv = mergeEnv(process.env, files["apps/web/.env.local"], files[".env"]);
   add(
     webEnv.FHARA_SERVICE_TOKEN
-      ? { name: "Web server token", status: "ok", detail: "FHARA_SERVICE_TOKEN set for Next.js" }
+      ? { name: "Web server token", status: "ok", detail: "FHARA_SERVICE_TOKEN set for the web server" }
       : {
           name: "Web server token",
           status: "warn",
           required: false,
-          detail: "FHARA_SERVICE_TOKEN not set for Next.js — Settings LLM/MCP writes and enhance are disabled",
+          detail: "FHARA_SERVICE_TOKEN not set for the web server — Settings LLM/MCP writes and enhance are disabled",
           hint: "set FHARA_SERVICE_TOKEN in .env",
         },
   );
-  const runtimeCliTarget = env.FHARA_DEPLOYMENT ? "cloud" : env.FHARA_BACKEND_URL ? "self-hosted" : null;
+  // Convex runs a local deployment: `npx convex dev` keeps the backend state in
+  // `.convex/` and needs no account, no deploy key and no CONVEX_DEPLOYMENT.
+  const localDeployment = fs.existsSync(path.join(ROOT, ".convex"));
   add(
-    runtimeCliTarget
-      ? { name: "FharaRuntime CLI target", status: "ok", detail: `${runtimeCliTarget} (${env.FHARA_DEPLOYMENT ? "FHARA_DEPLOYMENT" : "FHARA_BACKEND_URL"})` }
+    localDeployment
+      ? { name: "Convex local deployment", status: "ok", detail: ".convex present" }
       : {
-          name: "FharaRuntime CLI target",
+          name: "Convex local deployment",
           status: "warn",
           required: false,
-          detail: "neither FHARA_DEPLOYMENT nor FHARA_BACKEND_URL set",
-          hint: "cd apps/api && npx runtime dev (creates apps/api/.env.local), or see apps/api/.env.example for self-hosted",
+          detail: "no local deployment yet",
+          hint: "npx convex dev (creates it and generates apps/api/functions/_generated)",
         },
   );
 
   // required worker vars
-  const runtimeUrl = withAliases(env, "FHARA_BACKEND_URL");
+  const runtimeUrl = withAliases(env, "CONVEX_URL");
   const resolved = Object.fromEntries(REQUIRED_WORKER_VARS.map((name) => [name, withAliases(env, name)]));
   const missingRequired = missingVars(resolved, REQUIRED_WORKER_VARS);
   add(
@@ -215,10 +208,17 @@ async function run() {
     hint: "add a connection with a stored key, then press Test",
   });
 
-  // FharaRuntime
+  // Convex backend: the same public `/api/query` a client uses. A 404 or an
+  // error body means the local deployment answered but has no functions pushed,
+  // so it is reported as a failure, never as "reachable, deployed".
   let runtimeReachable = false;
   if (!runtimeUrl) {
-    add({ name: "FharaRuntime backend", status: "fail", detail: "no URL", hint: "set FHARA_BACKEND_URL" });
+    add({
+      name: "Convex backend",
+      status: "fail",
+      detail: "no URL",
+      hint: "set CONVEX_URL to the local deployment's URL (npx convex dev prints it)",
+    });
   } else {
     try {
       const res = await fetchWithTimeout(`${runtimeUrl.replace(/\/+$/, "")}/api/query`, {
@@ -227,39 +227,43 @@ async function run() {
         body: JSON.stringify({ path: "agents:list", args: {}, format: "json" }),
       });
       const body = await res.json().catch(() => ({}));
-      runtimeReachable = true;
-      if (body.status === "success") {
-        add({ name: "FharaRuntime backend", status: "ok", detail: `reachable, functions deployed (${Array.isArray(body.value) ? body.value.length : "?"} agents)` });
-      } else if (/Could not find public function/i.test(body.errorMessage ?? "")) {
-        add({ name: "FharaRuntime backend", status: "fail", detail: "reachable, functions NOT deployed", hint: "cd apps/api && npx runtime dev --once (or npx runtime deploy for self-hosted)" });
+      runtimeReachable = res.ok && body.status === "success";
+      if (runtimeReachable) {
+        add({
+          name: "Convex backend",
+          status: "ok",
+          detail: `reachable, functions deployed (${Array.isArray(body.value) ? body.value.length : "?"} agents)`,
+        });
       } else {
-        add({ name: "FharaRuntime backend", status: "ok", detail: `reachable, functions deployed (query answered ${res.status})` });
+        add({
+          name: "Convex backend",
+          status: "fail",
+          detail: `reachable, functions not answering (${res.status}${body.errorMessage ? `: ${body.errorMessage}` : ""})`,
+          hint: "npx convex dev (pushes the functions to the local deployment)",
+        });
       }
     } catch (err) {
-      add({ name: "FharaRuntime backend", status: "fail", detail: `unreachable (${err.name === "AbortError" ? "timeout" : err.cause?.code ?? err.message})`, hint: "start it: npm run dev (or cd apps/api && npx runtime dev)" });
+      add({
+        name: "Convex backend",
+        status: "fail",
+        detail: `unreachable (${err.name === "AbortError" ? "timeout" : err.cause?.code ?? err.message})`,
+        hint: "npx convex dev",
+      });
     }
   }
 
-  // FharaRuntime deployment env (names only; token compared in memory)
-  let runtimeEnv = null;
-  if (runtimeReachable && runtimeCliTarget) {
-    const out = spawnSync("npx", ["runtime", "env", "list"], {
-      cwd: path.join(ROOT, "apps/api"),
-      env: { ...process.env, ...env },
-      encoding: "utf-8",
-      timeout: 30_000,
-    });
-    if (out.status === 0) runtimeEnv = parseFharaRuntimeEnvList(out.stdout);
-  }
-  if (!runtimeEnv) {
-    add({ name: "Worker service token", status: env.FHARA_SERVICE_TOKEN ? "ok" : "fail", detail: env.FHARA_SERVICE_TOKEN ? "set in worker env (FharaRuntime env not readable — not compared)" : "FHARA_SERVICE_TOKEN missing", hint: "generate one (openssl rand -hex 32), put it in .env and `npx runtime env set FHARA_SERVICE_TOKEN …`" });
-  } else if (!runtimeEnv.FHARA_SERVICE_TOKEN) {
-    add({ name: "Worker service token", status: "fail", detail: "not set in the FharaRuntime deployment env", hint: "cd apps/api && npx runtime env set FHARA_SERVICE_TOKEN <same value as .env>" });
-  } else if (runtimeEnv.FHARA_SERVICE_TOKEN !== env.FHARA_SERVICE_TOKEN) {
-    add({ name: "Worker service token", status: "fail", detail: "worker and FharaRuntime values differ", hint: "set the same FHARA_SERVICE_TOKEN in .env and the FharaRuntime env" });
-  } else {
-    add({ name: "Worker service token", status: "ok", detail: "set and matches the FharaRuntime env" });
-  }
+  // The local deployment takes the root `.env` (`npx convex dev` pushes it), so
+  // the worker and the backend read one value; it is never printed here.
+  add(
+    env.FHARA_SERVICE_TOKEN
+      ? { name: "Worker service token", status: "ok", detail: "set in .env (the local deployment takes the same value)" }
+      : {
+          name: "Worker service token",
+          status: "fail",
+          detail: "FHARA_SERVICE_TOKEN missing",
+          hint: "generate one (openssl rand -hex 32) and put it in .env",
+        },
+  );
 
   // GitHub access (plan 079): the Git CLI's credential helper, not an OAuth app.
   // `git credential fill` is checked live because there is no env var to inspect.

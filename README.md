@@ -14,14 +14,15 @@ is published to an app store.
 | Piece | Path | Responsibility |
 | --- | --- | --- |
 | Web UI | `apps/web` | Vite + React 19 SPA (React Router, Tailwind 4): tasks, chats, diffs, approvals, settings |
-| Backend | `apps/api/functions` | Fhara runtime schema, queries/mutations/actions, authz, approvals, orchestration records |
+| Backend | `apps/api/functions` | Convex schema, queries/mutations/actions, authz, approvals, orchestration records |
 | Worker | `packages/worker` | claims tasks, plans, runs the DAG, calls agents and LLMs, gates risky actions |
 | Desktop shell | `electron/` | optional Electron window around the dev server (`electron/main.cjs`) |
 
 ## Requirements
 
 - Node 24 (`.nvmrc`) and pnpm 12.21.0 (`packageManager` in `package.json`).
-- A Fhara runtime deployment: cloud (`npx runtime dev`) or self-hosted.
+- A Convex deployment; `npx convex dev` runs a **local** one as a subprocess (state in
+  `.convex/`, no cloud deployment) and writes `CONVEX_URL` to `.env.local`.
 - An LLM provider: a connection in **Settings → LLM & Models**, or the `LLM_*`
   fallback in `.env`.
 - The agent CLIs you want Fhara to drive, installed and signed in on the same
@@ -30,20 +31,21 @@ is published to an app store.
 ## Setup
 
 1. `pnpm install`
-2. `cp .env.example .env` and fill the required values: `FHARA_BACKEND_URL`,
-   `FHARA_SERVICE_TOKEN` (`openssl rand -hex 32`) and `PROVIDER_ENCRYPTION_KEY`
-   (`openssl rand -base64 32`). The worker and the Fhara runtime deployment must use the
-   same `PROVIDER_ENCRYPTION_KEY`.
-3. `cp apps/api/.env.example apps/api/.env.local` and point the Fhara runtime CLI at a
-   deployment: `FHARA_DEPLOYMENT`, or `FHARA_BACKEND_URL` +
-   `FHARA_ADMIN_KEY`.
-4. `pnpm run codegen:offline` (or `npx runtime dev`) once.
-   `apps/api/functions/_generated/` is gitignored, so a fresh clone cannot typecheck
-   until the client has been generated.
+2. `cp .env.example .env` and fill the required values: `FHARA_SERVICE_TOKEN`
+   (`openssl rand -hex 32`) and `PROVIDER_ENCRYPTION_KEY` (`openssl rand -base64 32`).
+   The worker and the local web server read this one `.env`.
+3. `npx convex dev --once` once: creates the local deployment, pushes
+   `apps/api/functions` and generates `apps/api/functions/_generated/`, then
+   writes `CONVEX_URL` to `.env.local` (`FHARA_BACKEND_URL` in `.env` is its
+   legacy alias). `apps/api/functions/_generated/` is gitignored, so a fresh
+   clone cannot typecheck until this step has run.
+4. Give the deployment its own env, since Convex functions cannot read `.env`
+   files: `npx convex env set FHARA_SERVICE_TOKEN <value>` and
+   `npx convex env set PROVIDER_ENCRYPTION_KEY <value>` (same values as `.env`).
 5. `pnpm run doctor` — checks the local setup and prints a fix hint per problem;
    it never prints a secret value.
-6. `pnpm dev` — syncs env to the deployment, then runs Fhara runtime dev, the web app on
-   port 3000 and the supervised worker.
+6. `pnpm dev` — runs `npx convex dev`, the web app on port 3000 and the supervised
+   worker.
 
 ## Commands
 
@@ -51,7 +53,7 @@ is published to an app store.
 | --- | --- |
 | Web UI + API + worker | `pnpm dev` |
 | Web UI only | `pnpm dev:web` |
-| Fhara runtime dev + worker | `pnpm runtime` |
+| Convex dev + worker | `pnpm dev:api` + `pnpm worker` |
 | Worker only | `pnpm worker` |
 | Electron shell | `pnpm electron:dev` |
 | Setup check | `pnpm doctor` |
@@ -86,9 +88,12 @@ commands run without an OS sandbox there.
 
 ## Tests
 
-Backend tests use `local-test` in memory (no deployment, no codegen); worker
+Backend tests use `convex-test` in memory (no deployment, no codegen); worker
 tests are plain Vitest. Live-provider and Playwright suites are opt-in and not
-part of the default run. Never weaken a test to make a check pass.
+part of the default run. Never weaken a test to make a check pass. Each backend
+test case opens its own SQLite database inside one `fhara-test-<pid>-*` directory
+in the OS temp dir, and a run deletes the directories of the runs that ended
+before it, so they do not pile up.
 
 ## Docs
 

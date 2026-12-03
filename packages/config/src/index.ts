@@ -5,7 +5,7 @@ export { lookup, rawFrom, readDef, readVar, schemaDefault } from "./read";
 export type { EnvSource, ReadOptions } from "./read";
 export * from "./secrets";
 export * from "./knobs";
-export * from "./runtimeSync";
+export * from "./deploymentEnv";
 export { buildManifest, renderManifest } from "./manifest";
 export type { EnvManifest, ManifestVar } from "./manifest";
 export { FHARA_CLI_TARGET_VARS, ENV_SECTIONS, exampleValue, renderApiEnvExample, renderEnvExample } from "./envExample";
